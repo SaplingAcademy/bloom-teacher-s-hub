@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/hooks/use-language";
 import {
-  CEFR_LEVELS, EDITABLE_ITEM_TYPES, buildItemPayload, emptyItemDraft, itemDraftFrom, itemTypesForSkill,
+  CEFR_LEVELS, DRILL_TYPE, EDITABLE_ITEM_TYPES, buildItemPayload, emptyItemDraft, itemDraftFrom, itemTypesForSkill,
   type ItemDraft, type ItemDraftError, type ItemDraftSource, type ItemPayload, type PlacementItemType, type PlacementSkill,
 } from "@/lib/placement";
 import { validateBankMeta, type BankMeta, type BankMetaError } from "@/lib/placement-bank";
@@ -53,6 +53,7 @@ export function PlacementItemDialog({
   const set = <K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const types = itemTypesForSkill(skill);
   const manual = draft.item_type === "open_text" || draft.item_type === "oral_response";
+  const drill = draft.item_type === DRILL_TYPE;
   const err = (key: ItemDraftError) => errors.includes(key)
     ? <p role="alert" className="text-xs text-destructive">{t(`placement.item.errors.${key}`)}</p> : null;
   const skillLabel = t(`placement.skills.${skill}`);
@@ -132,11 +133,21 @@ export function PlacementItemDialog({
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="placement-item-text">{t("placement.item.prompt")}</Label>
-            <Textarea id="placement-item-text" rows={3} maxLength={4000} value={draft.text}
-              placeholder={t("placement.item.promptPlaceholder")} onChange={(e) => set("text", e.target.value)} aria-invalid={errors.includes("text") || undefined} />
+            <Label htmlFor="placement-item-text">{t(drill ? "placement.item.drillPrompt" : "placement.item.prompt")}</Label>
+            <Textarea id="placement-item-text" rows={drill ? 2 : 3} maxLength={drill ? 1000 : 4000} value={draft.text}
+              placeholder={t(drill ? "placement.item.drillPromptPlaceholder" : "placement.item.promptPlaceholder")} onChange={(e) => set("text", e.target.value)} aria-invalid={errors.includes("text") || undefined} />
             {err("text")}
           </div>
+
+          {drill && (
+            <div className="space-y-1.5">
+              <Label htmlFor="placement-item-reference">{t("placement.item.reference")}</Label>
+              <Textarea id="placement-item-reference" rows={2} maxLength={1000} value={draft.reference}
+                placeholder={t("placement.item.referencePlaceholder")} onChange={(e) => set("reference", e.target.value)} aria-invalid={errors.includes("reference") || undefined} />
+              <p className="text-xs text-muted-foreground">{t("placement.item.drillNote")}</p>
+              {err("reference")}
+            </div>
+          )}
 
           {(draft.item_type === "single_choice" || draft.item_type === "multiple_choice") && (
             <fieldset className="space-y-2">
@@ -242,7 +253,7 @@ export function PlacementItemDialog({
             )}
           </div>
 
-          {!manual && (
+          {!manual && !drill && (
             <label className="flex items-start gap-3 rounded-lg border border-border px-3 py-2">
               <Switch checked={draft.is_screening} onCheckedChange={(v) => set("is_screening", v)} className="mt-0.5" />
               <span>

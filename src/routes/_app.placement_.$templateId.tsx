@@ -240,6 +240,9 @@ function PlacementEditor({ templateId }: { templateId: string }) {
                       <span className="w-5 shrink-0 pt-0.5 text-center text-xs font-semibold tabular-nums text-muted-foreground">{item.position}</span>
                       <div className="min-w-0 flex-1">
                         <p className="break-words text-sm">{String(item.prompt?.text ?? "")}</p>
+                        {item.item_type === "translation_drill" && typeof item.answer_key?.reference === "string" && (
+                          <p lang="en" className="break-words text-xs text-muted-foreground">→ {item.answer_key.reference}</p>
+                        )}
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                           <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-bold">{item.level}</Badge>
                           <span>{t(`placement.item.types.${item.item_type}`)}</span>
