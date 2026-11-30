@@ -86,6 +86,10 @@ export function createLatestWinsSaver<T>({
       if (timer) { clearTimeout(timer); flush(); }
     },
     get confirmed() { return confirmed; },
+    /** Last value chosen (what the interface shows). */
+    get desired() { return desired; },
+    /** True while a choice is waiting for the debounce, being saved, or not yet confirmed. */
+    get pending() { return timer !== null || inFlight || desired !== confirmed; },
     /**
      * Leaving this student (or the page): the pending choice is saved right away and the running
      * sequence finishes on its own, so the teacher's last choice is never dropped and a failure still
@@ -95,4 +99,91 @@ export function createLatestWinsSaver<T>({
       if (timer) { clearTimeout(timer); flush(); }
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// One saver per student for the whole session (outside React): reopening a student or switching
+// between students keeps the order of that student's saves, so the last choice always wins.
+// ---------------------------------------------------------------------------
+
+export interface StudentColorListener {
+  status?: (status: ColorSaveStatus) => void;
+  failed?: (lastConfirmed: string, failedColor: string) => void;
+}
+export interface StudentColorHandlers {
+  /** Saved and confirmed by the server. */
+  confirmed?: (teacherId: string, studentId: string, color: string) => void;
+  /** Last choice not saved: restore lastConfirmed. `shown` = an open color field already shows the error. */
+  failed?: (teacherId: string, studentId: string, lastConfirmed: string, failedColor: string, shown: boolean) => void;
+}
+
+interface StudentColorEntry {
+  saver: ReturnType<typeof createLatestWinsSaver<string>>;
+  status: ColorSaveStatus;
+  subscribe: (listener: StudentColorListener) => () => void;
+}
+
+const savers = new Map<string, StudentColorEntry>();
+let handlers: StudentColorHandlers = {};
+let unloadGuardInstalled = false;
+
+export function setStudentColorHandlers(next: StudentColorHandlers) {
+  handlers = next;
+}
+
+export function studentColorSaver(teacherId: string, studentId: string, savedColor: string): StudentColorEntry {
+  const key = `${teacherId}:${studentId}`;
+  const existing = savers.get(key);
+  if (existing) return existing;
+  installUnloadGuard();
+  const listeners = new Set<StudentColorListener>();
+  const entry: StudentColorEntry = {
+    status: "idle",
+    saver: createLatestWinsSaver<string>({
+      initial: savedColor,
+      save: (color) => updateStudentColor({ teacherId, studentId, colorKey: color as BrandColorKey }),
+      onStatus: (status) => { entry.status = status; listeners.forEach((l) => l.status?.(status)); },
+      onConfirmed: (color) => handlers.confirmed?.(teacherId, studentId, color),
+      onFailed: (lastConfirmed, failedColor, error) => {
+        console.error("[Students] Color autosave failed:", error);
+        listeners.forEach((l) => l.failed?.(lastConfirmed, failedColor));
+        handlers.failed?.(teacherId, studentId, lastConfirmed, failedColor, listeners.size > 0);
+      },
+    }),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+  savers.set(key, entry);
+  return entry;
+}
+
+/** Latest color chosen for a student in this session (pending or confirmed), if any. */
+export function latestStudentColor(teacherId: string | undefined, studentId: string): string | undefined {
+  return teacherId ? savers.get(`${teacherId}:${studentId}`)?.saver.desired : undefined;
+}
+
+export function hasPendingStudentColorSaves(): boolean {
+  for (const entry of savers.values()) if (entry.saver.pending) return true;
+  return false;
+}
+
+export function flushStudentColorSaves() {
+  for (const entry of savers.values()) entry.saver.flushNow();
+}
+
+/**
+ * Leaving the tab: a pending choice is sent right away. If a save is still running when the page
+ * is being closed, the browser's standard "changes may not be saved" prompt is shown — sending after
+ * the tab is gone cannot be guaranteed, so the teacher is never left with a silent loss.
+ */
+function installUnloadGuard() {
+  if (unloadGuardInstalled || typeof window === "undefined") return;
+  unloadGuardInstalled = true;
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushStudentColorSaves(); });
+  window.addEventListener("beforeunload", (event) => {
+    flushStudentColorSaves();
+    if (hasPendingStudentColorSaves()) { event.preventDefault(); event.returnValue = ""; }
+  });
 }

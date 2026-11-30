@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
-import { createLatestWinsSaver, isStudentColorKey, updateStudentColor } from "../src/lib/student-color";
+import { createLatestWinsSaver, hasPendingStudentColorSaves, isStudentColorKey, latestStudentColor, setStudentColorHandlers, studentColorSaver, updateStudentColor } from "../src/lib/student-color";
 
 describe("updateStudentColor", () => {
   beforeEach(() => { update.mockReset(); eqTeacher.mockReset(); eqId.mockReset(); single.mockReset(); });
@@ -98,5 +98,42 @@ describe("createLatestWinsSaver", () => {
     expect(onFailed).not.toHaveBeenCalled();
     expect(save).toHaveBeenLastCalledWith("sand");
     expect(s.confirmed).toBe("sand");
+  });
+});
+
+describe("studentColorSaver (one saver per student for the session)", () => {
+  beforeEach(() => { vi.useFakeTimers(); single.mockReset(); update.mockReset(); });
+  afterEach(() => vi.useRealTimers());
+
+  it("reopening the same student reuses its saver (order kept); the latest choice is exposed; pending is tracked", async () => {
+    single.mockImplementation(async () => ({ data: { id: "R1", color_key: (update.mock.calls.at(-1)?.[1] as { color_key: string }).color_key }, error: null }));
+    const a = studentColorSaver("T1", "R1", "default");
+    expect(studentColorSaver("T1", "R1", "moss")).toBe(a);
+    expect(studentColorSaver("T2", "R1", "default")).not.toBe(a);
+    a.saver.request("sage");
+    expect(latestStudentColor("T1", "R1")).toBe("sage");
+    expect(hasPendingStudentColorSaves()).toBe(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(update).toHaveBeenLastCalledWith("students", { color_key: "sage" });
+    expect(a.saver.confirmed).toBe("sage");
+    expect(latestStudentColor(undefined, "R1")).toBeUndefined();
+  });
+
+  it("reports results to the page handlers; `shown` tells whether an open field already displays the error", async () => {
+    const confirmed = vi.fn(); const failed = vi.fn();
+    setStudentColorHandlers({ confirmed, failed });
+    const e = studentColorSaver("T1", "R2", "default");
+    single.mockResolvedValueOnce({ data: { id: "R2", color_key: "olive" }, error: null });
+    e.saver.request("olive"); await vi.advanceTimersByTimeAsync(300);
+    expect(confirmed).toHaveBeenCalledWith("T1", "R2", "olive");
+    single.mockResolvedValueOnce({ data: null, error: { message: "offline" } });
+    e.saver.request("sand"); await vi.advanceTimersByTimeAsync(300);
+    expect(failed).toHaveBeenLastCalledWith("T1", "R2", "olive", "sand", false);
+    const unsubscribe = e.subscribe({});
+    single.mockResolvedValueOnce({ data: null, error: { message: "offline" } });
+    e.saver.request("moss"); await vi.advanceTimersByTimeAsync(300);
+    expect(failed).toHaveBeenLastCalledWith("T1", "R2", "olive", "moss", true);
+    unsubscribe();
+    expect(latestStudentColor("T1", "R2")).toBe("olive");
   });
 });
