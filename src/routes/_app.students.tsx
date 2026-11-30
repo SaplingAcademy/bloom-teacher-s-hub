@@ -975,6 +975,9 @@ function StudentsPage() {
     studentData: any,
     schedules: ScheduleInput[],
     isEdit: boolean,
+    // Settings tab (name, phone, e-mail, color): never touches the package or its billing
+    // agreement, so the stored package_id, due day and invoices are kept exactly as they are.
+    options: { preserveFinancial?: boolean } = {},
   ) => {
     pendingPriorPaymentsRef.current = null;
     let savedStudentData: any;
@@ -993,7 +996,7 @@ function StudentsPage() {
           type: studentData.type,
           status: studentData.status,
           schedule: studentData.schedule,
-          package_id: studentData.package_id,
+          ...(options.preserveFinancial ? {} : { package_id: studentData.package_id }),
           notes: studentData.notes,
           color_key: studentData.color_key || "default",
           ...("start_date" in studentData ? { course_start_date: studentData.start_date || null } : {}),
@@ -1075,7 +1078,9 @@ function StudentsPage() {
     const selectedPackageId = studentData.package_id && studentData.package_id !== "none_value" ? studentData.package_id : null;
 
     try {
-      if (selectedPackageId) {
+      if (options.preserveFinancial) {
+        // Nothing financial to save: the agreement fields belong to the full edit modal.
+      } else if (selectedPackageId) {
         const selectedPkg = packages.find((p) => p.id === selectedPackageId);
         if (!selectedPkg) throw new Error("Selected package not found");
         if (!formDueDay || !formFirstDueDate) throw new Error("Due date is required");
@@ -1212,14 +1217,8 @@ function StudentsPage() {
       return;
     }
 
-    const isEditPackageSelected = editPackageId && editPackageId !== "" && editPackageId !== "none_value";
-    if (isEditPackageSelected && (!formDueDay || !formFirstDueDate)) {
-      toast.error(
-        tr("auditUi.pleaseSelectADueDay")
-      );
-      return;
-    }
-
+    // No due-day check here: this tab does not edit the package or its billing agreement (the
+    // former check read the new-student modal's empty fields and blocked any isolated change).
     if (!editLinkedGroupId) {
       const original = students.find((s) => s.id === selectedStudentId)?.schedules || [];
       if (!(await unusualHourReminder.confirmMany(changedRecurringStartTimes(original, editSchedulesList)))) return;
@@ -1243,7 +1242,6 @@ function StudentsPage() {
       type: editType || "Private",
       status: editStatus || "Active",
       schedule: scheduleString,
-      package_id: editPackageId === "none_value" || editPackageId === "" ? null : editPackageId,
       notes: editNotes || null,
       color_key: editColorKey,
     };
@@ -1263,7 +1261,8 @@ function StudentsPage() {
         selectedStudentId,
         studentDataWithDates,
         editSchedulesList,
-        true
+        true,
+        { preserveFinancial: true },
       );
 
       // Local calendar events sync
