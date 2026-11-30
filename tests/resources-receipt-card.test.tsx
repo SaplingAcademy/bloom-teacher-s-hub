@@ -55,17 +55,19 @@ describe("Gerador de Recibos card", () => {
     // No intermediate Finance category page.
     expect(document.body.textContent).not.toContain("Invoice Template");
   });
-  it("other finance templates are no longer listed in favorites or recent items; the receipt still is", async () => {
+  it("old stored favorites/recent preferences no longer render any list, and are left untouched", async () => {
     localStorage.setItem("bloom.resources.favorites", JSON.stringify(["admin-invoice", "admin-receipt"]));
     localStorage.setItem("bloom.resources.recent", JSON.stringify(["admin-refund-form", "admin-payment-agreement", "admin-price-list"]));
     await mount();
     const text = document.body.textContent ?? "";
+    expect(text).not.toContain("Favoritos");
+    expect(text).not.toContain("Usados Recentemente");
     expect(text).not.toContain("Invoice Template");
     expect(text).not.toContain("Refund Form");
     expect(text).not.toContain("Price List");
     expect(text).not.toContain("Payment Agreement");
-    expect(text).toContain("receipts.libraryTitle");
-    // Stored preferences are left untouched (only hidden from the interface).
+    // Stored preferences are not deleted (the page simply no longer reads them).
     expect(JSON.parse(localStorage.getItem("bloom.resources.favorites")!)).toEqual(["admin-invoice", "admin-receipt"]);
+    expect(JSON.parse(localStorage.getItem("bloom.resources.recent")!)).toHaveLength(3);
   });
 });

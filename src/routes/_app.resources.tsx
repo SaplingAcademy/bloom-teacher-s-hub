@@ -22,9 +22,6 @@ import {
   Compass,
   Award,
   Search,
-  Bookmark,
-  BookmarkCheck,
-  History,
   Plus,
   Trash2,
   Eye,
@@ -83,15 +80,9 @@ const TRANSLATIONS = {
     adminSubtitle: "Contracts, billing, client communications, and policies.",
     pedagogicalTitle: "Pedagogical Resources",
     pedagogicalSubtitle: "Placement, student goals, planners, and course reports.",
-    recentTitle: "Recently Used",
-    favoritesTitle: "Favorites",
-    noRecent: "No recently used templates yet.",
-    noFavorites: "Mark templates as favorites for quick access.",
     useTemplate: "Use Template",
     preview: "Preview",
     duplicate: "Duplicate",
-    favorite: "Favorite",
-    unfavorite: "Unfavorite",
     backToDashboard: "Back to Resources",
     categoryTemplates: "templates",
     exportPdf: "Export PDF",
@@ -130,15 +121,9 @@ const TRANSLATIONS = {
     adminSubtitle: "Contratos, cobrança, comunicados e políticas comerciais.",
     pedagogicalTitle: "Recursos Pedagógicos",
     pedagogicalSubtitle: "Nivelamento, objetivos dos alunos, cronogramas e relatórios.",
-    recentTitle: "Usados Recentemente",
-    favoritesTitle: "Favoritos",
-    noRecent: "Nenhum modelo usado recentemente.",
-    noFavorites: "Marque modelos como favoritos para acesso rápido.",
     useTemplate: "Usar Modelo",
     preview: "Visualizar",
     duplicate: "Duplicar",
-    favorite: "Favoritar",
-    unfavorite: "Desfavoritar",
     backToDashboard: "Voltar para Recursos",
     categoryTemplates: "modelos",
     exportPdf: "Exportar PDF",
@@ -185,8 +170,6 @@ function ResourcesPage() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   // States for dynamic additions
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const [recentOpened, setRecentOpened] = useState<string[]>([]);
   const [customTemplates, setCustomTemplates] = useState<ResourceTemplate[]>([]);
 
   // Modals state
@@ -203,37 +186,11 @@ function ResourcesPage() {
 
   useEffect(() => {
     // Load states
-    const savedFavorites = localStorage.getItem("bloom.resources.favorites");
-    if (savedFavorites) setFavorites(JSON.parse(savedFavorites));
-
-    const savedRecent = localStorage.getItem("bloom.resources.recent");
-    if (savedRecent) setRecentOpened(JSON.parse(savedRecent));
-
     const savedCustom = localStorage.getItem("bloom.resources.custom");
     if (savedCustom) setCustomTemplates(JSON.parse(savedCustom));
   }, []);
 
   const t = TRANSLATIONS[lang];
-
-  // Helper to persist Favorites
-  const toggleFavorite = (id: string, e?: React.MouseEvent) => {
-    if (e) {
-      e.stopPropagation();
-      e.preventDefault();
-    }
-    const newFavorites = favorites.includes(id)
-      ? favorites.filter((favId) => favId !== id)
-      : [...favorites, id];
-    setFavorites(newFavorites);
-    localStorage.setItem("bloom.resources.favorites", JSON.stringify(newFavorites));
-  };
-
-  // Helper to persist Recently Used
-  const recordRecentOpened = (id: string) => {
-    const updated = [id, ...recentOpened.filter((item) => item !== id)].slice(0, 5);
-    setRecentOpened(updated);
-    localStorage.setItem("bloom.resources.recent", JSON.stringify(updated));
-  };
 
   // Discreet notice for SOON resources (also used when the server refuses with LIBRARY_RESOURCE_SOON).
   const showSoonNotice = () => toast(translate("libraryAccess.soonMessage"), { id: "library-soon" });
@@ -352,12 +309,10 @@ function ResourcesPage() {
     if (template.id === RECEIPT_RESOURCE_ID) {
       setPreviewTemplate(null);
       setReceiptOpen(true);
-      recordRecentOpened(template.id);
       return;
     }
     setPreviewTemplate(null);
     setBuilderTemplate(authorized);
-    recordRecentOpened(template.id);
 
     // Initialize placeholders
     const initialForm: Record<string, string> = {};
@@ -373,18 +328,16 @@ function ResourcesPage() {
     if (template.id === RECEIPT_RESOURCE_ID) {
       setBuilderTemplate(null);
       setReceiptOpen(true);
-      recordRecentOpened(template.id);
       return;
     }
     setBuilderTemplate(null);
     setPreviewTemplate(authorized);
-    recordRecentOpened(template.id);
   };
 
   // Combine static and custom user templates
   const allTemplates = [...LIBRARY_CATALOG, ...customTemplates];
   // Finance shows only the receipt generator: other finance templates (and copies of them) stay in
-  // the catalog/storage but are no longer listed in search, favorites or recent items.
+  // the catalog/storage but are no longer listed in search.
   const listedInLibrary = (template: LibraryResource) => template.category !== "finance" || isReceipt(template);
   const visibleTemplates = allTemplates.filter(listedInLibrary);
   const receiptResource = LIBRARY_CATALOG.find(isReceipt);
@@ -560,7 +513,6 @@ function ResourcesPage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             {filteredTemplates.map((template) => {
-              const isFav = favorites.includes(template.id);
               const catMeta = getCategoryMeta(template.category);
               return (
                 <PanelCard
@@ -572,19 +524,7 @@ function ResourcesPage() {
                   contentClassName="p-5 flex flex-col justify-between min-h-[140px]"
                 >
                   <div className="flex-1">{accessBadge(template.id)}</div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-4 border-t border-border/40">
-                    <Button variant="ghost"
-                      onClick={(e) => toggleFavorite(template.id, e)}
-                      className={`h-auto w-auto p-1.5 rounded-lg border transition-colors hover:bg-secondary cursor-pointer ${
-                        isFav
-                          ? "text-amber-500 border-amber-200 bg-amber-500/5"
-                          : "text-muted-foreground border-border"
-                      }`}
-                      title={isFav ? t.unfavorite : t.favorite}
-                    >
-                      {isFav ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-                    </Button>
-
+                  <div className="flex flex-wrap items-center justify-end gap-2 mt-4 pt-4 border-t border-border/40">
                     {isReceipt(template) ? (
                       <Button variant="ghost"
                         disabled={accessBusy}
@@ -792,107 +732,6 @@ function ResourcesPage() {
                 );
               })}
             </div>
-          </div>
-
-          {/* SECTION 4: RECENTLY USED & FAVORITES */}
-          <div className="grid gap-6 md:grid-cols-2">
-            {/* Favorites Column */}
-            <PanelCard
-              title={t.favoritesTitle}
-              icon={<Bookmark className="h-4 w-4 text-amber-500" />}
-              contentClassName="p-4 space-y-2.5"
-            >
-              {favorites.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-6">{t.noFavorites}</p>
-              ) : (
-                favorites.map((favId) => {
-                  const template = visibleTemplates.find((x) => x.id === favId);
-                  if (!template) return null;
-                  const catMeta = getCategoryMeta(template.category);
-                  return (
-                    <div
-                      key={template.id}
-                      onClick={() => handleOpenPreview(template)}
-                      className={`flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 hover:bg-secondary/40 transition-colors cursor-pointer${soonDim(template.id)}`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <catMeta.icon className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <span className="text-xs font-semibold text-foreground truncate">
-                          {titleOf(template)}
-                        </span>
-                        {accessBadge(template.id)}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost"
-                          onClick={(e) => handleUseTemplate(template, e)}
-                          className="h-auto w-auto p-1 text-primary hover:bg-primary-soft rounded transition-colors cursor-pointer"
-                          title={t.useTemplate}
-                        >
-                          <FileSpreadsheet className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button variant="ghost"
-                          onClick={(e) => toggleFavorite(template.id, e)}
-                          className="h-auto w-auto p-1 text-amber-500 hover:bg-secondary rounded transition-colors cursor-pointer"
-                          title={t.unfavorite}
-                        >
-                          <BookmarkCheck className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </PanelCard>
-
-            {/* Recently Used Column */}
-            <PanelCard
-              title={t.recentTitle}
-              icon={<History className="h-4 w-4 text-muted-foreground" />}
-              contentClassName="p-4 space-y-2.5"
-            >
-              {recentOpened.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-6">{t.noRecent}</p>
-              ) : (
-                recentOpened.map((recId) => {
-                  const template = visibleTemplates.find((x) => x.id === recId);
-                  if (!template) return null;
-                  const catMeta = getCategoryMeta(template.category);
-                  const isFav = favorites.includes(template.id);
-                  return (
-                    <div
-                      key={template.id}
-                      onClick={() => handleOpenPreview(template)}
-                      className={`flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20 hover:bg-secondary/40 transition-colors cursor-pointer${soonDim(template.id)}`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <catMeta.icon className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <span className="text-xs font-semibold text-foreground truncate">
-                          {titleOf(template)}
-                        </span>
-                        {accessBadge(template.id)}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost"
-                          onClick={(e) => handleUseTemplate(template, e)}
-                          className="h-auto w-auto p-1 text-primary hover:bg-primary-soft rounded transition-colors cursor-pointer"
-                          title={t.useTemplate}
-                        >
-                          <FileSpreadsheet className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button variant="ghost"
-                          onClick={(e) => toggleFavorite(template.id, e)}
-                          className={`h-auto w-auto p-1 rounded transition-colors cursor-pointer ${
-                            isFav ? "text-amber-500" : "text-muted-foreground hover:bg-secondary"
-                          }`}
-                        >
-                          {isFav ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </PanelCard>
           </div>
         </div>
       )}

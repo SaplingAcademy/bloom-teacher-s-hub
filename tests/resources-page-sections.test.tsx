@@ -22,7 +22,7 @@ beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; });
 
 describe("Recursos e Modelos page", () => {
-  it("no longer shows the Recursos Pedagógicos section; the other sections stay", async () => {
+  it("no longer shows Recursos Pedagógicos, Favoritos or Usados Recentemente; the other sections stay", async () => {
     const Page = Route.options.component as () => JSX.Element;
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () => root!.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Suspense, { fallback: null }, createElement(Page)))));
@@ -32,7 +32,9 @@ describe("Recursos e Modelos page", () => {
     expect(text).not.toContain("Nivelamento, objetivos dos alunos, cronogramas e relatórios.");
     expect(text).toContain("Recursos Administrativos");
     expect(text).toContain("Ações Rápidas");
-    expect(text).toContain("Favoritos");
-    expect(text).toContain("Usados Recentemente");
+    expect(text).not.toContain("Favoritos");
+    expect(text).not.toContain("Usados Recentemente");
+    expect(text).not.toContain("Marque modelos como favoritos");
+    expect(document.querySelector('[title="Favoritar"], [title="Desfavoritar"]')).toBeNull();
   });
 });
