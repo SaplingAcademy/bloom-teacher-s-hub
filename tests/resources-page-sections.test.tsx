@@ -30,6 +30,12 @@ describe("Recursos e Modelos page", () => {
     const text = document.body.textContent ?? "";
     expect(text).not.toContain("Recursos Pedagógicos");
     expect(text).not.toContain("Nivelamento, objetivos dos alunos, cronogramas e relatórios.");
+    // Galeria de capas: one illustration per card (4 quick actions + 4 administrative resources).
+    const arts = [...document.querySelectorAll("[data-resource-art]")].map((el) => el.getAttribute("data-resource-art"));
+    expect(arts).toEqual(["contract", "placement", "report", "certificate", "contracts", "receipts", "communication", "policies"]);
+    expect([...document.querySelectorAll("[data-quick-action]")].map((el) => el.querySelector("svg") !== null)).toEqual([true, true, true, true]);
+    expect(text).toContain("Criar contrato →");
+    expect(text).toContain("Abrir Nivelamento →");
     expect(text).toContain("Recursos Administrativos");
     expect(text).toContain("Ações Rápidas");
     expect(text).not.toContain("Favoritos");
