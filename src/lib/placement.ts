@@ -15,7 +15,7 @@ export type CefrLevel = (typeof CEFR_LEVELS)[number];
 export type TemplateStatus = "draft" | "published" | "archived";
 
 export const PLACEMENT_ITEM_TYPES = [
-  "single_choice", "multiple_choice", "true_false", "gap_fill", "matching", "ordering", "open_text", "oral_response",
+  "single_choice", "multiple_choice", "true_false", "gap_fill", "matching", "ordering", "open_text", "oral_response", "translation_drill",
 ] as const;
 export type PlacementItemType = (typeof PLACEMENT_ITEM_TYPES)[number];
 
@@ -24,14 +24,27 @@ export type PlacementItemType = (typeof PLACEMENT_ITEM_TYPES)[number];
  * editors and Listening needs audio upload (later stages): they are shown as unavailable.
  */
 export const EDITABLE_ITEM_TYPES: readonly PlacementItemType[] = [
-  "single_choice", "multiple_choice", "true_false", "gap_fill", "open_text", "oral_response",
+  "single_choice", "multiple_choice", "true_false", "gap_fill", "open_text", "oral_response", "translation_drill",
 ];
+
+/**
+ * Translation drill (guided mode): Portuguese sentence in prompt.text, English reference in
+ * answer_key.reference; the teacher assesses the oral translation. Schema:
+ * docs/migrations/20261130120000_placement_guided_applications_manual.sql.
+ */
+export const DRILL_TYPE = "translation_drill" as const;
 
 /** Item types allowed per skill (mirrors placement_items_skill_type_check). */
 export function itemTypesForSkill(skill: PlacementSkill): PlacementItemType[] {
-  if (skill === "speaking") return ["oral_response"];
+  if (skill === "speaking") return ["oral_response", DRILL_TYPE];
   if (skill === "writing") return ["open_text"];
+  if (skill === "grammar" || skill === "vocabulary") return ["single_choice", "multiple_choice", "true_false", "gap_fill", "matching", "ordering", DRILL_TYPE];
   return ["single_choice", "multiple_choice", "true_false", "gap_fill", "matching", "ordering"];
+}
+
+/** Questions assessed by the teacher (no automatic correction). */
+export function isTeacherAssessed(type: PlacementItemType): boolean {
+  return type === "open_text" || type === "oral_response" || type === DRILL_TYPE;
 }
 
 /** Listening items need an audio file; uploads arrive in a later stage. */
@@ -166,6 +179,8 @@ export interface ItemDraft {
   correct: number[];
   trueFalse: boolean | null;
   accepted: string[];
+  /** Translation drill: English reference translation. */
+  reference: string;
   rubric: string;
   points: number;
   is_screening: boolean;
@@ -174,13 +189,13 @@ export interface ItemDraft {
 }
 
 export type ItemDraftError =
-  | "type" | "level" | "text" | "options" | "correct" | "trueFalse" | "accepted" | "points" | "estimated" | "timeLimit" | "screening";
+  | "type" | "level" | "text" | "options" | "correct" | "trueFalse" | "accepted" | "reference" | "points" | "estimated" | "timeLimit" | "screening";
 
 export function emptyItemDraft(skill: PlacementSkill): ItemDraft {
   const type = skill === "speaking" ? "oral_response" : skill === "writing" ? "open_text" : "single_choice";
   return {
     item_type: type, level: "A1", text: "", passage: "", options: ["", ""], correct: [], trueFalse: null,
-    accepted: [""], rubric: "", points: 1, is_screening: false, estimated_seconds: null, timeLimitSeconds: null,
+    accepted: [""], reference: "", rubric: "", points: 1, is_screening: false, estimated_seconds: null, timeLimitSeconds: null,
   };
 }
 
@@ -198,6 +213,7 @@ export function itemDraftFrom(item: ItemDraftSource): ItemDraft {
     correct: Array.isArray(key.correct) ? (key.correct as unknown[]).map(Number).filter(Number.isInteger) : [],
     trueFalse: typeof key.correct === "boolean" ? key.correct : null,
     accepted: Array.isArray(key.accepted) && key.accepted.length ? (key.accepted as unknown[]).map(String) : [""],
+    reference: typeof key.reference === "string" ? key.reference : "",
     rubric: String((item.rubric as { guidance?: string } | null)?.guidance ?? ""),
     points: Number(item.points) || 1,
     is_screening: item.is_screening,
@@ -219,13 +235,14 @@ export function buildItemPayload(skill: PlacementSkill, draft: ItemDraft, metada
   const type = draft.item_type;
   if (!itemTypesForSkill(skill).includes(type) || !EDITABLE_ITEM_TYPES.includes(type)) errors.push("type");
   if (!CEFR_LEVELS.includes(draft.level)) errors.push("level");
+  const drill = type === DRILL_TYPE;
   const text = draft.text.trim();
-  if (!text || text.length > 4000) errors.push("text");
+  if (!text || text.length > (drill ? 1000 : 4000)) errors.push("text");
   if (!(draft.points > 0 && draft.points <= 100)) errors.push("points");
   if (draft.estimated_seconds !== null && !(Number.isInteger(draft.estimated_seconds) && draft.estimated_seconds >= 5 && draft.estimated_seconds <= 3600)) errors.push("estimated");
   if (draft.timeLimitSeconds !== null && !(Number.isInteger(draft.timeLimitSeconds) && draft.timeLimitSeconds >= 5 && draft.timeLimitSeconds <= 3600)) errors.push("timeLimit");
   const manual = type === "open_text" || type === "oral_response";
-  if (draft.is_screening && manual) errors.push("screening");
+  if (draft.is_screening && isTeacherAssessed(type)) errors.push("screening");
 
   let options: string[] | null = null;
   let answer_key: Record<string, unknown> | null = null;
@@ -238,6 +255,10 @@ export function buildItemPayload(skill: PlacementSkill, draft: ItemDraft, metada
   } else if (type === "true_false") {
     if (draft.trueFalse === null) errors.push("trueFalse");
     answer_key = { correct: draft.trueFalse };
+  } else if (drill) {
+    const reference = draft.reference.trim();
+    if (!reference || reference.length > 1000) errors.push("reference");
+    answer_key = { reference };
   } else if (type === "gap_fill") {
     const accepted = [...new Set(draft.accepted.map((a) => a.trim()).filter(Boolean))];
     if (accepted.length < 1 || accepted.length > 10) errors.push("accepted");

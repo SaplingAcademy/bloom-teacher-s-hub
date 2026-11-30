@@ -401,6 +401,12 @@ function BankPreview({ item }: { item: BankItem }) {
         <p className="text-xs"><span className="text-muted-foreground">{t("placement.item.trueFalseAnswer")}: </span>
           <span className="font-semibold text-primary">{t(key.correct ? "placement.item.true" : "placement.item.false")}</span></p>
       )}
+      {item.item_type === "translation_drill" && typeof key.reference === "string" && (
+        <p className="rounded-lg border border-primary/30 bg-primary/[0.06] px-3 py-2 text-sm">
+          <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("placement.item.reference")}</span>
+          <span lang="en" className="font-medium text-foreground">{key.reference}</span>
+        </p>
+      )}
       {item.item_type === "gap_fill" && Array.isArray(key.accepted) && (
         <p className="text-xs"><span className="text-muted-foreground">{t("placement.item.accepted")}: </span>
           <span className="font-semibold text-primary">{(key.accepted as unknown[]).map(String).join(" · ")}</span></p>

@@ -41,6 +41,7 @@ import { Route as AppWorkspaceProjectsRouteImport } from './routes/_app.workspac
 import { Route as AppAcademyCourseCourseIdRouteImport } from './routes/_app.academy_.course.$courseId'
 import { Route as AppAcademyLessonLessonIdRouteImport } from './routes/_app.academy_.lesson.$lessonId'
 import { Route as AppAcademyVideoVideoIdRouteImport } from './routes/_app.academy_.video.$videoId'
+import { Route as AppPlacementApplicationsApplicationIdRouteImport } from './routes/_app.placement_.applications.$applicationId'
 import { Route as AppWorkspaceNotebooksNotebookIdRouteImport } from './routes/_app.workspace.notebooks_.$notebookId'
 import { Route as AppWorkspaceProjectsProjectIdRouteImport } from './routes/_app.workspace.projects_.$projectId'
 
@@ -205,6 +206,12 @@ const AppAcademyVideoVideoIdRoute = AppAcademyVideoVideoIdRouteImport.update({
   path: '/academy/video/$videoId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPlacementApplicationsApplicationIdRoute =
+  AppPlacementApplicationsApplicationIdRouteImport.update({
+    id: '/placement_/applications/$applicationId',
+    path: '/placement/applications/$applicationId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppWorkspaceNotebooksNotebookIdRoute =
   AppWorkspaceNotebooksNotebookIdRouteImport.update({
     id: '/notebooks_/$notebookId',
@@ -250,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/academy/video/$videoId': typeof AppAcademyVideoVideoIdRoute
+  '/placement/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/workspace/notebooks/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/workspace/projects/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
 }
@@ -284,6 +292,7 @@ export interface FileRoutesByTo {
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/academy/video/$videoId': typeof AppAcademyVideoVideoIdRoute
+  '/placement/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/workspace/notebooks/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/workspace/projects/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
 }
@@ -321,6 +330,7 @@ export interface FileRoutesById {
   '/_app/academy_/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/_app/academy_/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/_app/academy_/video/$videoId': typeof AppAcademyVideoVideoIdRoute
+  '/_app/placement_/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/_app/workspace/notebooks_/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/_app/workspace/projects_/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
 }
@@ -358,6 +368,7 @@ export interface FileRouteTypes {
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
     | '/academy/video/$videoId'
+    | '/placement/applications/$applicationId'
     | '/workspace/notebooks/$notebookId'
     | '/workspace/projects/$projectId'
   fileRoutesByTo: FileRoutesByTo
@@ -392,6 +403,7 @@ export interface FileRouteTypes {
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
     | '/academy/video/$videoId'
+    | '/placement/applications/$applicationId'
     | '/workspace/notebooks/$notebookId'
     | '/workspace/projects/$projectId'
   id:
@@ -428,6 +440,7 @@ export interface FileRouteTypes {
     | '/_app/academy_/course/$courseId'
     | '/_app/academy_/lesson/$lessonId'
     | '/_app/academy_/video/$videoId'
+    | '/_app/placement_/applications/$applicationId'
     | '/_app/workspace/notebooks_/$notebookId'
     | '/_app/workspace/projects_/$projectId'
   fileRoutesById: FileRoutesById
@@ -667,6 +680,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAcademyVideoVideoIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/placement_/applications/$applicationId': {
+      id: '/_app/placement_/applications/$applicationId'
+      path: '/placement/applications/$applicationId'
+      fullPath: '/placement/applications/$applicationId'
+      preLoaderRoute: typeof AppPlacementApplicationsApplicationIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/workspace/notebooks_/$notebookId': {
       id: '/_app/workspace/notebooks_/$notebookId'
       path: '/notebooks/$notebookId'
@@ -729,6 +749,7 @@ interface AppRouteChildren {
   AppAcademyCourseCourseIdRoute: typeof AppAcademyCourseCourseIdRoute
   AppAcademyLessonLessonIdRoute: typeof AppAcademyLessonLessonIdRoute
   AppAcademyVideoVideoIdRoute: typeof AppAcademyVideoVideoIdRoute
+  AppPlacementApplicationsApplicationIdRoute: typeof AppPlacementApplicationsApplicationIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -754,6 +775,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppAcademyCourseCourseIdRoute: AppAcademyCourseCourseIdRoute,
   AppAcademyLessonLessonIdRoute: AppAcademyLessonLessonIdRoute,
   AppAcademyVideoVideoIdRoute: AppAcademyVideoVideoIdRoute,
+  AppPlacementApplicationsApplicationIdRoute:
+    AppPlacementApplicationsApplicationIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

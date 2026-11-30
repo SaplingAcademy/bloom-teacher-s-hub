@@ -31,7 +31,7 @@ describe("template draft", () => {
 
 describe("item rules mirror the database constraints", () => {
   it("allowed types per skill; Listening waits for audio upload", () => {
-    expect(itemTypesForSkill("speaking")).toEqual(["oral_response"]);
+    expect(itemTypesForSkill("speaking")).toEqual(["oral_response", "translation_drill"]);
     expect(itemTypesForSkill("writing")).toEqual(["open_text"]);
     expect(itemTypesForSkill("grammar")).not.toContain("open_text");
     expect(skillAcceptsNewItems("listening")).toBe(false);

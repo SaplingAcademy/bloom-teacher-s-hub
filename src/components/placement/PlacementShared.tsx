@@ -38,6 +38,8 @@ export function PlacementUnavailable() {
 export function placementErrorMessage(error: unknown, t: (key: string) => string): string {
   console.error("[placement] Action failed:", error);
   if (isPlacementLocked(error)) return t("placement.locked");
+  // Translation drills need the guided-mode migration; before it, the type CHECK refuses them.
+  if (/placement_(bank_)?items_(type_check|skill_type_check)/.test((error as { message?: string } | null)?.message ?? "")) return t("placement.guided.drillNotDeployed");
   if (error instanceof Error && error.message === PLACEMENT_NOT_DEPLOYED) return t("placement.notDeployedBody");
   return t("placement.actionError");
 }

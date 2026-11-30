@@ -2,10 +2,11 @@ import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ClipboardCheck, Copy, MoreHorizontal, Plus, Sparkles } from "lucide-react";
+import { ClipboardCheck, Copy, MoreHorizontal, Play, Plus, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/bloom/PageHeader";
 import { InfoTooltip } from "@/components/bloom/InfoTooltip";
 import { PremiumBenefitsDialog } from "@/components/bloom/PremiumGate";
+import { PlacementStartDialog } from "@/components/placement/PlacementStartDialog";
 import { PlacementTemplateForm } from "@/components/placement/PlacementTemplateForm";
 import { PlacementConfirm, PlacementStatusBadge, PlacementUnavailable, placementErrorMessage } from "@/components/placement/PlacementShared";
 import { Button } from "@/components/ui/button";
@@ -17,8 +18,10 @@ import { useLanguage } from "@/hooks/use-language";
 import { useFeatureAccess, usePlan } from "@/hooks/use-plan";
 import {
   PLACEMENT_NOT_DEPLOYED, createPlacementTemplate, deletePlacementTemplate, duplicatePlacementTemplate, fetchPlacementSkillCounts,
-  fetchPlacementTemplates, setPlacementTemplateStatus, splitTemplates, templateActions, type PlacementTemplate,
+  fetchPlacementTemplates, setPlacementTemplateStatus, splitTemplates, templateActions, type PlacementSkill, type PlacementTemplate,
 } from "@/lib/placement";
+import { PLACEMENT_GUIDED_NOT_DEPLOYED, fetchApplications, guidedErrorKind, startGuidedApplication, type ApplicationSummary } from "@/lib/placement-guided";
+import { useStudentsQuery } from "@/hooks/use-students-query";
 
 export const Route = createFileRoute("/_app/placement")({
   head: () => ({ meta: [{ title: "Placement · Bloom" }, { name: "description", content: "English placement tests by skill." }] }),
@@ -123,6 +126,7 @@ function PlacementLists({ createOpen, setCreateOpen }: { createOpen: boolean; se
   }
 
   const { system, mine } = splitTemplates(templates.data);
+  const allTemplates = templates.data;
   const busy = duplicate.isPending || status.isPending || remove.isPending;
   const card = (template: PlacementTemplate) => (
     <TemplateCard key={template.id} template={template} skills={counts.data?.[template.id]} busy={busy}
@@ -137,6 +141,8 @@ function PlacementLists({ createOpen, setCreateOpen }: { createOpen: boolean; se
 
   return (
     <>
+      <PlacementApplications templates={allTemplates} />
+
       <section aria-labelledby="placement-bloom" data-testid="placement-bloom" className="space-y-3">
         <div>
           <h2 id="placement-bloom" className="font-display text-base font-bold">{t("placement.bloomTemplates")}</h2>
@@ -242,5 +248,87 @@ function TemplateCard({
         )}
       </div>
     </article>
+  );
+}
+
+export const placementApplicationsKey = (userId: string | undefined) => ["placement-applications", userId] as const;
+
+/**
+ * Guided applications: start/resume ("Aplicar nivelamento") and the list to resume or review.
+ * Hidden while the guided-mode migration is not applied (the rest of Placement keeps working).
+ */
+function PlacementApplications({ templates }: { templates: readonly PlacementTemplate[] }) {
+  const { t, lang } = useLanguage();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [startOpen, setStartOpen] = useState(false);
+  const apps = useQuery({ queryKey: placementApplicationsKey(user?.id), enabled: Boolean(user?.id), queryFn: fetchApplications, retry: false });
+  const students = useStudentsQuery(user?.id, lang === "en" ? "en" : "pt");
+  const names = new Map((students.students ?? []).map((s) => [s.id, s.name]));
+  const start = useMutation({
+    mutationFn: (input: { studentId: string; templateId: string; skills: PlacementSkill[] }) => startGuidedApplication(input.studentId, input.templateId, input.skills),
+    onSuccess: async (result) => {
+      setStartOpen(false);
+      if (result.resumed) toast.success(t("placement.guided.resumed"));
+      await queryClient.invalidateQueries({ queryKey: placementApplicationsKey(user?.id) });
+      void navigate({ to: "/placement/applications/$applicationId", params: { applicationId: result.application_id } });
+    },
+    onError: (error) => {
+      console.error("[placement-guided] Start failed:", error);
+      const kind = guidedErrorKind(error);
+      toast.error(t(kind === "noDrills" ? "placement.guided.templateNoDrills" : kind === "notPublished" ? "placement.guided.noPublished"
+        : kind === "notDeployed" ? "placement.guided.notDeployedBody" : "placement.actionError"));
+    },
+  });
+
+  if (apps.isError && (apps.error as Error).message === PLACEMENT_GUIDED_NOT_DEPLOYED) return null;
+  const list = apps.data ?? [];
+  const ordered = [...list].sort((a, b) => Number(b.status === "in_progress") - Number(a.status === "in_progress"));
+  const fmt = (iso: string) => new Date(iso).toLocaleDateString(lang === "en" ? "en-US" : "pt-BR", { day: "2-digit", month: "short" });
+
+  return (
+    <section aria-labelledby="placement-applications" data-testid="placement-applications" className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 id="placement-applications" className="font-display text-base font-bold">{t("placement.guided.applications")}</h2>
+          <p className="text-xs text-muted-foreground">{t("placement.guided.applicationsHint")}</p>
+        </div>
+        <Button size="sm" className="gap-1.5" onClick={() => setStartOpen(true)} disabled={!apps.isSuccess} data-testid="placement-apply">
+          <Play className="h-3.5 w-3.5" aria-hidden="true" /> {t("placement.guided.apply")}
+        </Button>
+      </div>
+      {apps.isPending ? <Skeleton className="h-16 w-full rounded-2xl" /> : apps.isError ? (
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+          {t("placement.guided.loadError")}
+          <Button variant="outline" size="sm" onClick={() => void apps.refetch()}>{t("placement.retry")}</Button>
+        </div>
+      ) : ordered.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-5 text-center text-sm text-muted-foreground">{t("placement.guided.emptyApplications")}</p>
+      ) : (
+        <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+          {ordered.slice(0, 20).map((a: ApplicationSummary & { responses: number }) => (
+            <li key={a.id} data-application={a.id} data-status={a.status} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{names.get(a.student_id) ?? t("placement.guided.student")}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {a.template_title} · {fmt(a.started_at)} · {a.responses === 1 ? t("placement.guided.answeredOne") : t("placement.guided.answeredMany").replace("{n}", String(a.responses))}
+                </p>
+              </div>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${a.status === "in_progress" ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" : a.status === "completed" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+                {t(`placement.guided.status.${a.status}`)}
+              </span>
+              <Button asChild size="sm" variant={a.status === "in_progress" ? "default" : "outline"} className="h-8 text-xs">
+                <Link to="/placement/applications/$applicationId" params={{ applicationId: a.id }}>
+                  {a.status === "in_progress" ? t("placement.guided.resume") : t("placement.guided.view")}
+                </Link>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <PlacementStartDialog open={startOpen} templates={templates} applications={list} busy={start.isPending}
+        onClose={() => setStartOpen(false)} onStart={(input) => start.mutate(input)} />
+    </section>
   );
 }
