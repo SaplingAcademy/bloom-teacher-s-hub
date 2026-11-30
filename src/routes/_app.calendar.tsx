@@ -1402,7 +1402,7 @@ function CalendarPage() {
           {viewMode === "week" && (
             <div className="min-w-[700px]">
               {/* Day column headers */}
-              <div data-calendar-grid-header="" className="sticky top-0 z-10 grid grid-cols-[80px_repeat(7,1fr)] border-b border-border text-center bg-card">
+              <div data-calendar-grid-header="" className="sticky top-0 z-30 grid grid-cols-[80px_repeat(7,1fr)] border-b border-border text-center bg-card">
                 <div className="p-3 text-[10px] uppercase font-bold text-muted-foreground border-r border-border">
                   Time
                 </div>
