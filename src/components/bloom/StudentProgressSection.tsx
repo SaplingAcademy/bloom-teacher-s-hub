@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, LineChart, Pencil, Star } from "lucide-react";
+import { Pencil, Star } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { fmt } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { todayLocalDate } from "@/lib/student-start-date";
 import {
@@ -14,6 +13,7 @@ import {
   progressErrorKind, progressQueryKey, ratedCriteria, type ProgressRecord,
 } from "@/lib/progress-records";
 import { ProgressRecordDialog, formatLessonDate } from "@/components/bloom/ProgressRecordDialog";
+import { ProgressMilestones } from "@/components/bloom/ProgressMilestones";
 
 /** Área "Progresso" do perfil do aluno: contador do primeiro relatório, registros e edição. */
 export function StudentProgressSection({ studentId, studentName }: { studentId: string; studentName: string }) {
@@ -53,19 +53,8 @@ export function StudentProgressSection({ studentId, studentName }: { studentId: 
   const loadError = recordsQuery.error;
 
   return <div className="space-y-5" data-testid="student-progress">
-    {/* Contador do primeiro relatório */}
-    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><LineChart className="h-5 w-5" aria-hidden="true" /></span>
-        <div className="min-w-0 flex-1 space-y-2">
-          {progress.available
-            ? <p className="flex items-center gap-1.5 font-bold text-foreground" data-testid="progress-counter"><CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />{t("progress.firstReportAvailable")}</p>
-            : <p className="font-bold text-foreground" data-testid="progress-counter">{fmt(t("progress.counter"), progress.done, progress.total)}</p>}
-          <Progress value={(progress.done / progress.total) * 100} className="h-2" aria-label={fmt(t("progress.counter"), progress.done, progress.total)} />
-          <p className="text-xs text-muted-foreground">{progress.available ? t("progress.reportSoon") : t("progress.counterHint")}</p>
-        </div>
-      </div>
-    </div>
+    {/* Primeiro diagnóstico: etapas */}
+    <ProgressMilestones count={progress.done} total={progress.total} />
 
     {/* Registrar a partir de uma aula realizada */}
     <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
