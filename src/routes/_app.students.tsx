@@ -113,7 +113,7 @@ export const Route = createFileRoute("/_app/students")({
   } => ({
     ...(typeof search.studentId === "string" ? { studentId: search.studentId } : {}),
     // Deep links (e.g. Today priorities) may open a specific student hub tab.
-    ...(typeof search.tab === "string" && ["Overview", "Lessons", "Finance", "Contracts", "Settings"].includes(search.tab)
+    ...(typeof search.tab === "string" && ["Overview", "Lessons", "Progress", "Finance", "Contracts", "Settings"].includes(search.tab)
       ? { tab: search.tab }
       : {}),
     ...(typeof search.classId === "string" ? { classId: search.classId } : {}),
@@ -151,6 +151,7 @@ import {
 import { StudentLessonPlanTable } from "@/components/bloom/StudentLessonPlanTable";
 import { StudentClassLessonsHistory } from "@/components/bloom/StudentClassLessonsHistory";
 import { StudentContractsSection } from "@/components/bloom/StudentContractsSection";
+import { StudentProgressSection } from "@/components/bloom/StudentProgressSection";
 import { StudentContractRegistrationFields } from "@/components/bloom/StudentContractRegistrationFields";
 import { createCurrentStudentContract, uploadContractDocument } from "@/lib/student-contracts";
 import {
@@ -2360,7 +2361,7 @@ function StudentsPage() {
 
           {/* HUB TABS */}
           <div className="flex gap-2 border-b border-border pb-1 overflow-x-auto">
-            {["Overview", "Lessons", "Finance", "Contracts", "Settings"].map((tab) => (
+            {["Overview", "Lessons", "Progress", "Finance", "Contracts", "Settings"].map((tab) => (
               <button
                 key={tab}
                 onClick={() => setHubTab(tab)}
@@ -2372,6 +2373,7 @@ function StudentsPage() {
               >
                 {tab === "Overview" && t.tabOverview}
                 {tab === "Lessons" && t.tabLessons}
+                {tab === "Progress" && tr("progress.tab")}
                 {tab === "Finance" && t.tabFinance}
                 {tab === "Contracts" && tr("contracts.tab")}
                 {tab === "Settings" && t.tabSettings}
@@ -2654,6 +2656,8 @@ function StudentsPage() {
               </div>
             </div>
           )}
+
+          {hubTab === "Progress" && <StudentProgressSection studentId={selectedStudent.id} studentName={selectedStudent.name} />}
 
           {hubTab === "Contracts" && <StudentContractsSection studentId={selectedStudent.id} />}
 

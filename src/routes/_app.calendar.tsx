@@ -101,6 +101,7 @@ import { useHomeworkStatus } from "@/hooks/use-homework-status";
 import { homeworkStatusValue, type HomeworkStatus } from "@/lib/homework-status";
 import { CustomCalendarEventDialog } from "@/components/bloom/CustomCalendarEventDialog";
 import { CalendarClassAttendanceSection } from "@/components/bloom/CalendarClassAttendanceSection";
+import { LessonProgressSection } from "@/components/bloom/LessonProgressSection";
 import { customEventDefaults, customEventErrorKey, moveCustomEvent } from "@/lib/custom-calendar-events";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calendarEventsQueryKey, calendarEventsRootKey, calendarEventsWindow } from "@/lib/calendar-events-window";
@@ -1913,6 +1914,17 @@ function CalendarPage() {
                 classId={selectedEvent.classId}
                 eventId={selectedEvent.id}
                 cancelled={["Cancelled"].includes(selectedEvent.status)}
+              />}
+
+              {(selectedEvent.classId || selectedEvent.studentId) && <LessonProgressSection
+                key={`progress-${selectedEvent.id}`}
+                teacherId={user?.id}
+                eventId={selectedEvent.id}
+                lessonDate={selectedEvent.date}
+                cancelled={["Cancelled"].includes(selectedEvent.status)}
+                classId={selectedEvent.classId}
+                studentId={selectedEvent.studentId}
+                studentName={selectedEvent.studentName}
               />}
 
               {/* Lesson Plan linking */}
