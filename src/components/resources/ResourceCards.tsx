@@ -17,7 +17,8 @@ export function QuickActionCard({
 }: {
   art: ResourceArtKey;
   title: string;
-  description: string;
+  /** Optional supporting line under the title (the Recursos quick actions show only the title). */
+  description?: string;
   /** Shortcut label at the bottom (hidden on phones and while the resource is SOON). */
   cta: string;
   /** Access badges (SOON / Premium) shown on the cover. */
@@ -38,10 +39,11 @@ export function QuickActionCard({
     <>
       <ResourceArt art={art} className={cn("h-[92px] w-full sm:h-[132px]", locked && "opacity-60 saturate-[.35]")} />
       {badge && <span className="absolute right-3 top-3 z-[2] flex flex-wrap justify-end gap-1">{badge}</span>}
-      <span className="flex flex-col gap-1 px-[13px] pb-[14px] pt-3 sm:px-[18px] sm:pb-[18px] sm:pt-4">
+      {/* The shortcut sits at the bottom (mt-auto) so cards in a row stay even when a title wraps. */}
+      <span className="flex flex-1 flex-col gap-1 px-[13px] py-3 sm:gap-2 sm:px-[18px] sm:pb-4 sm:pt-[14px]">
         <span className={cn("font-display text-sm font-bold leading-tight tracking-[-0.01em] sm:text-base", locked && "opacity-60")}>{title}</span>
-        <span className={cn("text-xs leading-snug text-muted-foreground sm:text-[13px]", locked && "opacity-60")}>{description}</span>
-        {!locked && <span className="mt-2.5 hidden text-[13px] font-semibold text-primary sm:block">{cta} →</span>}
+        {description && <span className={cn("text-xs leading-snug text-muted-foreground sm:text-[13px]", locked && "opacity-60")}>{description}</span>}
+        {!locked && <span className="mt-auto hidden text-[13px] font-semibold text-primary sm:block">{cta} →</span>}
       </span>
     </>
   );
