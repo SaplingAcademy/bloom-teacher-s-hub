@@ -53,6 +53,13 @@ describe("Recursos e Modelos — Novo Teste de Nivelamento shortcut", () => {
     for (const el of others) {
       expect(el.querySelector('[data-testid="library-soon-badge"]')).not.toBeNull();
       expect(el.getAttribute("aria-disabled")).toBe("true");
+      // SOON card: dimmed cover and no shortcut label.
+      expect(el.querySelector("[data-resource-art]")?.className).toContain("saturate-[.35]");
+      expect(el.textContent).not.toContain("→");
     }
+    // The Placement shortcut keeps its full cover and shortcut label.
+    const placement = document.querySelector('[data-testid="resources-placement-shortcut"]')!;
+    expect(placement.querySelector("[data-resource-art]")?.getAttribute("data-resource-art")).toBe("placement");
+    expect(placement.querySelector("[data-resource-art]")?.className).not.toContain("saturate");
   });
 });

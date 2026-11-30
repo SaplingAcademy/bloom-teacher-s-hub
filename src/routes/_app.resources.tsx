@@ -8,6 +8,8 @@ import { accessLibraryResource } from "@/lib/library-content.functions";
 import { isLibraryPremiumError, isLibrarySoonError, LIBRARY_ACCESS_QUERY_KEY, type LibraryClassification } from "@/lib/library-access";
 import { PremiumBenefitsDialog } from "@/components/bloom/PremiumGate";
 import { ReceiptGenerator } from "@/components/resources/ReceiptGenerator";
+import { AdminResourceCard, QuickActionCard } from "@/components/resources/ResourceCards";
+import type { ResourceArtKey } from "@/components/resources/ResourceArt";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/hooks/use-language";
 import { toast } from "sonner";
@@ -30,7 +32,6 @@ import {
   Send,
   Link2,
   ArrowLeft,
-  ChevronRight,
   FileSpreadsheet,
   Check,
   X,
@@ -77,6 +78,10 @@ const TRANSLATIONS = {
     searchPlaceholder: "Search contracts, policies, evaluations...",
     quickActions: "Quick Actions",
     adminTitle: "Administrative Resources",
+    ctaContract: "Create contract",
+    ctaPlacement: "Open Placement",
+    ctaReport: "Create report",
+    ctaCertificate: "Issue certificate",
     adminSubtitle: "Contracts, billing, client communications, and policies.",
     pedagogicalTitle: "Pedagogical Resources",
     pedagogicalSubtitle: "Placement, student goals, planners, and course reports.",
@@ -118,6 +123,10 @@ const TRANSLATIONS = {
     searchPlaceholder: "Buscar contratos, políticas, avaliações...",
     quickActions: "Ações Rápidas",
     adminTitle: "Recursos Administrativos",
+    ctaContract: "Criar contrato",
+    ctaPlacement: "Abrir Nivelamento",
+    ctaReport: "Criar relatório",
+    ctaCertificate: "Emitir certificado",
     adminSubtitle: "Contratos, cobrança, comunicados e políticas comerciais.",
     pedagogicalTitle: "Recursos Pedagógicos",
     pedagogicalSubtitle: "Nivelamento, objetivos dos alunos, cronogramas e relatórios.",
@@ -570,100 +579,31 @@ function ResourcesPage() {
             <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
               {t.quickActions}
             </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Button variant="ghost"
-                onClick={(e) => {
-                  const temp = allTemplates.find((x) => x.id === "admin-student-contract");
-                  if (temp) handleUseTemplate(temp, e);
-                }}
-                aria-disabled={soonLocked("admin-student-contract") || undefined}
-                className={`h-auto whitespace-normal flex flex-col items-start gap-2.5 rounded-2xl border border-border bg-card p-5 text-left hover:border-primary/45 hover:shadow-md transition-all group cursor-pointer${soonDim("admin-student-contract")}`}
-              >
-                <div className="rounded-xl bg-primary-soft p-2.5 text-primary border border-primary/10">
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-foreground text-sm group-hover:text-primary transition-colors">
-                    {t.newContract}
-                  </h3>
-                  {accessBadge("admin-student-contract")}
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                    {lang === "pt"
-                      ? "Criar contrato de prestação de aulas"
-                      : "Draft student agreement policies"}
-                  </p>
-                </div>
-              </Button>
-
-              {/* Shortcut to the Bloom Placement module (main access: Gestão → Nivelamento). The Pro
-                  rule is enforced by /placement itself and by the database, never here. */}
-              <Button variant="ghost" asChild
-                className="h-auto whitespace-normal flex flex-col items-start justify-start gap-2.5 rounded-2xl border border-border bg-card p-5 text-left hover:border-primary/45 hover:shadow-md transition-all group cursor-pointer"
-              >
-                <Link to="/placement" data-testid="resources-placement-shortcut">
-                <div className="rounded-xl bg-warning/10 p-2.5 text-warning border border-warning/10">
-                  <Target className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-foreground text-sm group-hover:text-warning transition-colors">
-                    {t.newPlacement}
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                    {lang === "pt"
-                      ? "Iniciar teste de nivelamento"
-                      : "Begin onboarding oral interview"}
-                  </p>
-                </div>
-                </Link>
-              </Button>
-
-              <Button variant="ghost"
-                onClick={(e) => {
-                  const temp = allTemplates.find((x) => x.id === "ped-progress-report");
-                  if (temp) handleUseTemplate(temp, e);
-                }}
-                aria-disabled={soonLocked("ped-progress-report") || undefined}
-                className={`h-auto whitespace-normal flex flex-col items-start gap-2.5 rounded-2xl border border-border bg-card p-5 text-left hover:border-primary/45 hover:shadow-md transition-all group cursor-pointer${soonDim("ped-progress-report")}`}
-              >
-                <div className="rounded-xl bg-lilac-soft p-2.5 text-lilac border border-lilac/10">
-                  <GraduationCap className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-foreground text-sm group-hover:text-lilac transition-colors">
-                    {t.newReport}
-                  </h3>
-                  {accessBadge("ped-progress-report")}
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                    {lang === "pt"
-                      ? "Criar relatório de desempenho"
-                      : "Generate mid-term student reviews"}
-                  </p>
-                </div>
-              </Button>
-
-              <Button variant="ghost"
-                onClick={(e) => {
-                  const temp = allTemplates.find((x) => x.id === "ped-course-certificate");
-                  if (temp) handleUseTemplate(temp, e);
-                }}
-                aria-disabled={soonLocked("ped-course-certificate") || undefined}
-                className={`h-auto whitespace-normal flex flex-col items-start gap-2.5 rounded-2xl border border-border bg-card p-5 text-left hover:border-primary/45 hover:shadow-md transition-all group cursor-pointer${soonDim("ped-course-certificate")}`}
-              >
-                <div className="rounded-xl bg-accent/15 p-2.5 text-accent border border-accent/10">
-                  <Award className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-foreground text-sm group-hover:text-accent transition-colors">
-                    {t.newCertificate}
-                  </h3>
-                  {accessBadge("ped-course-certificate")}
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                    {lang === "pt"
-                      ? "Emitir certificado de conclusão"
-                      : "Award certificate of achievement"}
-                  </p>
-                </div>
-              </Button>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
+              {([
+                { id: "admin-student-contract", art: "contract", title: t.newContract, cta: t.ctaContract,
+                  description: lang === "pt" ? "Criar contrato de prestação de aulas" : "Draft student agreement policies" },
+                { id: "ped-progress-report", art: "report", title: t.newReport, cta: t.ctaReport,
+                  description: lang === "pt" ? "Criar relatório de desempenho" : "Generate mid-term student reviews" },
+                { id: "ped-course-certificate", art: "certificate", title: t.newCertificate, cta: t.ctaCertificate,
+                  description: lang === "pt" ? "Emitir certificado de conclusão" : "Award certificate of achievement" },
+              ] as const).map((action, index) => {
+                const card = (
+                  <QuickActionCard key={action.id} art={action.art} title={action.title} description={action.description} cta={action.cta}
+                    badge={accessBadge(action.id)} locked={soonLocked(action.id)}
+                    onClick={(e) => {
+                      const temp = allTemplates.find((x) => x.id === action.id);
+                      if (temp) handleUseTemplate(temp, e);
+                    }} />
+                );
+                // Shortcut to the Bloom Placement module, second in the row. The Pro rule is enforced by
+                // /placement itself and by the database, never here.
+                return index === 0 ? [card, (
+                  <QuickActionCard key="placement" art="placement" to="/placement" testId="resources-placement-shortcut"
+                    title={t.newPlacement} cta={t.ctaPlacement}
+                    description={lang === "pt" ? "Iniciar teste de nivelamento" : "Begin onboarding oral interview"} />
+                )] : card;
+              })}
             </div>
           </div>
 
@@ -676,61 +616,18 @@ function ResourcesPage() {
               <p className="text-xs text-muted-foreground mt-0.5">{t.adminSubtitle}</p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  id: "contracts",
-                  label: t.contracts,
-                  icon: FileText,
-                  color: "from-emerald-500/10 to-teal-500/10 hover:border-emerald-500/30",
-                },
-                {
-                  id: "finance",
-                  label: t.receiptGenerator,
-                  subtitle: translate("receipts.open"),
-                  onSelect: openReceiptGenerator,
-                  icon: Wallet,
-                  color: "from-amber-500/10 to-orange-500/10 hover:border-amber-500/30",
-                },
-                {
-                  id: "communication",
-                  label: t.communication,
-                  icon: Megaphone,
-                  color: "from-indigo-500/10 to-purple-500/10 hover:border-indigo-500/30",
-                },
-                {
-                  id: "business",
-                  label: t.business,
-                  icon: Briefcase,
-                  color: "from-pink-500/10 to-rose-500/10 hover:border-pink-500/30",
-                },
-              ].map((cat: { id: string; label: string; icon: typeof Wallet; color: string; subtitle?: string; onSelect?: () => void }) => {
-                const count = getCategoryCount(cat.id);
-                return (
-                  <Button variant="ghost"
-                    key={cat.id}
-                    onClick={() => (cat.onSelect ? cat.onSelect() : setSelectedCategory(cat.id))}
-                    disabled={cat.onSelect ? accessBusy : undefined}
-                    data-testid={`resource-category-${cat.id}`}
-                    className={`h-auto whitespace-normal flex items-center justify-between p-5 rounded-2xl border border-border bg-card hover:shadow-sm transition-all text-left cursor-pointer ${cat.color}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="rounded-xl bg-secondary p-2.5 text-foreground border border-border/55">
-                        <cat.icon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <h3 className="font-display font-bold text-foreground text-sm">
-                          {cat.label}
-                        </h3>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
-                          {cat.subtitle ?? `${count} ${t.categoryTemplates}`}
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
-                  </Button>
-                );
-              })}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+              {([
+                { id: "contracts", art: "contracts", label: t.contracts },
+                { id: "finance", art: "receipts", label: t.receiptGenerator, subtitle: translate("receipts.open"), onSelect: openReceiptGenerator },
+                { id: "communication", art: "communication", label: t.communication },
+                { id: "business", art: "policies", label: t.business },
+              ] as { id: string; art: ResourceArtKey; label: string; subtitle?: string; onSelect?: () => void }[]).map((cat) => (
+                <AdminResourceCard key={cat.id} art={cat.art} title={cat.label} testId={`resource-category-${cat.id}`}
+                  subtitle={cat.subtitle ?? `${getCategoryCount(cat.id)} ${t.categoryTemplates}`}
+                  onClick={() => (cat.onSelect ? cat.onSelect() : setSelectedCategory(cat.id))}
+                  disabled={cat.onSelect ? accessBusy : undefined} />
+              ))}
             </div>
           </div>
         </div>
