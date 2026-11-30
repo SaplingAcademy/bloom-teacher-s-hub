@@ -37,6 +37,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogClose,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -90,7 +91,7 @@ import { fetchTeacherWorkingAvailability, WEEKDAYS_MAP } from "@/lib/availabilit
 import { SchedulingConflictDialog } from "@/components/bloom/SchedulingConflictDialog";
 import { resolveEventColorMeta, type BrandColorMeta } from "@/lib/brand-colors";
 import { resolveCalendarColor, toStoredColorKey } from "@/lib/calendar-colors";
-import { CalendarColorPicker } from "@/components/bloom/CalendarColorPicker";
+import { CalendarColorDropdown } from "@/components/bloom/CalendarColorPicker";
 import { saveAttendanceRecords } from "@/lib/lesson-plans";
 import { RescheduleLessonDialog } from "@/components/bloom/RescheduleLessonDialog";
 import { useWeekLessonDrag } from "@/hooks/use-week-lesson-drag";
@@ -232,27 +233,17 @@ const calendarTranslations = {
   },
 };
 
-// Timeline Badge Styles helper
-const getStatusStyles = (status: TimelineStatus) => {
-  switch (status) {
-    case "Scheduled":
-      return "bg-secondary text-secondary-foreground border-border/80";
-    case "Needs Preparation":
-      return "bg-warning/15 text-warning-foreground border-warning/30";
-    case "Lesson Ready":
-      return "bg-success/15 text-success border-success/30";
-    case "Completed":
-      return "bg-primary-soft text-primary border-primary/20";
-    case "Homework Pending":
-      return "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border-sky-200/50";
-    case "Homework Sent":
-      return "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border-indigo-200/50";
-    case "Feedback Pending":
-      return "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-200/50";
-    case "Closed":
-      return "bg-muted text-muted-foreground border-border/40 opacity-70";
-  }
-};
+/** "Qua., 02/12/2026 • 18:30–19:30" (weekday + locale date order + time range). */
+function formatLessonWhen(date: string, start: string | undefined, end: string | undefined, lang: string) {
+  const [y, m, d] = (date || "").split("-").map(Number);
+  const time = `${fmtTime(start)}–${fmtTime(end)}`;
+  if (!y || !m || !d) return `${date} • ${time}`;
+  const locale = lang === "pt" ? "pt-BR" : "en-US";
+  const value = new Date(y, m - 1, d);
+  const weekday = value.toLocaleDateString(locale, { weekday: "short" });
+  const day = value.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${day} • ${time}`;
+}
 
 function CalendarPage() {
   const { lang, t, formatStatus, formatWeekday } = useLanguage();
@@ -1776,71 +1767,47 @@ function CalendarPage() {
       >
         {selectedEvent && selectedEvent.eventType !== "custom" && (
           <DialogContent closeLabel={t("calendarUi.closePanel")} className="max-w-xl rounded-2xl p-6 overflow-y-auto max-h-[85vh]">
-            <DialogHeader className="border-b border-border/60 pb-3">
-              <DialogTitle className="font-display text-lg font-bold text-foreground flex items-center justify-between">
-                <span>{t("calendarUi.detailsTitle")}</span>
-                <Badge
-                  variant="outline"
-                  className={`text-xs py-0.5 border-current ${getStatusStyles(selectedEvent.status)}`}
-                >
-                  {t(`calendarUi.timelineStatus.${selectedEvent.status}`)}
-                </Badge>
+            <DialogHeader className="space-y-3 border-b border-border/60 pb-4 pr-8 text-left" data-testid="lesson-details-header">
+              <DialogDescription className="sr-only">{t("calendarUi.detailsTitle")}</DialogDescription>
+              <DialogTitle className="font-display text-2xl font-bold leading-tight text-foreground break-words">
+                {selectedEvent.studentName}
               </DialogTitle>
-            </DialogHeader>
-
-            <div className="space-y-5 pt-3 text-sm">
-              {/* Grid data */}
-              <div className="grid grid-cols-2 gap-4 border-b border-border/60 pb-4">
-                <div className="space-y-1">
-                  <span className="text-xs text-muted-foreground font-semibold block uppercase">
-                    {t("calendarUi.studentOrGroup")}
+              <div className="space-y-1.5 text-sm text-muted-foreground">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-testid="lesson-details-meta">
+                  <span>{formatStatus(selectedEvent.level)} · {formatStatus(selectedEvent.focus)} ({formatStatus(selectedEvent.type)})</span>
+                  <span aria-hidden="true" className="text-muted-foreground/50">•</span>
+                  <span className="inline-flex items-center gap-1">
+                    {selectedEvent.deliveryMode === "Online"
+                      ? <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                      : <MapPin className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {formatStatus(selectedEvent.deliveryMode)}
                   </span>
-                  <span className="font-bold text-foreground text-base flex items-center gap-1">
-                    <User className="h-4 w-4 text-primary shrink-0" />
-                    {selectedEvent.studentName}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  <span className="text-xs text-muted-foreground font-semibold block uppercase">
-                    {t("calendarUi.schedule")}
-                  </span>
-                  <span className="font-semibold text-foreground flex items-center gap-1">
-                    <Clock className="h-4 w-4 text-accent shrink-0" />
-                    {selectedEvent.date} @ {fmtTime(selectedEvent.startTime)} – {fmtTime(selectedEvent.endTime)}
-                  </span>
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <p className="inline-flex items-center gap-1.5 tabular-nums" data-testid="lesson-details-when">
+                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {formatLessonWhen(selectedEvent.date, selectedEvent.startTime, selectedEvent.endTime, lang)}
+                  </p>
                   {!["Completed", "Closed", "Cancelled"].includes(selectedEvent.status) && (
                     <button
                       type="button"
                       onClick={() => { setRescheduleTarget(selectedEvent); setSelectedEvent(null); }}
-                      className="mt-1 inline-flex h-7 items-center gap-1 rounded-lg border border-primary/20 bg-primary/5 px-2.5 text-xs font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+                      className="-ml-2 inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:ml-0"
                     >
-                      <Clock className="h-3.5 w-3.5" /> {t("calendarUi.rescheduleAction")}
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {t("calendarUi.rescheduleAction")}
                     </button>
                   )}
                 </div>
-                <div className="space-y-1">
-                  <span className="text-xs text-muted-foreground font-semibold block uppercase">
-                    {t("calendarUi.levelAndFocus")}
-                  </span>
-                  <span className="font-semibold text-foreground">
-                    {formatStatus(selectedEvent.level)} · {formatStatus(selectedEvent.focus)} ({formatStatus(selectedEvent.type)})
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  <span className="text-xs text-muted-foreground font-semibold block uppercase">
-                    {t("calendarUi.formatAndDelivery")}
-                  </span>
-                  <span className="font-semibold text-foreground flex items-center gap-1.5">
-                    {selectedEvent.deliveryMode === "Online" ? (
-                      <Video className="h-4 w-4 text-primary" />
-                    ) : (
-                      <MapPin className="h-4 w-4 text-accent" />
-                    )}
-                    {formatStatus(selectedEvent.deliveryMode)}
-                  </span>
-                </div>
               </div>
+              <CalendarColorDropdown
+                value={selectedEvent.colorKey}
+                disabled={savingColor}
+                hint={t("calendarUi.colorOccurrenceHint")}
+                onChange={(key) => void saveOccurrenceColor(key)}
+              />
+            </DialogHeader>
 
+            <div className="space-y-5 pt-1 text-sm">
               {/* Link / Location */}
               {selectedEvent.locationLink && (
                 <div className="space-y-1 border-b border-border/60 pb-4">
@@ -1869,11 +1836,6 @@ function CalendarPage() {
                   {tag === "exam" ? t("calendarUi.examTag") : LESSON_QUICK_TAGS.some(value => value === tag) ? t(`manualLesson.tag_${tag}`) : tag}
                 </Badge>)}
               </div>}
-
-              <div className="space-y-1 border-b border-border/60 pb-4">
-                <CalendarColorPicker value={selectedEvent.colorKey} disabled={savingColor} onChange={(key) => void saveOccurrenceColor(key)} />
-                <p className="text-[11px] text-muted-foreground">{t("calendarUi.colorOccurrenceHint")}</p>
-              </div>
 
               {/* Attendance Track */}
               {!selectedEvent.classId && selectedEvent.studentId && (
