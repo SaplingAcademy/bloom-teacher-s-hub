@@ -1,6 +1,6 @@
 import { reportUserError, toUserMessage } from "@/lib/user-error";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, startTransition } from "react";
 import { coursePeriodFromStudent } from "@/lib/lesson-plan-period";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "@/hooks/use-language";
@@ -50,8 +50,8 @@ import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { useSaveFeedback } from "@/hooks/use-save-feedback";
 import { SaveButtonLabel, SaveErrorMessage } from "@/components/bloom/SaveFeedback";
-import { createLatestWinsSaver, updateStudentColor, type ColorSaveStatus } from "@/lib/student-color";
-import type { BrandColorKey } from "@/lib/brand-colors";
+import { latestStudentColor, setStudentColorHandlers } from "@/lib/student-color";
+import { StudentColorField } from "@/components/bloom/StudentColorField";
 import {
   Users,
   Search,
@@ -79,7 +79,6 @@ import {
   ChevronDown,
   Pencil,
   RefreshCw,
-  Loader2,
 } from "lucide-react";
 import { PageHeader } from "@/components/bloom/PageHeader";
 import { InfoTooltip } from "@/components/bloom/InfoTooltip";
@@ -727,10 +726,6 @@ function StudentsPage() {
 
   // Edit Student Form State
   const [editColorKey, setEditColorKey] = useState<string>("default");
-  // Identification color autosave (Configurações): instant UI, background save of students.color_key only.
-  const [colorSaveStatus, setColorSaveStatus] = useState<ColorSaveStatus>("idle");
-  const [colorSaveFailed, setColorSaveFailed] = useState<string | null>(null);
-  const colorSaverRef = useRef<ReturnType<typeof createLatestWinsSaver<string>> | null>(null);
   // A color-only change of the students list must not reload the settings form (it would discard
   // name/phone/e-mail being typed); the form still reloads when another student is selected or saved.
   const colorOnlyUpdateRef = useRef(false);
@@ -1259,7 +1254,7 @@ function StudentsPage() {
       status: editStatus || "Active",
       schedule: scheduleString,
       notes: editNotes || null,
-      color_key: editColorKey,
+      color_key: latestStudentColor(user.id, selectedStudentId) ?? editColorKey,
     };
 
     // Store custom fields to pass to the schedules insert query
@@ -1333,7 +1328,7 @@ function StudentsPage() {
                 status: editStatus,
                 schedule: scheduleString,
                 notes: data.notes || "",
-                color_key: data.color_key || editColorKey,
+                color_key: data.color_key || latestStudentColor(user.id, selectedStudentId) || editColorKey,
                 lastActive: data.updated_at,
                 packageId: data.package_id || undefined,
                 courseStartDate: coursePeriodFromStudent(data).startDate,
@@ -1392,56 +1387,36 @@ function StudentsPage() {
   const queryClient = useQueryClient();
   const teacherId = user?.id;
 
-  // Identification color: applies a color to one student in the local list (and the open form)
-  // without reloading anything; used for the optimistic change and for the rollback.
-  const applyStudentColor = (studentId: string, color: string) => {
-    colorOnlyUpdateRef.current = true;
-    setStudents((prev) => prev.map((s) => (s.id === studentId ? { ...s, color_key: color } : s)));
-    if (studentId === selectedStudentIdRef.current) setEditColorKey(color);
+  // Identification color (hub › Configurações): the field repaints itself instantly; the list gets the
+  // color as a low-priority update so the click is never held back by re-rendering the whole page.
+  const previewStudentColor = (studentId: string, color: string) => {
+    startTransition(() => {
+      colorOnlyUpdateRef.current = true;
+      setStudents((prev) => prev.map((s) => (s.id === studentId ? { ...s, color_key: color } : s)));
+    });
   };
-  const selectedStudentIdRef = useRef<string | null>(null);
-  selectedStudentIdRef.current = selectedStudentId;
+  const studentNameRef = useRef<(id: string) => string>(() => "");
+  studentNameRef.current = (id) => students.find((s) => s.id === id)?.name ?? "";
 
-  // One latest-wins saver per open student: rapid clicks → one request; the last choice stays saved;
-  // a failure restores the last color confirmed by the server.
+  // Session-wide color saver results. Confirmed: other views' cached lists get the color in place
+  // (this page already shows it; no refetch, no page re-render). Failed: restore the last confirmed
+  // color; if no color field is open anymore, say which student's color was not saved.
   useEffect(() => {
-    if (!selectedStudentId || !teacherId) return;
-    const studentId = selectedStudentId;
-    const initial = students.find((s) => s.id === studentId)?.color_key || "default";
-    const saver = createLatestWinsSaver<string>({
-      initial,
-      save: (color) => updateStudentColor({ teacherId, studentId, colorKey: color as BrandColorKey }),
-      onStatus: (status) => { if (selectedStudentIdRef.current === studentId) setColorSaveStatus(status); },
-      onConfirmed: (color) => {
-        if (selectedStudentIdRef.current === studentId) setColorSaveFailed(null);
-        // Cached student lists (this page's rows and other views) get the saved color in place — no
-        // refetch of the whole list and no reload of the settings form being edited.
-        colorOnlyUpdateRef.current = true;
-        queryClient.setQueriesData({ queryKey: ["students", teacherId] }, (data: unknown) =>
+    setStudentColorHandlers({
+      confirmed: (tId, studentId, color) => {
+        queryClient.setQueryData(["students", tId], (data: unknown) =>
           Array.isArray(data)
             ? data.map((row) => (row && typeof row === "object" && (row as { id?: string }).id === studentId ? { ...row, color_key: color } : row))
             : data);
       },
-      onFailed: (lastConfirmed, failed, error) => {
-        console.error("[Students] Color autosave failed:", error);
-        applyStudentColor(studentId, lastConfirmed);
-        if (selectedStudentIdRef.current === studentId) setColorSaveFailed(failed);
+      failed: (_tId, studentId, lastConfirmed, _failedColor, shown) => {
+        previewStudentColor(studentId, lastConfirmed);
+        if (!shown) toast.error(tr("auditUi.studentColorSaveErrorNamed").replace("{name}", studentNameRef.current(studentId) || "—"));
       },
     });
-    colorSaverRef.current = saver;
-    setColorSaveStatus("idle");
-    setColorSaveFailed(null);
-    return () => { saver.dispose(); if (colorSaverRef.current === saver) colorSaverRef.current = null; };
-    // The saver is created per student; the list itself changing (e.g. optimistic color) must not recreate it.
+    // Handlers stay registered after leaving the page so a late result is still reported.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedStudentId, teacherId]);
-
-  const chooseStudentColor = (color: string) => {
-    if (!selectedStudentId || !colorSaverRef.current) return;
-    setColorSaveFailed(null);
-    applyStudentColor(selectedStudentId, color);
-    colorSaverRef.current.request(color);
-  };
+  }, [queryClient]);
 
   // Raw rows live under a child key so ["students", teacherId] always holds the normalized
   // StudentQueryItem[] from useStudentsQuery; prefix invalidation of ["students", teacherId] still refreshes this.
@@ -1578,7 +1553,8 @@ function StudentsPage() {
         createdAt: d.created_at,
         lastActive: d.updated_at,
         notes: d.notes || "",
-        color_key: d.color_key || "default",
+        // Latest color chosen in this session (pending or confirmed) wins over a not-yet-refetched row.
+        color_key: latestStudentColor(teacherId, d.id) || d.color_key || "default",
         groupSize: d.group_size || undefined,
         packageId: activePackageId,
         courseStartDate: coursePeriodFromStudent(d).startDate,
@@ -2677,28 +2653,13 @@ function StudentsPage() {
                 </div>
 
                 {/* Saved automatically on click (only students.color_key); the button below is for name, phone and e-mail. */}
-                <div data-testid="student-color-autosave">
-                  <ColorSelector
-                    value={editColorKey}
-                    onChange={chooseStudentColor}
-                    label={tr("auditUi.studentBrandColor")}
-                  />
-                  <div aria-live="polite" className="mt-1.5 min-h-[18px] text-[11px]">
-                    {colorSaveStatus === "saving" && (
-                      <span data-testid="student-color-saving" className="inline-flex items-center gap-1 text-muted-foreground">
-                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> {tr("auditUi.studentColorSaving")}
-                      </span>
-                    )}
-                    {colorSaveFailed && colorSaveStatus !== "saving" && (
-                      <span data-testid="student-color-error" className="inline-flex flex-wrap items-center gap-1.5 text-destructive">
-                        {tr("auditUi.studentColorSaveError")}
-                        <button type="button" className="font-semibold underline underline-offset-2 cursor-pointer" onClick={() => chooseStudentColor(colorSaveFailed)}>
-                          {tr("auditUi.studentColorRetry")}
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                </div>
+                {user && selectedStudentId && (
+                  <StudentColorField key={selectedStudentId} teacherId={user.id} studentId={selectedStudentId}
+                    savedColor={students.find((s) => s.id === selectedStudentId)?.color_key || "default"}
+                    label={tr("auditUi.studentBrandColor")} savingLabel={tr("auditUi.studentColorSaving")}
+                    errorLabel={tr("auditUi.studentColorSaveError")} retryLabel={tr("auditUi.studentColorRetry")}
+                    onPreview={(color) => previewStudentColor(selectedStudentId, color)} />
+                )}
 
                 <SaveErrorMessage message={studentSave.errorMessage} />
                 <Button type="submit" disabled={studentSave.isSaving} className="w-full font-bold cursor-pointer gap-2">
