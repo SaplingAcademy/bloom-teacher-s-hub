@@ -19,6 +19,7 @@ import {
   X,
   Check,
   ExternalLink,
+  ArrowUpRight,
   BookOpen,
   CheckSquare,
   FileText,
@@ -98,8 +99,6 @@ import { useWeekLessonDrag } from "@/hooks/use-week-lesson-drag";
 import { WeekLessonDragPreview } from "@/components/bloom/WeekLessonDragPreview";
 import { useRescheduleConfirmation } from "@/hooks/use-reschedule-confirmation";
 import { RescheduleWarningDialog } from "@/components/bloom/RescheduleWarningDialog";
-import { useHomeworkStatus } from "@/hooks/use-homework-status";
-import { homeworkStatusValue, type HomeworkStatus } from "@/lib/homework-status";
 import { CustomCalendarEventDialog } from "@/components/bloom/CustomCalendarEventDialog";
 import { CalendarClassAttendanceSection } from "@/components/bloom/CalendarClassAttendanceSection";
 import { LessonProgressSection } from "@/components/bloom/LessonProgressSection";
@@ -261,7 +260,6 @@ function CalendarPage() {
   const [isScheduleChoiceOpen, setIsScheduleChoiceOpen] = useState(false);
   const [schedulingContext, setSchedulingContext] = useState<SchedulingContext | null>(null);
   const [newEventDefaults, setNewEventDefaults] = useState(customEventDefaults(formatDateString(new Date())));
-  const homeworkStatus = useHomeworkStatus(user?.id, selectedEvent && selectedEvent.eventType !== "custom" ? [selectedEvent.id] : []);
   const [rescheduleTarget, setRescheduleTarget] = useState<CalendarEvent | null>(null);
   const pendingMoves = useRef(new Set<string>());
   const [movingIds, setMovingIds] = useState<Set<string>>(new Set());
@@ -318,9 +316,7 @@ function CalendarPage() {
   const [addLink, setAddLink] = useState("");
 
   // Quick Action Forms State
-  const [hwTitle, setHwTitle] = useState("");
   const [attStatus, setAttStatus] = useState<"Present" | "Absent" | "Late" | "Excused">("Present");
-  const [lessonUrl, setLessonUrl] = useState("");
   const [notesText, setNotesText] = useState("");
 
   const [isSyncingAgenda, setIsSyncingAgenda] = useState(false);
@@ -862,74 +858,6 @@ function CalendarPage() {
     return temp.getDate();
   };
 
-  // Classroom Timeline state transitions
-  const updateEventStatus = (eventId: string, newStatus: TimelineStatus) => {
-    const isSeriesChange = window.confirm(
-      t("auditUi.doYouWantToApplyThisStatus"),
-    );
-
-    const targetEvent = events.find((e) => e.id === eventId);
-    if (!targetEvent) return;
-
-    let updatedEventsList;
-    if (isSeriesChange && targetEvent.recurrenceSeriesId) {
-      updatedEventsList = events.map((evt) => {
-        if (evt.recurrenceSeriesId === targetEvent.recurrenceSeriesId) {
-          // If completing, update student package balance
-          if (newStatus === "Completed" && evt.status !== "Completed") {
-            decrementStudentBalance(evt.studentId || evt.groupId || "");
-          }
-          return { ...evt, status: newStatus };
-        }
-        return evt;
-      });
-    } else {
-      updatedEventsList = events.map((evt) => {
-        if (evt.id === eventId) {
-          // If completing, update student package balance
-          if (newStatus === "Completed" && evt.status !== "Completed") {
-            decrementStudentBalance(evt.studentId || evt.groupId || "");
-          }
-          return { ...evt, status: newStatus };
-        }
-        return evt;
-      });
-    }
-
-    updateEventsState(updatedEventsList);
-    // Auto-update selected view panel
-    const updatedSelected = updatedEventsList.find((e) => e.id === eventId);
-    if (updatedSelected) {
-      setSelectedEvent(updatedSelected);
-    }
-  };
-
-  // Helper: Decrement student package credits by 1 when a class is marked completed
-  const decrementStudentBalance = (studentId: string) => {
-    if (!studentId) return;
-    const stored = localStorage.getItem("bloom.students.list");
-    if (stored) {
-      try {
-        const studentsList = JSON.parse(stored);
-        const updated = studentsList.map((s: any) => {
-          if (s.id === studentId) {
-            const currentRem = s.lessonsRemaining ?? 4;
-            const currentDel = s.lessonsDelivered ?? 0;
-            return {
-              ...s,
-              lessonsRemaining: Math.max(0, currentRem - 1),
-              lessonsDelivered: currentDel + 1,
-            };
-          }
-          return s;
-        });
-        localStorage.setItem("bloom.students.list", JSON.stringify(updated));
-      } catch (e) {
-        console.error(e);
-      }
-    }
-  };
-
   // Reschedule single or series
   const handleReschedule = (eventId: string, newDateStr: string, newTimeStr: string) => {
     const isSeriesChange = window.confirm(
@@ -1023,22 +951,6 @@ function CalendarPage() {
     setSelectedEvent({ ...selectedEvent, colorKey });
   };
 
-  const handleSaveHomework = () => {
-    if (!selectedEvent) return;
-    const updated = events.map((evt) => {
-      if (evt.id === selectedEvent.id) {
-        return { ...evt, homeworkTitle: hwTitle, status: "Homework Sent" as const };
-      }
-      return evt;
-    });
-    updateEventsState(updated);
-    setSelectedEvent({ ...selectedEvent, homeworkTitle: hwTitle, status: "Homework Sent" });
-    setHwTitle("");
-    alert(
-      t("auditUi.homeworkSentAndStatusUpdated"),
-    );
-  };
-
   const handleSaveAttendance = async () => {
     if (!selectedEvent || !user || !selectedEvent.studentId) return;
     const statusMap = {
@@ -1064,20 +976,6 @@ function CalendarPage() {
     } catch {
       toast.error(t("auditUi.failedToRecordAttendance"));
     }
-  };
-
-  const handleSaveLessonPlan = () => {
-    if (!selectedEvent) return;
-    const updated = events.map((evt) => {
-      if (evt.id === selectedEvent.id) {
-        return { ...evt, lessonPlanUrl: lessonUrl, status: "Lesson Ready" as const };
-      }
-      return evt;
-    });
-    updateEventsState(updated);
-    setSelectedEvent({ ...selectedEvent, lessonPlanUrl: lessonUrl, status: "Lesson Ready" });
-    setLessonUrl("");
-    alert(t("auditUi.lessonPlanLinked"));
   };
 
   const currentTranslation = calendarTranslations[lang];
@@ -1769,9 +1667,20 @@ function CalendarPage() {
           <DialogContent closeLabel={t("calendarUi.closePanel")} className="max-w-xl rounded-2xl p-6 overflow-y-auto max-h-[85vh]">
             <DialogHeader className="space-y-3 border-b border-border/60 pb-4 pr-8 text-left" data-testid="lesson-details-header">
               <DialogDescription className="sr-only">{t("calendarUi.detailsTitle")}</DialogDescription>
-              <DialogTitle className="font-display text-2xl font-bold leading-tight text-foreground break-words">
-                {selectedEvent.studentName}
-              </DialogTitle>
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                <DialogTitle className="min-w-[10rem] flex-1 font-display text-2xl font-bold leading-tight text-foreground break-words">
+                  {selectedEvent.studentName}
+                </DialogTitle>
+                <Link
+                  to="/students"
+                  search={selectedEvent.classId ? { classId: selectedEvent.classId } : { studentId: selectedEvent.studentId || selectedEvent.groupId }}
+                  aria-label={t(selectedEvent.classId ? "calendarUi.openClassProfile" : "calendarUi.openStudentProfile")}
+                  data-testid="lesson-details-open-profile"
+                  className="-mr-1 mt-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t("calendarUi.openProfileShort")} <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
               <div className="space-y-1.5 text-sm text-muted-foreground">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-testid="lesson-details-meta">
                   <span>{formatStatus(selectedEvent.level)} · {formatStatus(selectedEvent.focus)} ({formatStatus(selectedEvent.type)})</span>
@@ -1889,82 +1798,8 @@ function CalendarPage() {
                 studentName={selectedEvent.studentName}
               />}
 
-              {/* Lesson Plan linking */}
-              <div className="space-y-2 border-b border-border/60 pb-4">
-                <h5 className="font-bold text-xs uppercase text-foreground">{t("calendarUi.linkedLessonPlan")}</h5>
-                <div className="flex items-center gap-2">
-                  <Input
-                    placeholder="https://docs.google.com/..."
-                    value={lessonUrl}
-                    onChange={(e) => setLessonUrl(e.target.value)}
-                    className="h-9 rounded-lg text-xs flex-1"
-                  />
-                  <button
-                    onClick={handleSaveLessonPlan}
-                    className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground shadow hover:bg-primary/95 cursor-pointer"
-                  >
-                    {t("calendarUi.linkPlan")}
-                  </button>
-                </div>
-                {selectedEvent.lessonPlanUrl && (
-                  <a
-                    href={selectedEvent.lessonPlanUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-primary font-semibold hover:underline mt-1"
-                  >
-                    {t("calendarUi.openLinkedLessonPlan")} <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-
-              {/* Homework management */}
-              <div className="space-y-2 border-b border-border/60 pb-4">
-                <h5 className="font-bold text-xs uppercase text-foreground">{t("calendarUi.homeworkStatus")}</h5>
-                <Select
-                  value={homeworkStatusValue(selectedEvent && homeworkStatus.statuses[selectedEvent.id])}
-                  disabled={homeworkStatus.loading || homeworkStatus.saving || !(selectedEvent.id in homeworkStatus.statuses)}
-                  onValueChange={(value) => void homeworkStatus.save(selectedEvent.id, value as HomeworkStatus)}
-                >
-                  <SelectTrigger className="h-9 text-xs" aria-label={t("calendarUi.homeworkStatus")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unrecorded">{t("calendarUi.homeworkUnrecorded")}</SelectItem>
-                    <SelectItem value="pending">{t("calendarUi.homeworkPending")}</SelectItem>
-                    <SelectItem value="posted">{t("calendarUi.homeworkSubmitted")}</SelectItem>
-                  </SelectContent>
-                </Select>
-                {homeworkStatus.error && <p role="alert" className="text-xs text-destructive">{homeworkStatus.error}</p>}
-                {!homeworkStatus.loading && !homeworkStatus.error && !(selectedEvent.id in homeworkStatus.statuses) && (
-                  <p className="text-xs text-muted-foreground">{t("calendarUi.homeworkNoPlan")}</p>
-                )}
-                <div className="flex items-center gap-2">
-                  <Input
-                    placeholder={t("calendarUi.homeworkPlaceholder")}
-                    value={hwTitle}
-                    onChange={(e) => setHwTitle(e.target.value)}
-                    className="h-9 rounded-lg text-xs flex-1"
-                  />
-                  <button
-                    onClick={handleSaveHomework}
-                    className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground shadow hover:bg-primary/95 cursor-pointer"
-                  >
-                    {t("calendarUi.sendHomework")}
-                  </button>
-                </div>
-                {selectedEvent.homeworkTitle && (
-                  <p className="text-xs text-muted-foreground mt-1 font-medium">
-                    {t("calendarUi.homework")}: {" "}
-                    <span className="font-semibold text-foreground">
-                      {selectedEvent.homeworkTitle}
-                    </span>
-                  </p>
-                )}
-              </div>
-
               {/* Class Notes */}
-              <div className="space-y-2 border-b border-border/60 pb-4">
+              <div className="space-y-2">
                 <h5 className="font-bold text-xs uppercase text-foreground">{t("calendarUi.classNotes")}</h5>
                 <Textarea
                   placeholder={t(selectedEvent.classId ? "calendarUi.classNotesPlaceholder" : "calendarUi.notesPlaceholder")}
@@ -1980,58 +1815,8 @@ function CalendarPage() {
                 </button>
               </div>
 
-              {/* Timeline status transition buttons */}
-              <div className="space-y-2">
-                <h5 className="font-bold text-xs uppercase text-foreground">
-                  {t("calendarUi.timelineHeading")}
-                </h5>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    onClick={() => updateEventStatus(selectedEvent.id, "Needs Preparation")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-warning/30 bg-warning/5 px-2.5 text-xs font-bold text-warning-foreground hover:bg-warning/10 cursor-pointer"
-                  >
-                    {t("calendarUi.needsPrep")}
-                  </button>
-                  <button
-                    onClick={() => updateEventStatus(selectedEvent.id, "Lesson Ready")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-success/30 bg-success/5 px-2.5 text-xs font-bold text-success hover:bg-success/10 cursor-pointer"
-                  >
-                    {t("calendarUi.markReady")}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (selectedEvent.locationLink)
-                        window.open(selectedEvent.locationLink, "_blank");
-                      else alert(t("calendarUi.noMeetingLink"));
-                    }}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-primary/20 bg-primary/5 px-2.5 text-xs font-bold text-primary hover:bg-primary/10 cursor-pointer"
-                  >
-                    {t("calendarUi.startClass")} <ExternalLink className="h-3 w-3" />
-                  </button>
-                  <button
-                    onClick={() => updateEventStatus(selectedEvent.id, "Completed")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/95 cursor-pointer"
-                  >
-                    {t("calendarUi.completeClass")}
-                  </button>
-                  <button
-                    onClick={() => updateEventStatus(selectedEvent.id, "Closed")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer"
-                  >
-                    {t("calendarUi.closeArchive")}
-                  </button>
-                </div>
-              </div>
-
               {/* Destructive / Admin Actions */}
-              <div className="flex justify-between items-center pt-4 border-t border-border/80">
-                <Link
-                  to="/students"
-                  search={selectedEvent.classId ? { classId: selectedEvent.classId } : { studentId: selectedEvent.studentId || selectedEvent.groupId }}
-                  className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-card px-3.5 text-xs font-bold text-foreground transition-all hover:bg-secondary"
-                >
-                  {t(selectedEvent.classId ? "calendarUi.openClassProfile" : "calendarUi.openStudentProfile")}
-                </Link>
+              <div className="flex justify-end items-center pt-4 border-t border-border/80">
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleCancelClass(selectedEvent.id)}
