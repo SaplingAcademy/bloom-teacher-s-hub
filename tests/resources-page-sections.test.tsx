@@ -36,6 +36,10 @@ describe("Recursos e Modelos page", () => {
     expect([...document.querySelectorAll("[data-quick-action]")].map((el) => el.querySelector("svg") !== null)).toEqual([true, true, true, true]);
     expect(text).toContain("Criar contrato →");
     expect(text).toContain("Abrir Nivelamento →");
+    // Quick actions show only the title and the shortcut (no description line).
+    for (const line of ["Criar contrato de prestação de aulas", "Iniciar teste de nivelamento", "Criar relatório de desempenho", "Emitir certificado de conclusão"]) {
+      expect(text).not.toContain(line);
+    }
     expect(text).toContain("Recursos Administrativos");
     expect(text).toContain("Ações Rápidas");
     expect(text).not.toContain("Favoritos");

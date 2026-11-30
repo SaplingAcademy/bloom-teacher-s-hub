@@ -37,7 +37,8 @@ describe("Recursos e Modelos — Novo Teste de Nivelamento shortcut", () => {
     expect(card!.tagName).toBe("A");
     expect(card!.getAttribute("href")).toBe("/placement");
     expect(card!.textContent).toContain("Novo Teste de Nivelamento");
-    expect(card!.textContent).toContain("Iniciar teste de nivelamento");
+    expect(card!.textContent).not.toContain("Iniciar teste de nivelamento");
+    expect(card!.textContent).toContain("Abrir Nivelamento →");
     expect(card!.querySelector('[data-testid="library-soon-badge"]')).toBeNull();
     expect(card!.getAttribute("aria-disabled")).toBeNull();
     expect(card!.className).not.toContain("opacity-55");

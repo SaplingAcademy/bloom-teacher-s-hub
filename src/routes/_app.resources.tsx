@@ -581,15 +581,12 @@ function ResourcesPage() {
             </h2>
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
               {([
-                { id: "admin-student-contract", art: "contract", title: t.newContract, cta: t.ctaContract,
-                  description: lang === "pt" ? "Criar contrato de prestação de aulas" : "Draft student agreement policies" },
-                { id: "ped-progress-report", art: "report", title: t.newReport, cta: t.ctaReport,
-                  description: lang === "pt" ? "Criar relatório de desempenho" : "Generate mid-term student reviews" },
-                { id: "ped-course-certificate", art: "certificate", title: t.newCertificate, cta: t.ctaCertificate,
-                  description: lang === "pt" ? "Emitir certificado de conclusão" : "Award certificate of achievement" },
+                { id: "admin-student-contract", art: "contract", title: t.newContract, cta: t.ctaContract },
+                { id: "ped-progress-report", art: "report", title: t.newReport, cta: t.ctaReport },
+                { id: "ped-course-certificate", art: "certificate", title: t.newCertificate, cta: t.ctaCertificate },
               ] as const).map((action, index) => {
                 const card = (
-                  <QuickActionCard key={action.id} art={action.art} title={action.title} description={action.description} cta={action.cta}
+                  <QuickActionCard key={action.id} art={action.art} title={action.title} cta={action.cta}
                     badge={accessBadge(action.id)} locked={soonLocked(action.id)}
                     onClick={(e) => {
                       const temp = allTemplates.find((x) => x.id === action.id);
@@ -600,8 +597,7 @@ function ResourcesPage() {
                 // /placement itself and by the database, never here.
                 return index === 0 ? [card, (
                   <QuickActionCard key="placement" art="placement" to="/placement" testId="resources-placement-shortcut"
-                    title={t.newPlacement} cta={t.ctaPlacement}
-                    description={lang === "pt" ? "Iniciar teste de nivelamento" : "Begin onboarding oral interview"} />
+                    title={t.newPlacement} cta={t.ctaPlacement} />
                 )] : card;
               })}
             </div>
