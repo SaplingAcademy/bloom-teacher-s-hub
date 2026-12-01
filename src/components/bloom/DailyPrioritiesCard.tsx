@@ -355,7 +355,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
   };
 
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-stone-200/80 bg-white p-4 sm:p-5 shadow-sm font-figtree transition-all xl:h-full">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-stone-200/80 bg-white p-4 sm:p-5 shadow-sm font-figtree transition-all xl:max-h-full">
       {/* Light green-white header + filters area; priority content stays on the white card surface */}
       <div data-testid="priorities-header" className="-mx-4 sm:-mx-5 -mt-4 sm:-mt-5 rounded-t-2xl border-b border-[#E2E9E2] bg-[#F8FAF8] px-4 sm:px-5 pt-4 sm:pt-5 pb-3 sm:pb-4">
       {/* Header */}
@@ -381,7 +381,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
       </div>
 
       {/* White list area below the tinted header */}
-      <div className={fillHeight ? "mt-3 flex min-h-0 flex-1 flex-col gap-3" : "mt-4 space-y-4"}>
+      <div className={fillHeight ? "mt-3 flex min-h-0 flex-initial flex-col gap-3" : "mt-4 space-y-4"}>
       {/* Per-category failure notice (never shown as zero priorities) */}
       {noticeFailed.length > 0 && (
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/70 bg-amber-50/70 px-3.5 py-2.5 text-amber-900">
@@ -395,14 +395,16 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
         </div>
       )}
 
-      {/* Scrollable list area: grows with the content up to a fixed height, then scrolls inside the
-          card while the forest header, filters and card borders stay in place. */}
+      {/* Scrollable list area: grows with the content up to the available height (fitted desktop) or a
+          fixed height, then scrolls inside the card while the header, filters and borders stay in place.
+          On the fitted desktop the card is only as tall as its content (max = the grid height), so a short
+          list leaves no empty white area and the fade sits at the real end of the visible list. */}
       <div
         ref={listFade.ref}
         data-testid="priorities-scroll"
         data-fade={listFade.fade || undefined}
         style={listFade.style}
-        className={`-mx-1.5 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1.5 ${fillHeight ? "flex-1" : "max-h-[22rem]"}`}
+        className={`-mx-1.5 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1.5 ${fillHeight ? "flex-initial" : "max-h-[22rem]"}`}
       >
       {/* Loading */}
       {loading && (

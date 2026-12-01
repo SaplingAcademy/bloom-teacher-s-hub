@@ -80,7 +80,7 @@ describe("home blocks fitted to the screen", () => {
     await act(async () => { window.dispatchEvent(new Event("resize")); });
     return grid;
   };
-  it("desktop: the grid takes the available height; Priorities fill it; Checklist takes the room left; Urgent stays below the indicators", async () => {
+  it("desktop: the grid takes the available height; Priorities fit it; Checklist takes the room left; Urgent is above the grid", async () => {
     const grid = await fit();
     expect(grid.style.height).toBe("445px");
     expect(grid.dataset.fit).toBe("true");
@@ -91,7 +91,16 @@ describe("home blocks fitted to the screen", () => {
     const right = document.querySelector<HTMLElement>("[data-testid=dashboard-right-column]")!;
     expect(right.className).toContain("h-full");
     const order = [...right.children].map((c) => c.getAttribute("data-testid"));
-    expect(order).toEqual(["checklist-slot", "indicators", "urgent"]);
+    expect(order).toEqual(["checklist-slot", "indicators"]);
+    const urgent = document.querySelector("[data-testid=urgent]")!;
+    expect(urgent.parentElement).toBe(grid.parentElement);
+    expect(Boolean(urgent.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+  it("tall screens: the fitted height is capped so the panel stays moderately sized", async () => {
+    layout.mainHeight = 1024; // 1920×1080 → 868 px left
+    const grid = await fit();
+    expect(grid.style.height).toBe("640px");
+    expect(grid.dataset.fit).toBe("true");
   });
   it("short screen or mobile: natural heights (page scrolls), no forced height", async () => {
     layout.mainHeight = 504;

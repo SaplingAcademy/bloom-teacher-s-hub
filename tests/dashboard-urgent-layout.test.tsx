@@ -45,17 +45,21 @@ const q = (id: string) => document.querySelector(`[data-testid='${id}']`);
 const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe("Home layout", () => {
-  it("Priorities on the left; right column: Checklist on top, indicators below, Urgent across the column", async () => {
+  it("Urgent first as a full-width strip; below it Priorities on the left and right column with Checklist then indicators", async () => {
     await render();
     const right = q("dashboard-right-column")!;
     const priorities = q("priorities")!;
-    expect(priorities.parentElement).toBe(right.parentElement);
+    const grid = right.parentElement!;
+    expect(priorities.parentElement).toBe(grid);
     const [checklistSlot, indicators, urgent] = [q("checklist-slot")!, q("indicators")!, q("urgent")!];
+    // Urgent sits above the grid (outside both columns), before everything else.
+    expect(urgent.parentElement).toBe(grid.parentElement);
+    expect(right.contains(urgent)).toBe(false);
+    expect(follows(urgent, grid)).toBe(true);
+    expect(follows(urgent, priorities)).toBe(true);
     expect(checklistSlot.parentElement).toBe(right);
     expect(indicators.parentElement).toBe(right);
-    expect(urgent.parentElement).toBe(right); // full width of the right column
     expect(follows(checklistSlot, indicators)).toBe(true);
-    expect(follows(indicators, urgent)).toBe(true);
     expect(document.querySelectorAll("[data-testid='urgent']")).toHaveLength(1);
     // Checklist slot sized so the compact list shows ~2 tasks (validated in the browser); tighter gaps.
     expect(checklistSlot.className).toContain("xl:h-[20rem]");
@@ -77,7 +81,7 @@ describe("Home layout", () => {
 });
 
 describe("Overview section order", () => {
-  it("renders greeting, then Priorities (with Checklist, indicators and Urgent inside); no separate Urgent section", () => {
+  it("renders greeting, then the Priorities section (Urgent strip, Priorities, Checklist, indicators); no separate Urgent section", () => {
     const source = readFileSync(resolve(__dirname, "../src/routes/_app.index.tsx"), "utf8");
     const at = (marker: string) => {
       const index = source.indexOf(marker);
