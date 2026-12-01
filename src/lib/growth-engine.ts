@@ -95,10 +95,8 @@ export async function fetchMonthlyGoal(teacherId: string): Promise<MonthlyGoal |
       .limit(1)
       .maybeSingle();
 
-    if (error) {
-      console.warn("[growth-engine] fetchMonthlyGoal error:", error.message);
-      return null;
-    }
+    // A failed read is an error (the page shows retry), never "no goal set".
+    if (error) throw error;
 
     if (!data || !data.target_value) return null;
 
@@ -108,7 +106,7 @@ export async function fetchMonthlyGoal(teacherId: string): Promise<MonthlyGoal |
     };
   } catch (err) {
     console.warn("[growth-engine] fetchMonthlyGoal unexpected error:", err);
-    return null;
+    throw err;
   }
 }
 
@@ -169,44 +167,43 @@ export async function fetchCurrentMRR(teacherId: string): Promise<MRRResult> {
   try {
     const studentRevenue: Record<string, number> = {};
     const classRevenue: Record<string, number> = {};
-    // 1. Fetch teacher's package catalog
-    const { data: packagesData } = await supabase
-      .from("packages")
-      .select("id, name, price, frequency, default_installment_count")
-      .eq("teacher_id", teacherId);
+    // The four reads are independent: run them in parallel (one round trip instead of four).
+    // Same queries and the same "data only" handling as before.
+    const [{ data: packagesData }, { data: studentsData }, { data: spData }, { data: classesData }] = await Promise.all([
+      // 1. Teacher's package catalog
+      supabase
+        .from("packages")
+        .select("id, name, price, frequency, default_installment_count")
+        .eq("teacher_id", teacherId),
+      // 2. Active individual students
+      supabase
+        .from("students")
+        .select("id, full_name, status, type, package_id")
+        .eq("teacher_id", teacherId)
+        .eq("status", "Active"),
+      // 3. Active student package agreements
+      supabase
+        .from("student_packages")
+        .select("*")
+        .eq("teacher_id", teacherId)
+        .eq("status", "active"),
+      // 4. Active classes with their active members
+      supabase
+        .from("classes")
+        .select(
+          "id, name, status, billing_mode, billing_amount, package_id, installment_amount_cents, installment_count, class_members(id, student_id, status)"
+        )
+        .eq("teacher_id", teacherId)
+        .eq("status", "active"),
+    ]);
 
     const packagesMap = new Map<string, any>();
     (packagesData || []).forEach((p) => packagesMap.set(p.id, p));
 
-    // 2. Fetch active individual students
-    const { data: studentsData } = await supabase
-      .from("students")
-      .select("id, full_name, status, type, package_id")
-      .eq("teacher_id", teacherId)
-      .eq("status", "Active");
-
     const activeStudents = studentsData || [];
-
-    // 3. Fetch active student package agreements
-    const { data: spData } = await supabase
-      .from("student_packages")
-      .select(
-        "*"
-      )
-      .eq("teacher_id", teacherId)
-      .eq("status", "active");
 
     const spMap = new Map<string, any>();
     (spData || []).forEach((sp) => spMap.set(sp.student_id, sp));
-
-    // 4. Fetch active classes with their active members
-    const { data: classesData } = await supabase
-      .from("classes")
-      .select(
-        "id, name, status, billing_mode, billing_amount, package_id, installment_amount_cents, installment_count, class_members(id, student_id, status)"
-      )
-      .eq("teacher_id", teacherId)
-      .eq("status", "active");
 
     const activeClasses = classesData || [];
 
@@ -406,7 +403,14 @@ export async function fetchTeacherExpenses(teacherId: string): Promise<number> {
  * Compute the teacher's real weighted effective revenue per teaching hour.
  * Group classes count revenue per class teaching hour (not divided per student).
  */
-export async function fetchEffectiveHourlyRate(teacherId: string): Promise<EffectiveHourlyResult> {
+/**
+ * `opts.mrr` lets the caller pass the MRR it already loads (or is loading) for the same teacher,
+ * so it is computed once per page instead of twice. The calculation is unchanged.
+ */
+export async function fetchEffectiveHourlyRate(
+  teacherId: string,
+  opts: { mrr?: MRRResult | Promise<MRRResult> } = {},
+): Promise<EffectiveHourlyResult> {
   const empty: EffectiveHourlyResult = {
     effectiveHourlyRate: 0,
     totalMRR: 0,
@@ -421,10 +425,10 @@ export async function fetchEffectiveHourlyRate(teacherId: string): Promise<Effec
   if (!teacherId) return empty;
 
   try {
-    const mrrRes = await fetchCurrentMRR(teacherId);
-
+    // MRR and the workload reads are independent: load them together.
     // Only active students and active classes represent current teaching workload.
-    const [studentsRes, classesRes, spRes, pkgRes, settingsRes] = await Promise.all([
+    const [mrrRes, studentsRes, classesRes, spRes, pkgRes, settingsRes] = await Promise.all([
+      opts.mrr ?? fetchCurrentMRR(teacherId),
       supabase.from("students").select("id, type, package_id").eq("teacher_id", teacherId).eq("status", "Active"),
       supabase.from("classes").select("id, package_id, class_members(student_id, status)").eq("teacher_id", teacherId).eq("status", "active"),
       supabase.from("student_packages").select("student_id, package_id").eq("teacher_id", teacherId).eq("status", "active"),
@@ -458,16 +462,13 @@ export async function fetchEffectiveHourlyRate(teacherId: string): Promise<Effec
       .filter((s) => !groupStudentIds.has(String(s.id)) && s.type !== "Group")
       .map((s) => s.id);
 
-    let studentSchedules: any[] = [];
-    if (studentIds.length > 0) {
-      const { data: schData } = await supabase.from("student_schedules").select("*").in("student_id", studentIds);
-      studentSchedules = schData || [];
-    }
-    let classSchedules: any[] = [];
-    if (classIds.length > 0) {
-      const { data: cData } = await supabase.from("class_schedules").select("*").in("class_id", classIds);
-      classSchedules = cData || [];
-    }
+    // Student and class schedules are independent reads: run them in parallel.
+    const [schRes, cRes] = await Promise.all([
+      studentIds.length > 0 ? supabase.from("student_schedules").select("*").in("student_id", studentIds) : Promise.resolve({ data: [] as any[] }),
+      classIds.length > 0 ? supabase.from("class_schedules").select("*").in("class_id", classIds) : Promise.resolve({ data: [] as any[] }),
+    ]);
+    const studentSchedules: any[] = schRes.data || [];
+    const classSchedules: any[] = cRes.data || [];
     const classPkg = new Map<string, string | null>(activeClasses.map((c) => [String(c.id), c.package_id ? String(c.package_id) : null]));
 
     // Duration priority: explicit schedule minutes > start/end > assigned package > teacher default. Unknown = skipped.
