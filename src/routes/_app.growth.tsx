@@ -6,7 +6,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "@/hooks/use-language";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
-import { getTeacherAvailability, WorkingAvailability } from "@/lib/teacher-availability";
 import {
   fetchMonthlyGoal,
   saveMonthlyGoal,
@@ -262,6 +261,37 @@ const translations = {
   },
 };
 
+// Empty shapes used only to fill types; the cards check loading/error before reading them.
+const EMPTY_MRR: MRRResult = {
+  totalMRR: 0,
+  contributingStudentRevenues: [],
+  activeStudentCount: 0,
+  payingStudentCount: 0,
+  hasBillingData: false,
+  studentRevenue: {},
+  classRevenue: {},
+};
+const EMPTY_CAPACITY: RealCapacityResult = {
+  hasWorkingHours: false,
+  totalValidSlots: 0,
+  totalOccupiedSlots: 0,
+  totalRemainingSlots: 0,
+  occupancyPct: 0,
+  availableWeeklyMinutes: 0,
+  slotDurationMinutes: 60,
+  days: [],
+};
+const EMPTY_HOURLY: EffectiveHourlyResult = {
+  effectiveHourlyRate: 0,
+  totalMRR: 0,
+  activeStudentCount: 0,
+  billableHoursPerMonth: 0,
+  weeklyTeachingMinutes: 0,
+  hasEnoughData: false,
+  slots: [],
+  mrr: null,
+};
+
 function GrowthPage() {
   const { money, financialValuesHidden } = useFinancialPrivacy();
   const formatBRL = (v: number) => money(rawFormatBRL(v));
@@ -275,40 +305,9 @@ function GrowthPage() {
   const growthInsights = useFeatureAccess("growth_insights");
   const [isPremiumDialogOpen, setIsPremiumDialogOpen] = useState(false);
 
-  // Growth Goal & Real Data States
-  const [loadingGrowth, setLoadingGrowth] = useState(true);
+  // Growth Goal & Real Data: read straight from the per-source queries below (no state copies, so a
+  // remount with cached data renders the real values on the first frame instead of empty defaults).
   const queryClient = useQueryClient();
-  const [monthlyGoal, setMonthlyGoal] = useState<number | null>(null);
-  const [mrrData, setMrrData] = useState<MRRResult>({
-    totalMRR: 0,
-    contributingStudentRevenues: [],
-    activeStudentCount: 0,
-    payingStudentCount: 0,
-    hasBillingData: false,
-    studentRevenue: {},
-    classRevenue: {},
-  });
-  const [capacityData, setCapacityData] = useState<RealCapacityResult>({
-    hasWorkingHours: false,
-    totalValidSlots: 0,
-    totalOccupiedSlots: 0,
-    totalRemainingSlots: 0,
-    occupancyPct: 0,
-    availableWeeklyMinutes: 0,
-    slotDurationMinutes: 60,
-    days: [],
-  });
-  const [effectiveHourlyData, setEffectiveHourlyData] = useState<EffectiveHourlyResult>({
-    effectiveHourlyRate: 0,
-    totalMRR: 0,
-    activeStudentCount: 0,
-    billableHoursPerMonth: 0,
-    weeklyTeachingMinutes: 0,
-    hasEnoughData: false,
-    slots: [],
-    mrr: null,
-  });
-  const [realExpenses, setRealExpenses] = useState<number>(0);
   const [isManualExpenses, setIsManualExpenses] = useState<boolean>(true);
 
   const [isEditGoalOpen, setIsEditGoalOpen] = useState(false);
@@ -321,7 +320,6 @@ function GrowthPage() {
   const [focusedCapacityDay, setFocusedCapacityDay] = useState<string | null>(null);
   const shownCapacityDay = hoveredCapacityDay ?? focusedCapacityDay;
 
-  const [availability, setAvailability] = useState<WorkingAvailability[]>([]);
   // Simulator Input States (Data-driven defaults)
   // Simulator-only state. Seeded from the official goal (business_goals); 0 = goal not defined yet.
   const [incomeGoal, setIncomeGoal] = useState(0);
@@ -339,36 +337,77 @@ function GrowthPage() {
   const [currentStudentsCount, setCurrentStudentsCount] = useState(0);
   const [currentMRR, setCurrentMRR] = useState(0);
 
-  // Real, teacher-scoped growth performance metrics
-  const [growthMetrics, setGrowthMetrics] = useState<RealGrowthMetrics>(EMPTY_GROWTH_METRICS);
-  const [loadingMetrics, setLoadingMetrics] = useState(true);
 
-  // Load real monthly goal, active MRR data, real capacity, expenses, and effective hourly rate.
-  // Cached per teacher, so returning to Growth renders instantly and revalidates in background.
-  const growthQuery = useQuery({
-    queryKey: ["growth-data", user?.id],
-    enabled: Boolean(user?.id),
-    queryFn: async () => {
-      if (!user?.id) throw new Error("Authentication required");
-      const [goalRes, mrrRes, capacityRes, expRes, hourlyRes, metricsRes] = await Promise.all([
-        fetchMonthlyGoal(user.id),
-        fetchCurrentMRR(user.id),
-        calculateRealCapacity(user.id),
-        fetchTeacherExpenses(user.id),
-        fetchEffectiveHourlyRate(user.id),
-        fetchGrowthMetrics(user.id),
-      ]);
-      // Canonical received revenue history; a failure only disables history-based insights.
-      const receivedHistory = await fetchTeacherReceivedInvoices(user.id)
-        .then((inv) => receivedHistoryCents(inv))
-        .catch(() => [] as number[]);
-      return { goalRes, mrrRes, capacityRes, expRes, hourlyRes, metricsRes, receivedHistory };
+  // One query per data source, all under ["growth-data", teacher] (existing invalidations from other
+  // modules still refresh everything). They start together; each card waits only for what it uses, so
+  // a slow source never blocks the others. Cached per teacher for a minute: returning to Growth renders
+  // at once from cache and revalidates only stale sources.
+  const growthKey = (part: string) => ["growth-data", user?.id, part] as const;
+  const growthQueryOptions = { enabled: Boolean(user?.id), staleTime: 60_000 } as const;
+  const requireTeacher = () => {
+    if (!user?.id) throw new Error("Authentication required");
+    return user.id;
+  };
+  const goalQuery = useQuery({ ...growthQueryOptions, queryKey: growthKey("goal"), queryFn: () => fetchMonthlyGoal(requireTeacher()) });
+  const mrrQuery = useQuery({ ...growthQueryOptions, queryKey: growthKey("mrr"), queryFn: () => fetchCurrentMRR(requireTeacher()) });
+  const capacityQuery = useQuery({ ...growthQueryOptions, queryKey: growthKey("capacity"), queryFn: () => calculateRealCapacity(requireTeacher()) });
+  // Reuses the MRR query (same in-flight request or cache) instead of loading MRR a second time.
+  const hourlyQuery = useQuery({
+    ...growthQueryOptions,
+    queryKey: growthKey("hourly"),
+    queryFn: () => {
+      const teacherId = requireTeacher();
+      return fetchEffectiveHourlyRate(teacherId, {
+        mrr: queryClient.ensureQueryData({ queryKey: growthKey("mrr"), queryFn: () => fetchCurrentMRR(teacherId), staleTime: 60_000 }),
+      });
     },
   });
+  const expensesQuery = useQuery({ ...growthQueryOptions, queryKey: growthKey("expenses"), queryFn: () => fetchTeacherExpenses(requireTeacher()) });
+  const metricsQuery = useQuery({ ...growthQueryOptions, queryKey: growthKey("metrics"), queryFn: () => fetchGrowthMetrics(requireTeacher()) });
+  // Canonical received revenue history; a failure only disables history-based insights.
+  const receivedQuery = useQuery({
+    ...growthQueryOptions,
+    queryKey: growthKey("received"),
+    queryFn: () => fetchTeacherReceivedInvoices(requireTeacher()).then((inv) => receivedHistoryCents(inv)).catch(() => [] as number[]),
+  });
+
+  // Display values derived from the queries. Defaults only fill shapes; cards check their own loading
+  // and error state first, so a default is never shown as a final value.
+  const monthlyGoal = goalQuery.data ? goalQuery.data.targetValue : null;
+  const mrrData: MRRResult = mrrQuery.data ?? EMPTY_MRR;
+  const capacityData: RealCapacityResult = capacityQuery.data ?? EMPTY_CAPACITY;
+  const effectiveHourlyData: EffectiveHourlyResult = hourlyQuery.data ?? EMPTY_HOURLY;
+  const realExpenses = expensesQuery.data ?? 0;
+  const growthMetrics: RealGrowthMetrics = metricsQuery.data ?? EMPTY_GROWTH_METRICS;
+  const loadingMetrics = !metricsQuery.data;
+  // Per-card states: LOADING (no data yet), ERROR (read failed), then EMPTY/SUCCESS from the data.
+  const goalCardLoading = Boolean(user?.id) && (goalQuery.isPending || mrrQuery.isPending);
+  const goalCardError = !goalCardLoading && (goalQuery.isError || mrrQuery.isError);
+  // The capacity ring and free hours combine available time (capacity) with teaching time (hourly).
+  const capacityCardLoading = Boolean(user?.id) && (capacityQuery.isPending || hourlyQuery.isPending);
+  const capacityCardError = !capacityCardLoading && (capacityQuery.isError || hourlyQuery.isError);
+  const retryCapacity = () => {
+    if (capacityQuery.isError) void capacityQuery.refetch();
+    if (hourlyQuery.isError) void hourlyQuery.refetch();
+  };
+  const revenueSources = [mrrQuery, hourlyQuery, capacityQuery];
+  const revenueCardLoading = Boolean(user?.id) && revenueSources.some((q) => q.isPending);
+  const revenueCardError = !revenueCardLoading && revenueSources.some((q) => q.isError);
+  // Simulator results use the real goal, expenses, capacity and teaching hours as their starting point.
+  const simulatorLoading = Boolean(user?.id) && (goalQuery.isPending || expensesQuery.isPending || capacityCardLoading);
+  const retryRevenue = () => revenueSources.forEach((q) => { if (q.isError) void q.refetch(); });
+  const retryGoal = () => [goalQuery, mrrQuery].forEach((q) => { if (q.isError) void q.refetch(); });
+
+  // Everything the opportunities card needs, once it is all loaded (same inputs as before).
+  const growthData = useMemo(() => (
+    goalQuery.isSuccess && mrrQuery.isSuccess && capacityQuery.isSuccess && hourlyQuery.isSuccess && receivedQuery.isSuccess
+      ? { goalRes: goalQuery.data, mrrRes: mrrQuery.data, capacityRes: capacityQuery.data, hourlyRes: hourlyQuery.data, receivedHistory: receivedQuery.data }
+      : undefined
+  ), [goalQuery.isSuccess, goalQuery.data, mrrQuery.isSuccess, mrrQuery.data, capacityQuery.isSuccess, capacityQuery.data, hourlyQuery.isSuccess, hourlyQuery.data, receivedQuery.isSuccess, receivedQuery.data]);
 
   const opportunities = useMemo<GrowthOpportunity[]>(() => {
     if (!growthInsights.allowed) return [];
-    const d = growthQuery.data;
+    const d = growthData;
     if (!d || !d.capacityRes.hasWorkingHours) return [];
     return buildGrowthOpportunities({
       goal: d.goalRes?.targetValue ?? null,
@@ -381,42 +420,22 @@ function GrowthPage() {
       classRevenue: d.hourlyRes.mrr?.classRevenue ?? d.mrrRes.classRevenue,
       receivedHistoryCents: d.receivedHistory,
     });
-  }, [growthQuery.data, growthInsights.allowed]);
+  }, [growthData, growthInsights.allowed]);
 
   const loadGrowthData = useCallback(async () => {
     if (!user) return;
     await queryClient.invalidateQueries({ queryKey: ["growth-data", user.id] });
   }, [user, queryClient]);
 
+  // Simulator seeding from real data (scenario inputs only), each from its own source as it arrives.
   useEffect(() => {
-    if (!user) {
-      setLoadingGrowth(false);
-      return;
-    }
-    setLoadingGrowth(growthQuery.isLoading);
-  }, [user, growthQuery.isLoading]);
+    if (!goalQuery.isSuccess) return;
+    setIncomeGoal(goalQuery.data ? goalQuery.data.targetValue : 0);
+  }, [goalQuery.isSuccess, goalQuery.data]);
 
   useEffect(() => {
-    const d = growthQuery.data;
-    if (!d) return;
-    const { goalRes, mrrRes, capacityRes, expRes, hourlyRes, metricsRes } = d;
-
-    setGrowthMetrics(metricsRes);
-    setLoadingMetrics(false);
-
-    if (goalRes) {
-      setMonthlyGoal(goalRes.targetValue);
-      setIncomeGoal(goalRes.targetValue);
-    } else {
-      setMonthlyGoal(null);
-      setIncomeGoal(0);
-    }
-
-    setMrrData(mrrRes);
-    setCapacityData(capacityRes);
-    setEffectiveHourlyData(hourlyRes);
-    setRealExpenses(expRes);
-
+    if (!expensesQuery.isSuccess) return;
+    const expRes = expensesQuery.data;
     if (expRes > 0) {
       setExpenses(expRes);
       setIsManualExpenses(false);
@@ -424,18 +443,33 @@ function GrowthPage() {
       setExpenses(0);
       setIsManualExpenses(true);
     }
+  }, [expensesQuery.isSuccess, expensesQuery.data]);
 
-    // Simulator inputs are scenario assumptions: only total work hours is prefilled
-    // from real available time; reserved teaching hours never mirror real schedules.
-    if (capacityRes.hasWorkingHours && capacityRes.availableWeeklyMinutes > 0) {
+  useEffect(() => {
+    const capacityRes = capacityQuery.data;
+    // Only total work hours is prefilled from real available time; reserved teaching hours never
+    // mirror real schedules.
+    if (capacityRes?.hasWorkingHours && capacityRes.availableWeeklyMinutes > 0) {
       setWorkHoursPerWeek(Math.round(capacityRes.availableWeeklyMinutes / 60));
     }
+  }, [capacityQuery.data]);
 
+  useEffect(() => {
+    const mrrRes = mrrQuery.data;
+    if (!mrrRes) return;
     if (mrrRes.totalMRR > 0) setCurrentMRR(mrrRes.totalMRR);
     if (mrrRes.activeStudentCount > 0) setCurrentStudentsCount(mrrRes.activeStudentCount);
-    if (hourlyRes.hasEnoughData) setCurrentAvgHourlyRate(hourlyRes.effectiveHourlyRate);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [growthQuery.data]);
+  }, [mrrQuery.data]);
+
+  useEffect(() => {
+    const hourlyRes = hourlyQuery.data;
+    if (hourlyRes?.hasEnoughData) setCurrentAvgHourlyRate(hourlyRes.effectiveHourlyRate);
+  }, [hourlyQuery.data]);
+
+  /** Saved goal: update the cached goal in place (no refetch, no other card touched). */
+  const setSavedGoal = (value: number) => {
+    queryClient.setQueryData(growthKey("goal"), (prev: { id: string; targetValue: number } | null | undefined) => ({ id: prev?.id ?? "", targetValue: value }));
+  };
 
   const handleOpenEditGoal = () => {
     setEditGoalInputValue(monthlyGoal ? String(monthlyGoal) : "");
@@ -456,7 +490,7 @@ function GrowthPage() {
     const res = await saveMonthlyGoal(user.id, parsed);
     setIsSavingGoal(false);
     if (res.success) {
-      setMonthlyGoal(parsed);
+      setSavedGoal(parsed);
       setIsEditGoalOpen(false);
       toast.success(
         tr("auditUi.monthlyGoalSavedSuccessfully")
@@ -466,49 +500,26 @@ function GrowthPage() {
     }
   };
 
+  // Saved simulator inputs (browser only). The former teacher-availability read here was never used:
+  // capacity reads availability itself, so it was a duplicate request on every visit.
   useEffect(() => {
-    let cancelled = false;
-
-    const run = async (availList: WorkingAvailability[]) => {
-    if (cancelled) return;
-    setAvailability(availList);
-
-
-    // Load saved pricing goal if exists
     const savedGoal = localStorage.getItem("bloom.pricing.goal");
-    if (savedGoal) {
-      try {
-        const parsed = JSON.parse(savedGoal);
-        // incomeGoal is never restored from local storage: the official goal
-        // lives only in business_goals and seeds the simulator.
-        setCurrency(parsed.currency ?? "R$");
-        setWorkHoursPerWeek(parsed.workHoursPerWeek ?? 40);
-        setTeachHoursPerWeek(parsed.teachHoursPerWeek ?? 20);
-        setWeeksPerMonth(parsed.weeksPerMonth ?? 4);
-        setExpenses(parsed.expenses ?? 300);
-        setTaxPercent(parsed.taxPercent ?? 15);
-        setSafetyMarginPercent(parsed.safetyMarginPercent ?? 10);
-      } catch (e) {
-        console.error(e);
-      }
+    if (!savedGoal) return;
+    try {
+      const parsed = JSON.parse(savedGoal);
+      // incomeGoal is never restored from local storage: the official goal
+      // lives only in business_goals and seeds the simulator.
+      setCurrency(parsed.currency ?? "R$");
+      setWorkHoursPerWeek(parsed.workHoursPerWeek ?? 40);
+      setTeachHoursPerWeek(parsed.teachHoursPerWeek ?? 20);
+      setWeeksPerMonth(parsed.weeksPerMonth ?? 4);
+      setExpenses(parsed.expenses ?? 300);
+      setTaxPercent(parsed.taxPercent ?? 15);
+      setSafetyMarginPercent(parsed.safetyMarginPercent ?? 10);
+    } catch (e) {
+      console.error(e);
     }
-    };
-
-    if (user?.id) {
-      getTeacherAvailability(user.id)
-        .then((snap) => run(snap.days))
-        .catch((err) => {
-          console.warn("[Growth] Could not load teacher availability:", err);
-          run([]);
-        });
-    } else {
-      run([]);
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
+  }, []);
 
   const handleSaveGoal = () => {
     const goalData = {
@@ -586,7 +597,7 @@ function GrowthPage() {
     observer.observe(rowsEl);
     Array.from(area.children).forEach((list) => observer.observe(list));
     return () => observer.disconnect();
-  }, [capacityLayoutKey, capacityData.hasWorkingHours, growthQuery.isError]);
+  }, [capacityLayoutKey, capacityData.hasWorkingHours, capacityCardLoading, capacityCardError]);
 
   // Real Growth Metrics calculations
   const metrics = computeGrowthMetrics(monthlyGoal || 0, mrrData);
@@ -614,7 +625,9 @@ function GrowthPage() {
   const circumference = 2 * Math.PI * radius;
   const ringProgress = Math.min(100, metrics.progressPct);
   const strokeDashoffset = circumference - (ringProgress / 100) * circumference;
-  const revenueCardData = growthInsights.allowed && !growthQuery.isLoading && !growthQuery.isError ? growthQuery.data : undefined;
+  const revenueCardData = growthInsights.allowed && !revenueCardLoading && !revenueCardError && mrrQuery.data && hourlyQuery.data && capacityQuery.data
+    ? { mrrRes: mrrQuery.data, hourlyRes: hourlyQuery.data, capacityRes: capacityQuery.data }
+    : undefined;
   const revenuePotential = revenueCardData ? calculateRevenuePotential({
     mrr: revenueCardData.mrrRes,
     hourly: revenueCardData.hourlyRes,
@@ -641,8 +654,17 @@ function GrowthPage() {
         {/* LEFT COLUMN: Monthly Goal + Revenue Potential (each keeps its own height) */}
         <div className="flex min-w-0 flex-col gap-5">
           {/* MONTHLY GOAL CARD */}
-          {loadingGrowth ? (
-            <PanelSkeleton label={t.title} />
+          {goalCardLoading ? (
+            <PanelSkeleton label={t.monthlyGoalTitle} />
+          ) : goalCardError ? (
+            <div className="rounded-2xl border border-border bg-card p-6 space-y-3 shadow-[var(--shadow-sm)]" data-testid="growth-goal-error">
+              <div className="flex items-center gap-2">
+                <Target className="h-5 w-5 text-primary" />
+                <h3 className="font-display text-lg font-bold text-foreground">{t.monthlyGoalTitle}</h3>
+              </div>
+              <p role="alert" className="text-sm text-destructive">{tr("growthLoading.loadError")}</p>
+              <Button variant="outline" size="sm" onClick={retryGoal}>{tr("growthAvailability.retry")}</Button>
+            </div>
           ) : monthlyGoal === null || monthlyGoal <= 0 ? (
             /* EMPTY STATE CARD: No Goal Set */
             <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-6 shadow-[var(--shadow-sm)]">
@@ -821,6 +843,19 @@ function GrowthPage() {
               </div>
             ) : !growthInsights.allowed ? (
               <PremiumCardLock tone="dark" onLearnMore={() => setIsPremiumDialogOpen(true)} />
+            ) : revenueCardLoading ? (
+              <div className="mt-6 flex-1 space-y-4" role="status" aria-label={tr("growthRevenue.title")} data-testid="growth-revenue-loading">
+                <Skeleton className="h-4 w-2/3 bg-sidebar-accent-foreground/15" />
+                <Skeleton className="h-4 w-1/2 bg-sidebar-accent-foreground/15" />
+                <Skeleton className="h-4 w-3/5 bg-sidebar-accent-foreground/15" />
+                <Skeleton className="h-8 w-4/5 bg-sidebar-accent-foreground/15" />
+                <Skeleton className="h-3 w-full bg-sidebar-accent-foreground/15" />
+              </div>
+            ) : revenueCardError ? (
+              <div className="mt-6 space-y-3" data-testid="growth-revenue-error">
+                <p role="alert" className="text-sm text-sidebar-foreground">{tr("growthLoading.loadError")}</p>
+                <Button variant="secondary" size="sm" onClick={retryRevenue}>{tr("growthAvailability.retry")}</Button>
+              </div>
             ) : (
             <div className="mt-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sidebar-accent-foreground/15 pb-2">
@@ -863,11 +898,26 @@ function GrowthPage() {
         </div>
 
         {/* TEACHING CAPACITY CARD */}
-        {growthQuery.isError ? (
-          <div className="rounded-2xl border border-border bg-card p-6 space-y-3">
+        {capacityCardLoading ? (
+          /* LOADING: never show "not configured" before the availability read finishes */
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-[var(--shadow-sm)] sm:p-6" role="status" aria-busy="true" aria-label={t.capacityTitle} data-testid="growth-capacity-loading">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex-1 space-y-2.5">
+                <h3 className="font-display text-xl font-bold text-foreground">{t.capacityTitle}</h3>
+                <Skeleton className="h-3.5 w-48" />
+                <Skeleton className="mt-4 h-8 w-44 rounded-xl" />
+              </div>
+              <Skeleton className="h-28 w-28 shrink-0 rounded-full sm:h-36 sm:w-36" />
+            </div>
+            <div className="mt-5 max-w-[10rem] space-y-3">
+              {[0, 1, 2, 3, 4].map((i) => <div key={i} className="space-y-1.5"><Skeleton className="h-3.5 w-28" /><Skeleton className="h-2.5 w-20" /></div>)}
+            </div>
+          </div>
+        ) : capacityCardError ? (
+          <div className="rounded-2xl border border-border bg-card p-6 space-y-3" data-testid="growth-capacity-error">
             <h3 className="font-display text-lg font-bold text-foreground">{t.capacityTitle}</h3>
             <p role="alert" className="text-sm text-destructive">{tr("growthAvailability.loadError")}</p>
-            <Button variant="outline" size="sm" onClick={() => growthQuery.refetch()}>{tr("growthAvailability.retry")}</Button>
+            <Button variant="outline" size="sm" onClick={retryCapacity}>{tr("growthAvailability.retry")}</Button>
           </div>
         ) : !capacityData.hasWorkingHours ? (
           /* EMPTY STATE: No Working Availability Configured */
@@ -1405,7 +1455,7 @@ function GrowthPage() {
                   const res = await saveMonthlyGoal(user.id, incomeGoal);
                   setIsSavingGoal(false);
                   if (res.success) {
-                    setMonthlyGoal(incomeGoal);
+                    setSavedGoal(incomeGoal);
                     toast.success(
                       tr("auditUi.savedAsYourOfficialMonthlyGoal")
                     );
@@ -1446,7 +1496,22 @@ function GrowthPage() {
 
           {/* Right Column: Prominent Results Card */}
           <div className="flex flex-col rounded-2xl border border-border bg-gradient-lilac p-6 shadow-sm text-lilac-foreground self-start h-full">
-            {(() => {
+            {simulatorLoading ? (
+              /* LOADING: the simulator is seeded from real data; never show results computed from empty defaults */
+              <div className="flex flex-col gap-5" role="status" aria-busy="true" aria-label={tr("auditUi.recommendedHourlyRate")} data-testid="growth-simulator-loading">
+                <div className="flex flex-col items-center gap-2 border-b border-lilac-foreground/20 py-4">
+                  <Skeleton className="h-3 w-32 bg-white/20" />
+                  <Skeleton className="h-10 w-48 bg-white/25" />
+                  <Skeleton className="h-3 w-56 bg-white/20" />
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {[0, 1].map((i) => <div key={i} className="space-y-1.5"><Skeleton className="h-3 w-24 bg-white/20" /><Skeleton className="h-4 w-20 bg-white/25" /><Skeleton className="h-3 w-36 bg-white/20" /></div>)}
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  {[0, 1, 2, 3].map((i) => <div key={i} className="space-y-1.5"><Skeleton className="h-3 w-24 bg-white/20" /><Skeleton className="h-4 w-16 bg-white/25" /></div>)}
+                </div>
+              </div>
+            ) : (() => {
               const monthlyBillableHours = Math.max(1, Math.round(teachHoursPerWeek * weeksPerMonth));
               const grossNeeded = Math.round(
                 ((incomeGoal + expenses) * (1 + safetyMarginPercent / 100)) /
@@ -1530,7 +1595,7 @@ function GrowthPage() {
                           </span>
                         </>
                       ) : (
-                        <span className="text-[11px] font-medium opacity-80 block leading-snug">{tr("auditUi.hiNoCurrentAvg")}</span>
+                        <span className="text-[11px] font-medium opacity-80 block leading-snug">{hourlyQuery.isError ? tr("growthLoading.loadError") : tr("auditUi.hiNoCurrentAvg")}</span>
                       )}
                     </div>
                     <div className="space-y-1 border-b border-lilac-foreground/10 pb-2">
@@ -1543,7 +1608,7 @@ function GrowthPage() {
                           </span>
                         </>
                       ) : (
-                        <span className="text-[11px] font-medium opacity-80 block leading-snug">{tr("auditUi.hiNoAvailability")}</span>
+                        <span className="text-[11px] font-medium opacity-80 block leading-snug">{capacityQuery.isError ? tr("growthLoading.loadError") : tr("auditUi.hiNoAvailability")}</span>
                       )}
                     </div>
                   </div>

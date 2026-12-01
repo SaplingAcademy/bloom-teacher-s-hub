@@ -383,6 +383,7 @@ export const uiTranslations = {
       "schemaRequired": "Os eventos próprios ainda não estão habilitados no banco. Aplique a SQL fornecida antes de salvar.",
       "saveError": "Não foi possível salvar a alteração do evento. Tente novamente."
     },
+    "growthLoading": {"loadError": "Não foi possível carregar estes dados. Tente novamente."},
     "growthAvailability": {
       "title": "Horários disponíveis", "period": "Próximos 7 dias",
       "empty": "Este dia está totalmente ocupado ou indisponível. Confira outro dia.",
@@ -2127,6 +2128,7 @@ export const uiTranslations = {
       "schemaRequired": "Custom events are not enabled in the database yet. Apply the supplied SQL before saving.",
       "saveError": "Could not save the event change. Please try again."
     },
+    "growthLoading": {"loadError": "Could not load this data. Please try again."},
     "growthAvailability": {
       "title": "Available times", "period": "Next 7 days",
       "empty": "This day is fully booked or unavailable. Check another day.",
