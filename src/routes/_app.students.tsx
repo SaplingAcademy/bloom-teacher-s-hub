@@ -1634,14 +1634,20 @@ function StudentsPage() {
     }
   }, [user?.id]);
 
-  // Writes happen inside modals; revalidate once when they close.
+  // Writes happen inside modals; revalidate once when one of them closes (open → closed). Not on mount:
+  // the modals start closed, and invalidating then refetched every teacher-scoped cache (lists, finance,
+  // dashboard, Growth) on each visit even when nothing changed. First loads still fetch normally.
+  const studentModalWasOpen = useRef(isModalOpen);
   useEffect(() => {
-    if (!isModalOpen) refreshStudentData();
+    if (studentModalWasOpen.current && !isModalOpen) refreshStudentData();
+    studentModalWasOpen.current = isModalOpen;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isModalOpen]);
 
+  const classModalWasOpen = useRef(isClassModalOpen);
   useEffect(() => {
-    if (!isClassModalOpen) refreshStudentData();
+    if (classModalWasOpen.current && !isClassModalOpen) refreshStudentData();
+    classModalWasOpen.current = isClassModalOpen;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isClassModalOpen]);
 
