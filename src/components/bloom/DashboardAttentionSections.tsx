@@ -13,6 +13,8 @@ interface DashboardAttentionSectionsProps {
 
 /** Two-column dashboard grid (Priorities | right column). */
 const ATTENTION_GRID = "grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
+/** Upper bound for the fitted desktop height, so very tall screens keep a moderately sized panel. */
+const FIT_MAX_HEIGHT = 640;
 
 /**
  * Compact Checklist plus its expanded modal. Both render the same ChecklistCard, i.e. the same hook,
@@ -47,24 +49,26 @@ function ChecklistPanel({ teacherId, fill }: { teacherId: string; fill: boolean 
 }
 
 /**
- * Daily Priorities on the left. Right column, top to bottom: Checklist, the indicators (`aside`: lessons
- * today and month revenue, side by side) and the Urgent summary card across the column. Below xl
- * everything stacks in the same order.
+ * Urgent summary first, as a full-width strip above everything. Below it: Daily Priorities on the left;
+ * right column, top to bottom, Checklist and the indicators (`aside`: lessons today and month revenue,
+ * side by side). Below xl everything stacks in the same order (Urgent, Priorities, Checklist, indicators).
  */
 export function DashboardPrioritiesSection({ teacherId, refreshKey, aside }: DashboardAttentionSectionsProps & { aside?: ReactNode }) {
-  // Desktop: the blocks share the height left below the greeting, so Priorities, Checklist, the
-  // indicators and Urgent are all visible without page scrolling. Null (small or very short screens):
-  // natural heights and normal page scrolling.
+  // Desktop: the blocks share the height left below the greeting and the Urgent strip (measured from
+  // the grid's own top), capped so tall screens don't get an oversized panel. Null (small or very short
+  // screens): natural heights and normal page scrolling.
   const gridRef = useRef<HTMLDivElement>(null);
   const fitHeight = useFitViewportHeight(gridRef);
   const fill = fitHeight !== null;
   return (
-    <div ref={gridRef} className={ATTENTION_GRID} data-fit={fill || undefined} style={fill ? { height: fitHeight } : undefined}>
-      <DailyPrioritiesCard key={`priorities-${refreshKey}`} teacherId={teacherId} fillHeight={fill} />
-      <div className={fill ? "flex h-full min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2.5"} data-testid="dashboard-right-column">
-        <ChecklistPanel teacherId={teacherId} fill={fill} />
-        {aside}
-        <UrgentWidget key={`urgent-${refreshKey}`} teacherId={teacherId} />
+    <div className="space-y-4">
+      <UrgentWidget key={`urgent-${refreshKey}`} teacherId={teacherId} />
+      <div ref={gridRef} className={ATTENTION_GRID} data-fit={fill || undefined} style={fill ? { height: Math.min(fitHeight, FIT_MAX_HEIGHT) } : undefined}>
+        <DailyPrioritiesCard key={`priorities-${refreshKey}`} teacherId={teacherId} fillHeight={fill} />
+        <div className={fill ? "flex h-full min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2.5"} data-testid="dashboard-right-column">
+          <ChecklistPanel teacherId={teacherId} fill={fill} />
+          {aside}
+        </div>
       </div>
     </div>
   );
