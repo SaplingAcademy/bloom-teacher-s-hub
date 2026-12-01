@@ -20,6 +20,7 @@ import {
   Check,
   ExternalLink,
   ArrowUpRight,
+  SlidersHorizontal,
   BookOpen,
   CheckSquare,
   FileText,
@@ -85,6 +86,7 @@ import { FirstTimeCalendarSetupModal } from "@/components/bloom/FirstTimeCalenda
 import { NonWorkingDaysModal } from "@/components/bloom/NonWorkingDaysModal";
 import { CentralAvailabilityModal } from "@/components/bloom/CentralAvailabilityModal";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getWorkingSegments } from "@/lib/capacity-engine";
 import { useUnusualHourReminder } from "@/hooks/use-unusual-hour-reminder";
 import { unusualHourGroup, type UnusualHourGroup } from "@/lib/unusual-hour-reminders";
@@ -295,6 +297,7 @@ function CalendarPage() {
   const [filterType, setFilterType] = useState<string>("All");
   const [filterFormat, setFilterFormat] = useState<string>("All");
   const [filterStatus, setFilterStatus] = useState<string>("All");
+  const activeFilterCount = [filterType, filterFormat, filterStatus].filter((value) => value !== "All").length;
 
   // Availability Modal State
   const [isAvailOpen, setIsAvailOpen] = useState(false);
@@ -1164,12 +1167,15 @@ function CalendarPage() {
         return null;
       })()}
 
-      {/* CALENDAR CONTROLS BANNER */}
-      <div className="space-y-3 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-sm)]">
-      {/* First row on the institutional green (sidebar tokens); same content positions and spacing. */}
-      <div className="-mx-4 -mt-4 mb-0 flex flex-col gap-4 bg-sidebar px-4 pb-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* MAIN CONTAINER: GRID (full width) */}
+      <div className="grid gap-4">
+        {/* RIGHT COLUMN: CALENDAR RENDER CONTAINER */}
+        <div className="min-w-0 self-start rounded-2xl border border-border bg-card shadow-[var(--shadow-md)] overflow-hidden" data-calendar-shell="">
+          {/* CALENDAR TOOLBAR: institutional green bar directly above the grid, same container.
+              Left: today, previous/next, period. Right: filters (popover) and Day/Week/Month. */}
+          <div data-calendar-toolbar="" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-sidebar-border bg-sidebar px-3 py-2.5 sm:px-4">
         {/* Navigation */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <button
             onClick={handleToday}
             className="h-9 rounded-lg border border-sidebar-border bg-sidebar-accent px-3.5 text-xs font-bold text-sidebar-accent-foreground transition-all hover:bg-sidebar-accent/80 cursor-pointer"
@@ -1190,37 +1196,33 @@ function CalendarPage() {
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <span className="font-display font-bold text-sidebar-foreground text-sm ml-2">
+          <span className="ml-1 min-w-0 font-display text-sm font-bold leading-tight text-sidebar-foreground sm:ml-2" data-testid="calendar-period">
             {viewMode === "day" && getDayRange()}
             {viewMode === "week" && getWeekRange()}
             {viewMode === "month" && getMonthRange()}
           </span>
         </div>
 
-        {/* View toggles */}
-        <div className="flex rounded-lg border border-sidebar-border bg-sidebar-accent/60 p-1 self-start sm:self-auto">
-          {(["day", "week", "month"] as const).map((mode) => (
-            <button
-              key={mode}
-              onClick={() => setViewMode(mode)}
-              className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
-                viewMode === mode
-                  ? "bg-sidebar-accent-foreground text-sidebar shadow-sm"
-                  : "text-sidebar-foreground/70 hover:text-sidebar-foreground"
-              }`}
-            >
-              {mode === "day" && currentTranslation.viewDay}
-              {mode === "week" && currentTranslation.viewWeek}
-              {mode === "month" && currentTranslation.viewMonth}
-            </button>
-          ))}
-        </div>
-      </div>
 
-        {/* Filters (moved from the former sidebar), below period and view controls */}
-        <div className="flex flex-col gap-3 border-t border-border/60 pt-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="flex items-center gap-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                data-testid="calendar-filters-trigger"
+                aria-label={activeFilterCount ? `${t("calendarUi.filtersButton")} (${activeFilterCount})` : t("calendarUi.filtersButton")}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${activeFilterCount ? "border-sidebar-accent-foreground/40 bg-sidebar-accent text-sidebar-accent-foreground" : "border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent"}`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("calendarUi.filtersButton")}
+                {activeFilterCount > 0 && (
+                  <span data-testid="calendar-filters-count" className="rounded-full bg-sidebar-accent-foreground px-1.5 text-[10px] font-bold leading-4 text-sidebar tabular-nums">{activeFilterCount}</span>
+                )}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" sideOffset={8} data-testid="calendar-filters-popover" className="w-[min(18rem,calc(100vw-2rem))] space-y-3 rounded-xl p-4">
           {/* Filter by Type */}
-          <div className="w-full space-y-1.5 sm:w-48">
+          <div className="w-full space-y-1.5">
             <Label className="text-[11px] font-semibold text-muted-foreground">
               {currentTranslation.classType}
             </Label>
@@ -1237,7 +1239,7 @@ function CalendarPage() {
           </div>
 
           {/* Filter by Format */}
-          <div className="w-full space-y-1.5 sm:w-48">
+          <div className="w-full space-y-1.5">
             <Label className="text-[11px] font-semibold text-muted-foreground">
               {currentTranslation.classFormat}
             </Label>
@@ -1254,7 +1256,7 @@ function CalendarPage() {
           </div>
 
           {/* Filter by Status */}
-          <div className="w-full space-y-1.5 sm:w-48">
+          <div className="w-full space-y-1.5">
             <Label className="text-[11px] font-semibold text-muted-foreground">
               {currentTranslation.statusFilter}
             </Label>
@@ -1279,13 +1281,36 @@ function CalendarPage() {
               </SelectContent>
             </Select>
           </div>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => { setFilterType("All"); setFilterFormat("All"); setFilterStatus("All"); }}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
+                >
+                  {t("calendarUi.clearFilters")}
+                </button>
+              )}
+            </PopoverContent>
+          </Popover>
+        <div className="flex rounded-lg border border-sidebar-border bg-sidebar-accent/60 p-1">
+          {(["day", "week", "month"] as const).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setViewMode(mode)}
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                viewMode === mode
+                  ? "bg-sidebar-accent-foreground text-sidebar shadow-sm"
+                  : "text-sidebar-foreground/70 hover:text-sidebar-foreground"
+              }`}
+            >
+              {mode === "day" && currentTranslation.viewDay}
+              {mode === "week" && currentTranslation.viewWeek}
+              {mode === "month" && currentTranslation.viewMonth}
+            </button>
+          ))}
         </div>
-      </div>
-
-      {/* MAIN CONTAINER: GRID (full width) */}
-      <div className="grid gap-4">
-        {/* RIGHT COLUMN: CALENDAR RENDER CONTAINER */}
-        <div className="min-w-0 self-start rounded-2xl border border-border bg-card shadow-[var(--shadow-md)] overflow-hidden">
+        </div>
+          </div>
           <div ref={calendarScrollRef} onScroll={handleCalendarScroll} data-calendar-scroll-area="" className={viewMode === "month" ? "" : "max-h-[min(82dvh,1060px)] overflow-auto"}>
           {/* WEEK VIEW (DEFAULT) */}
           {viewMode === "week" && (
