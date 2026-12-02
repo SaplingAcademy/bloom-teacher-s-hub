@@ -60,6 +60,14 @@ describe("landing Recursos feature wheel", () => {
     expect(host.querySelector("section#recursos + section")).not.toBeNull(); // the page continues after Recursos
   });
 
+  it("comes right after the problem section, as Bloom's answer, before the older Solution section", () => {
+    const order = [...host.querySelectorAll("main > section")].map((sec) => sec.id || sec.getAttribute("aria-labelledby"));
+    const problem = order.indexOf("problema-titulo");
+    expect(order[problem + 1]).toBe("recursos");
+    expect(order.indexOf("solucao")).toBeGreaterThan(order.indexOf("recursos"));
+    expect([...host.querySelectorAll("header nav a")].map((a) => a.getAttribute("href")).slice(0, 2)).toEqual(["#recursos", "#solucao"]);
+  });
+
   it("uses the new title and drops the two previous sentences", () => {
     expect(section().getAttribute("aria-label")).toBe("Tudo que você e sua rotina precisam");
     expect(section().querySelector(".fw-title")!.textContent).toBe("Tudo que você e sua rotina precisam");

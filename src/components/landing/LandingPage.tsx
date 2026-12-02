@@ -21,8 +21,8 @@ import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
  * ──────────────────────────────────────────────────────────────────────────── */
 
 const SECTIONS = [
-  { id: "solucao", key: "solution" },
   { id: "recursos", key: "features" },
+  { id: "solucao", key: "solution" },
   { id: "para-quem", key: "audience" },
   { id: "planos", key: "pricing" },
   { id: "duvidas", key: "faq" },
@@ -517,9 +517,10 @@ export function LandingPage() {
       <Header />
       <main>
         <LandingTimeHero />
+        {/* Narrative: the teacher's pain, then Bloom's answer (the feature wheel), then the rest. */}
         <Problem />
-        <Solution />
         <Features />
+        <Solution />
         <Benefits />
         <Audience />
         <Pricing />
