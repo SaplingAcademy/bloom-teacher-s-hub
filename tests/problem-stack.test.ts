@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { problemStackActive, problemStackCardPose, problemStackRestY, problemStackSpring, problemStackTarget } from "../src/lib/problem-stack";
+import { problemStackDecoEntering, problemStackDecoPose, problemStackActive, problemStackCardPose, problemStackRestY, problemStackSpring, problemStackTarget } from "../src/lib/problem-stack";
 
 describe("problem stack scroll math", () => {
   it("rests on each problem, holds around it and moves only mid-step; monotonic both ways", () => {
@@ -30,5 +30,30 @@ describe("problem stack scroll math", () => {
     }
     expect(s.pos).toBe(4);
     expect(problemStackRestY(4, 5, 100, 900 + 4 * 500, 900)).toBe(100 + 4 * 500);
+  });
+  it("illustrations slide in from the edges but leave by fading in place, without jumps, both ways", () => {
+    const deco = { dx: -1, dy: -0.4, depth: 1 };
+    // scrolling down from problem 1 to 2: problem 1 was fully shown → leaving, problem 2 hidden → entering
+    let e1 = problemStackDecoEntering(1, 1, true);
+    let e2 = problemStackDecoEntering(2, 1, true);
+    expect([e1, e2]).toEqual([false, true]);
+    const leaving = problemStackDecoPose(1, 1.2, deco, 1440, 900, e1);
+    expect([leaving.x, leaving.y]).toEqual([0, 0]);
+    expect(leaving.opacity).toBeGreaterThan(0);
+    expect(leaving.opacity).toBeLessThan(1);
+    expect(problemStackDecoPose(1, 1.4, deco, 1440, 900, e1).opacity).toBe(0); // gone before the incoming settle
+    const incoming = problemStackDecoPose(2, 1.6, deco, 1440, 900, e2);
+    expect(Math.abs(incoming.x)).toBeGreaterThan(0);
+    // fade-out is continuous with the shown state (no jump when it starts)
+    expect(problemStackDecoPose(1, 1.0001, deco, 1440, 900, false).opacity).toBeCloseTo(1, 3);
+    // scrolling back up from 2 to 1: now problem 2 leaves in place and problem 1 slides back in
+    e2 = problemStackDecoEntering(2, 2, e2);
+    e1 = problemStackDecoEntering(1, 2, e1);
+    expect([e1, e2]).toEqual([true, false]);
+    expect(problemStackDecoPose(2, 1.8, deco, 1440, 900, e2).x).toBe(0);
+    expect(Math.abs(problemStackDecoPose(1, 1.6, deco, 1440, 900, e1).x)).toBeGreaterThan(0);
+    // reversing mid-way keeps the current mode (continuous)
+    expect(problemStackDecoEntering(1, 1.5, false)).toBe(false);
+    expect(problemStackDecoEntering(1, 1.5, true)).toBe(true);
   });
 });

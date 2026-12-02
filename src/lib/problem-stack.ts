@@ -58,9 +58,27 @@ export function problemStackCardPose(i: number, pos: number, stageHeight: number
   };
 }
 
+/** Presence (0…1) of problem k's corner illustrations: 1 while its problem is shown. */
+export const problemStackDecoPresence = (k: number, pos: number) =>
+  Math.max(0, 1 - Math.abs(k - pos) * 1.7);
+
 /**
- * Corner illustration of problem k: present while its problem is shown, otherwise pushed back
- * towards its edge (dx, dy) — farther (deeper) pieces travel more.
+ * Whether problem k's illustrations are entering (slide in from the edges + fade) or leaving (fade in
+ * place). It only changes where both look the same: once fully shown they leave by fading, once fully
+ * hidden the next appearance slides in again. So scrolling down or up, or reversing mid-way, never
+ * makes an illustration jump.
+ */
+export function problemStackDecoEntering(k: number, pos: number, entering: boolean): boolean {
+  const presence = problemStackDecoPresence(k, pos);
+  if (presence >= 0.999) return false;
+  if (presence <= 0.001) return true;
+  return entering;
+}
+
+/**
+ * Corner illustration of problem k. Entering: pushed back towards its edge (dx, dy) and fading in —
+ * farther (deeper) pieces travel more. Leaving: stays in place and only fades out, a little faster so
+ * it does not pile up on the incoming illustrations.
  */
 export function problemStackDecoPose(
   k: number,
@@ -68,8 +86,10 @@ export function problemStackDecoPose(
   deco: { dx: number; dy: number; depth: number },
   width: number,
   height: number,
+  entering = true,
 ) {
-  const presence = Math.max(0, 1 - Math.abs(k - pos) * 1.7);
+  const presence = problemStackDecoPresence(k, pos);
+  if (!entering) return { x: 0, y: 0, opacity: Math.max(0, 1 - Math.abs(k - pos) * 2.6) };
   const out = (1 - smooth(presence)) * deco.depth;
   const dir = k - pos > 0 ? 1 : -1;
   return {
