@@ -1,0 +1,87 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children, ...rest }: { to: string; children: unknown }) => createElement("a", { href: to, ...rest }, children as never),
+}));
+vi.mock("@/hooks/use-language", async () => {
+  const { t } = await import("../src/lib/i18n");
+  return { useLanguage: () => ({ t: (key: string) => t(key, "pt"), lang: "pt" }) };
+});
+
+import { LANDING_TASKS, estimateWeeklyMinutes, splitDuration, LANDING_DEFAULT_SELECTION, type LandingTaskId } from "../src/lib/landing-time-estimate";
+import { LandingTimeHero } from "../src/components/landing/LandingTimeHero";
+import { landingTranslations } from "../src/lib/i18n-landing";
+
+describe("weekly time estimate (10-student scenario)", () => {
+  const est = (ids: LandingTaskId[]) => estimateWeeklyMinutes(new Set(ids));
+  it("adds the illustrative minutes of the selected tasks", () => {
+    expect(est([])).toBe(0);
+    expect(est(["schedule"])).toBe(30);
+    expect(est(["schedule", "planning", "progress"])).toBe(180);
+  });
+  it("counts the time shared by finance and billing once", () => {
+    expect(est(["finance"])).toBe(40);
+    expect(est(["billing"])).toBe(20);
+    expect(est(["finance", "billing"])).toBe(50);
+    expect(est(LANDING_TASKS.map((t) => t.id))).toBe(360);
+  });
+  it("starts from the approved default selection (3h20min)", () => {
+    expect(estimateWeeklyMinutes(new Set(LANDING_DEFAULT_SELECTION))).toBe(200);
+  });
+  it("formats like the design: 3h20min, 1h, 50min, 0min", () => {
+    expect(splitDuration(200)).toEqual({ hours: 3, minutes: "20" });
+    expect(splitDuration(65)).toEqual({ hours: 1, minutes: "05" });
+    expect(splitDuration(60)).toEqual({ hours: 1, minutes: null });
+    expect(splitDuration(50)).toEqual({ hours: null, minutes: "50" });
+    expect(splitDuration(0)).toEqual({ hours: null, minutes: "0" });
+  });
+});
+
+describe("landing copy", () => {
+  it("pt and en define the same hero keys and the hero never limits Bloom to language teachers", () => {
+    const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? keys(v).map((s) => `${k}.${s}`) : [k]));
+    expect(keys(landingTranslations.en.landing.hero).sort()).toEqual(keys(landingTranslations.pt.landing.hero).sort());
+    const pt = JSON.stringify(landingTranslations.pt.landing.hero) + landingTranslations.pt.landing.meta.title + landingTranslations.pt.landing.audience.titleB;
+    expect(pt).not.toMatch(/idiomas|inglês/i);
+  });
+});
+
+describe("LandingTimeHero", () => {
+  let root: Root;
+  let host: HTMLDivElement;
+  beforeEach(() => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    window.matchMedia = ((q: string) => ({ matches: true, media: q, addEventListener() {}, removeEventListener() {} })) as never; // reduced motion: no tween
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root.render(createElement(LandingTimeHero)));
+  });
+  afterEach(() => { act(() => root.unmount()); host.remove(); });
+  const total = () => host.querySelector("[data-testid=landing-time-total]")!.textContent;
+  const tag = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) => b.textContent!.includes(label))!;
+
+  it("renders the approved headline, CTAs and the eight task tags", () => {
+    expect(host.querySelector("h1")!.textContent).toBe("Você ensina, mas quanto tempo gasta gerenciando o restante?");
+    expect(host.querySelectorAll("button[aria-pressed]")).toHaveLength(8);
+    const primary = [...host.querySelectorAll("a")].find((a) => a.textContent === "Organizar minha rotina")!;
+    expect(primary.getAttribute("href")).toBe("/auth");
+    const secondary = [...host.querySelectorAll("a")].find((a) => a.textContent!.startsWith("Ver como funciona"))!;
+    expect(secondary.getAttribute("href")).toBe("#demonstracao");
+  });
+
+  it("updates the estimate immediately with multiple selection, no button needed", () => {
+    expect(total()).toBe("3h20min");
+    act(() => tag("Acompanhar desempenho").click());
+    expect(tag("Acompanhar desempenho").getAttribute("aria-pressed")).toBe("true");
+    expect(total()).toBe("3h50min");
+    act(() => tag("Controlar cobranças").click()); // finance stays: shared 10 min returns
+    expect(total()).toBe("3h40min");
+    for (const label of ["Organizar horários", "Cuidar do financeiro", "Planejar aulas", "Acompanhar desempenho"]) act(() => tag(label).click());
+    expect(total()).toBe("0min");
+    expect(host.textContent).toContain("Selecione ao menos uma tarefa.");
+  });
+});

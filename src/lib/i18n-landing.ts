@@ -4,9 +4,9 @@ export const landingTranslations = {
   pt: {
     landing: {
       meta: {
-        title: "Bloom · Gestão para professores de idiomas",
+        title: "Bloom · Gestão para professores",
         description:
-          "Alunos, turmas, agenda, financeiro e materiais em um só lugar. O Bloom organiza a rotina de professores de idiomas para que sobre mais tempo para ensinar.",
+          "Alunos, turmas, agenda, financeiro e materiais em um só lugar. O Bloom organiza a rotina de professores de qualquer disciplina para que sobre mais tempo para ensinar.",
       },
       nav: {
         label: "Navegação principal",
@@ -23,17 +23,30 @@ export const landingTranslations = {
         home: "Bloom, início da página",
       },
       hero: {
-        eyebrow: "Para professores de idiomas",
-        titleA: "Menos tempo organizando.",
-        titleB: "Mais tempo",
-        titleHighlight: "ensinando.",
-        subtitle:
-          "Alunos, turmas, agenda, financeiro e materiais em um só lugar. Simplifique a rotina e concentre-se no que importa: suas aulas.",
-        ctaPrimary: "Começar agora",
-        ctaSecondary: "Conhecer o Bloom",
-        note: "Comece no plano gratuito, com até 5 alunos ativos.",
+        titleA: "Você ensina, mas quanto tempo gasta",
+        titleHighlight: "gerenciando o restante?",
+        subtitle: "Agenda, alunos, financeiro e progresso no mesmo lugar, para professores de qualquer disciplina.",
+        ctaPrimary: "Organizar minha rotina",
+        ctaSecondary: "Ver como funciona",
+        note: "Sem cartão de crédito · Feito para professores particulares",
+        boxTitle: "Quanto tempo fica fora da sala?",
+        boxSubtitle: "Toque nas tarefas que mais tomam sua semana.",
+        tasksLabel: "Tarefas fora das aulas",
+        tasks: {
+          schedule: "Organizar horários",
+          messages: "Enviar mensagens",
+          finance: "Cuidar do financeiro",
+          planning: "Planejar aulas",
+          progress: "Acompanhar desempenho",
+          students: "Gerenciar alunos",
+          materials: "Organizar materiais",
+          billing: "Controlar cobranças",
+        },
+        estimateLabel: "Estimativa semanal",
+        estimateTail: "da sua rotina fora da sala de aula.",
+        estimateEmpty: "Selecione ao menos uma tarefa.",
+        estimateNote: "Cenário ilustrativo para uma rotina com 10 alunos, não uma economia garantida.",
         imageAlt: "Tela Visão Geral do Bloom com as aulas do dia, alunos ativos, receita do mês e prioridades",
-        phoneAlt: "Visão Geral do Bloom no celular",
       },
       problem: {
         eyebrow: "A rotina de quem ensina",
@@ -145,7 +158,7 @@ export const landingTranslations = {
       audience: {
         eyebrow: "Para quem é",
         titleA: "Feito para quem",
-        titleB: "ensina idiomas.",
+        titleB: "ensina.",
         items: [
           { title: "Professor particular", text: "Acompanhe cada aluno de perto, do primeiro contato à evolução nas aulas." },
           { title: "Professor com várias turmas", text: "Turmas e duplas com horários recorrentes, alunos vinculados e uma agenda única." },
@@ -192,8 +205,8 @@ export const landingTranslations = {
         eyebrow: "Dúvidas",
         title: "Perguntas frequentes",
         items: [
-          { q: "O que é o Bloom?", a: "Uma plataforma web para professores de idiomas organizarem alunos, turmas, agenda, financeiro, leads e materiais em um só lugar." },
-          { q: "Para quem a plataforma foi criada?", a: "Para professores particulares e independentes de idiomas e para pequenos negócios de ensino, com aulas online ou presenciais." },
+          { q: "O que é o Bloom?", a: "Uma plataforma web para professores de qualquer disciplina organizarem alunos, turmas, agenda, financeiro, leads e materiais em um só lugar." },
+          { q: "Para quem a plataforma foi criada?", a: "Para professores particulares e independentes, de qualquer disciplina, e para pequenos negócios de ensino, com aulas online ou presenciais." },
           { q: "Posso usar com aulas particulares e turmas?", a: "Sim. Você cadastra alunos individuais, duplas e turmas, cada um com seus horários recorrentes, e vê tudo na mesma agenda." },
           { q: "O Bloom funciona no celular?", a: "Sim. A interface se adapta ao celular, ao tablet e ao computador." },
           { q: "Preciso instalar algum programa?", a: "Não. O Bloom funciona direto no navegador, sem instalação." },
@@ -209,7 +222,7 @@ export const landingTranslations = {
         secondary: "Já tenho uma conta",
       },
       footer: {
-        description: "A plataforma de gestão para professores de idiomas: alunos, turmas, agenda, financeiro e crescimento em um só lugar.",
+        description: "A plataforma de gestão para professores: alunos, turmas, agenda, financeiro e crescimento em um só lugar.",
         product: "Navegação",
         account: "Conta",
         signIn: "Entrar",
@@ -221,9 +234,9 @@ export const landingTranslations = {
   en: {
     landing: {
       meta: {
-        title: "Bloom · Management for language teachers",
+        title: "Bloom · Management for teachers",
         description:
-          "Students, classes, schedule, finances and materials in one place. Bloom organizes language teachers' routine so there is more time to teach.",
+          "Students, classes, schedule, finances and materials in one place. Bloom organizes the routine of teachers of any subject so there is more time to teach.",
       },
       nav: {
         label: "Main navigation",
@@ -240,17 +253,30 @@ export const landingTranslations = {
         home: "Bloom, back to top",
       },
       hero: {
-        eyebrow: "For language teachers",
-        titleA: "Less time organizing.",
-        titleB: "More time",
-        titleHighlight: "teaching.",
-        subtitle:
-          "Students, classes, schedule, finances and materials in one place. Simplify your routine and focus on what matters: your lessons.",
-        ctaPrimary: "Get started",
-        ctaSecondary: "Discover Bloom",
-        note: "Start on the free plan, with up to 5 active students.",
+        titleA: "You teach, but how much time do you spend",
+        titleHighlight: "managing everything else?",
+        subtitle: "Schedule, students, finances and progress in one place, for teachers of any subject.",
+        ctaPrimary: "Organize my routine",
+        ctaSecondary: "See how it works",
+        note: "No credit card · Made for independent teachers",
+        boxTitle: "How much time goes outside the classroom?",
+        boxSubtitle: "Tap the tasks that take up most of your week.",
+        tasksLabel: "Tasks outside lessons",
+        tasks: {
+          schedule: "Organizing schedules",
+          messages: "Sending messages",
+          finance: "Handling finances",
+          planning: "Planning lessons",
+          progress: "Tracking progress",
+          students: "Managing students",
+          materials: "Organizing materials",
+          billing: "Tracking payments",
+        },
+        estimateLabel: "Weekly estimate",
+        estimateTail: "of your routine outside the classroom.",
+        estimateEmpty: "Select at least one task.",
+        estimateNote: "Illustrative scenario for a routine with 10 students, not guaranteed savings.",
         imageAlt: "Bloom Overview screen with today's lessons, active students, monthly revenue and priorities",
-        phoneAlt: "Bloom Overview on a phone",
       },
       problem: {
         eyebrow: "A teacher's routine",
@@ -362,7 +388,7 @@ export const landingTranslations = {
       audience: {
         eyebrow: "Who it's for",
         titleA: "Made for people who",
-        titleB: "teach languages.",
+        titleB: "teach.",
         items: [
           { title: "Private tutor", text: "Follow each student closely, from first contact to progress in lessons." },
           { title: "Teacher with several groups", text: "Groups and pairs with recurring schedules, linked students and a single calendar." },
@@ -409,8 +435,8 @@ export const landingTranslations = {
         eyebrow: "FAQ",
         title: "Frequently asked questions",
         items: [
-          { q: "What is Bloom?", a: "A web platform for language teachers to organize students, classes, schedule, finances, leads and materials in one place." },
-          { q: "Who is it for?", a: "Private and independent language teachers and small teaching businesses, with online or in-person lessons." },
+          { q: "What is Bloom?", a: "A web platform for teachers of any subject to organize students, classes, schedule, finances, leads and materials in one place." },
+          { q: "Who is it for?", a: "Private and independent teachers of any subject and small teaching businesses, with online or in-person lessons." },
           { q: "Can I use it for one-to-one lessons and groups?", a: "Yes. You add one-to-one students, pairs and groups, each with its recurring schedule, and see everything in one calendar." },
           { q: "Does Bloom work on my phone?", a: "Yes. The interface adapts to phones, tablets and computers." },
           { q: "Do I need to install anything?", a: "No. Bloom runs in your browser, with nothing to install." },
@@ -426,7 +452,7 @@ export const landingTranslations = {
         secondary: "I already have an account",
       },
       footer: {
-        description: "The management platform for language teachers: students, classes, schedule, finances and growth in one place.",
+        description: "The management platform for teachers: students, classes, schedule, finances and growth in one place.",
         product: "Explore",
         account: "Account",
         signIn: "Sign in",
