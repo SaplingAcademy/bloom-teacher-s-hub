@@ -141,8 +141,10 @@ function Header() {
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(update);
     };
-    const onPointerEnter = () => {
-      pointerInside = true;
+    // Only real mouse movement over the header counts as using it. pointerenter alone also fires when
+    // the header slides back under a resting cursor (or a phone's last tap point), which would lock it.
+    const onPointerMove = (e: PointerEvent) => {
+      pointerInside = e.pointerType === "mouse";
     };
     const onPointerLeave = () => {
       pointerInside = false;
@@ -156,13 +158,13 @@ function Header() {
     };
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
-    header?.addEventListener("pointerenter", onPointerEnter);
+    header?.addEventListener("pointermove", onPointerMove, { passive: true });
     header?.addEventListener("pointerleave", onPointerLeave);
     header?.addEventListener("focusin", onFocusIn);
     header?.addEventListener("focusout", onFocusOut);
     return () => {
       window.removeEventListener("scroll", onScroll);
-      header?.removeEventListener("pointerenter", onPointerEnter);
+      header?.removeEventListener("pointermove", onPointerMove);
       header?.removeEventListener("pointerleave", onPointerLeave);
       header?.removeEventListener("focusin", onFocusIn);
       header?.removeEventListener("focusout", onFocusOut);
@@ -176,12 +178,14 @@ function Header() {
   return (
     <header
       ref={headerRef}
-      // Hidden: slides up out of view (transform only, the page never moves) and becomes inert, so its
+      // Hidden: slides up out of view (translate only, the page never moves) and becomes inert, so its
       // links leave the tab order. Reduced motion: same behavior, no slide.
       inert={isHidden || undefined}
       data-hidden={isHidden || undefined}
       className={cn(
-        "fixed inset-x-0 top-0 z-40 transition-[transform,background-color,border-color,backdrop-filter] duration-[250ms] ease-[cubic-bezier(.2,.7,.2,1)] will-change-transform motion-reduce:transition-none",
+        // Tailwind v4 translate-* utilities set the CSS `translate` property (not `transform`), so that is
+        // the property that must transition for the slide to animate.
+        "fixed inset-x-0 top-0 z-40 transition-[translate,background-color,border-color,backdrop-filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[translate] motion-reduce:transition-none",
         scrolled ? "border-b border-border/70 bg-background/85 backdrop-blur-md" : "border-b border-transparent bg-transparent",
         isHidden ? "-translate-y-full" : "translate-y-0",
       )}
