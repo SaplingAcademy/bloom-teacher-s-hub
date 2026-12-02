@@ -44,6 +44,14 @@ describe("landing Recursos feature wheel", () => {
   });
   const section = () => host.querySelector<HTMLElement>("section#recursos")!;
 
+  it("footer shows the WhatsApp contact, opening wa.me in a new tab", () => {
+    const link = host.querySelector<HTMLAnchorElement>('footer a[href="https://wa.me/5543984161384"]')!;
+    expect(link.textContent).toBe("WhatsApp (43) 98416-1384");
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noopener noreferrer");
+    expect(link.parentElement!.textContent).toBe("Contato: WhatsApp (43) 98416-1384");
+  });
+
   it("no longer has the demo section or its menu entry", () => {
     expect(host.querySelector("#demonstracao")).toBeNull();
     expect(host.querySelector('a[href="#demonstracao"]')).toBeNull();

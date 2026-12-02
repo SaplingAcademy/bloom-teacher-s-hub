@@ -510,6 +510,17 @@ function Footer() {
         <div className="max-w-sm">
           <Wordmark />
           <p className="mt-4 text-[15px] leading-relaxed text-foreground/65">{t("landing.footer.description")}</p>
+          <p className="mt-4 text-[15px] leading-relaxed text-foreground/65">
+            {t("landing.footer.contact")}:{" "}
+            <a
+              href="https://wa.me/5543984161384"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-foreground/80 underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            >
+              WhatsApp (43) 98416-1384
+            </a>
+          </p>
         </div>
         <div>
           <p className="text-sm font-semibold text-foreground">{t("landing.footer.product")}</p>
