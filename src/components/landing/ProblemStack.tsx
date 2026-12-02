@@ -14,6 +14,7 @@ import {
   problemStackActive,
   problemStackCardPose,
   problemStackDecoBox,
+  problemStackDecoEntering,
   problemStackDecoPose,
   problemStackRestY,
   problemStackSpring,
@@ -49,6 +50,8 @@ export function ProblemStack() {
     let vel = 0;
     let raf = 0;
     let shown = -1;
+    // per problem: are its corner illustrations entering (slide + fade) or leaving (fade in place)?
+    const entering = PROBLEM_STACK_DECOS.map(() => true);
 
     const layout = () => {
       W = stage.clientWidth;
@@ -78,15 +81,16 @@ export function ProblemStack() {
         el.style.zIndex = String(c.z);
         el.style.visibility = c.opacity < 0.01 ? "hidden" : "visible";
       });
-      PROBLEM_STACK_DECOS.forEach((scene, k) =>
+      PROBLEM_STACK_DECOS.forEach((scene, k) => {
+        entering[k] = problemStackDecoEntering(k, pos, entering[k]);
         scene.forEach((deco, j) => {
           const el = decoRefs.current[k][j];
           if (!el) return;
-          const d = problemStackDecoPose(k, pos, deco, W, H);
+          const d = problemStackDecoPose(k, pos, deco, W, H, entering[k]);
           el.style.transform = `translate3d(${d.x.toFixed(1)}px, ${d.y.toFixed(1)}px, 0)`;
           el.style.opacity = d.opacity.toFixed(3);
-        }),
-      );
+        });
+      });
       const now = problemStackActive(pos, N);
       if (now !== shown) {
         shown = now;
