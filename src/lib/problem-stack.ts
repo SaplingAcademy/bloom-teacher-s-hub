@@ -6,6 +6,17 @@
  * an ease-in-out. A light spring smooths the motion between frames.
  */
 
+/**
+ * Visual snap shared with the feature wheel: when scrolling stops mid-transition the stack settles on
+ * the nearest problem (the page is never scrolled); scrolling on in the snap's direction holds it until
+ * the scroll catches up, scrolling the other way releases it at once. See feature-wheel.ts.
+ */
+export {
+  featureWheelGoal as problemStackGoal,
+  featureWheelSnap as problemStackSnap,
+  FEATURE_WHEEL_SNAP_DELAY as PROBLEM_STACK_SNAP_DELAY,
+} from "@/lib/feature-wheel";
+
 /** Mobile layout below this width, as in the prototype. */
 export const PROBLEM_STACK_MOBILE_MAX = 899;
 const HOLD = 0.28;
