@@ -21,6 +21,7 @@ import { BloomMark } from "@/components/bloom/Logo";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
+import { PROBLEM_ART, ProblemSheet } from "@/components/landing/ProblemArt";
 import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -196,28 +197,50 @@ function Header() {
 }
 
 /* ── Problem ────────────────────────────────────────────────────────────── */
+/* Approved proposal B: faint spreadsheet texture behind the section, problems as translucent cards
+   with the number inside a light-green illustration tile. */
+const PROBLEM_SHEET_COLUMNS = 7;
 function Problem() {
   const { t } = useLanguage();
+  const columns = Array.from({ length: PROBLEM_SHEET_COLUMNS }, (_, i) => t(`landing.problem.sheetColumns.${i}`));
   return (
-    <section aria-labelledby="problema-titulo" className="py-24 sm:py-32">
-      <div className={cn(container, "grid gap-14 lg:grid-cols-12 lg:gap-10")}>
+    <section
+      aria-labelledby="problema-titulo"
+      className="relative isolate overflow-hidden bg-[linear-gradient(180deg,var(--color-background),#f5f6ee_60%,var(--color-background))] py-24 sm:py-32"
+    >
+      {/* Decorative spreadsheet: low opacity, strongest behind the cards, fading out at every edge and behind the headline */}
+      <div
+        aria-hidden="true"
+        data-testid="problem-sheet"
+        className="pointer-events-none absolute inset-x-[-80px] inset-y-10 -z-10 opacity-50 [mask-image:radial-gradient(55%_75%_at_70%_50%,#000_20%,transparent_70%)] max-lg:[mask-image:radial-gradient(90%_60%_at_60%_55%,#000_15%,transparent_70%)] max-lg:opacity-40"
+      >
+        <ProblemSheet columns={columns} />
+      </div>
+      <div className={cn(container, "grid gap-12 lg:grid-cols-12 lg:gap-10")}>
         <Reveal className="lg:col-span-5">
           <div className="lg:sticky lg:top-28">
-            <Eyebrow>{t("landing.problem.eyebrow")}</Eyebrow>
-            <h2 id="problema-titulo" className={cn(h2Cls, "mt-6")}>
+            <h2 id="problema-titulo" className={h2Cls}>
               <span className="block">{t("landing.problem.titleA")}</span>
               <span className="block text-foreground/45">{t("landing.problem.titleB")}</span>
             </h2>
             <p className="mt-6 max-w-md text-lg leading-relaxed text-foreground/70">{t("landing.problem.lead")}</p>
           </div>
         </Reveal>
-        <ol className="lg:col-span-6 lg:col-start-7">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Reveal as="li" key={i} delay={i * 60} className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-4 border-t border-border py-7 last:border-b sm:grid-cols-[4rem_minmax(0,1fr)]">
-              <span className="pt-1 font-display text-sm font-semibold tabular-nums text-accent">{String(i + 1).padStart(2, "0")}</span>
+        <ol className="grid gap-3 lg:col-span-6 lg:col-start-7">
+          {PROBLEM_ART.map((Art, i) => (
+            <Reveal
+              as="li"
+              key={i}
+              delay={i * 60}
+              className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-4 rounded-[20px] border border-[rgb(225_230_214/0.9)] bg-white/75 p-3 pr-4 shadow-[0_1px_2px_rgb(36_49_26/0.04),0_18px_36px_-30px_rgb(36_49_26/0.35)] backdrop-blur-[6px] sm:grid-cols-[96px_minmax(0,1fr)] sm:gap-[22px] sm:rounded-[22px] sm:p-3.5 sm:pr-[22px]"
+            >
+              <div className="relative grid h-[70px] place-items-center rounded-[14px] bg-[#eef2e4] px-2 pb-1 pt-[18px] sm:h-[84px] sm:rounded-2xl sm:px-3 sm:pb-1.5 sm:pt-5">
+                <span className="absolute left-2 top-1.5 font-display text-[11px] font-semibold tabular-nums text-accent sm:left-2.5 sm:top-2">{String(i + 1).padStart(2, "0")}</span>
+                <Art />
+              </div>
               <div>
-                <h3 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{t(`landing.problem.items.${i}.title`)}</h3>
-                <p className="mt-2 text-base leading-relaxed text-foreground/65">{t(`landing.problem.items.${i}.text`)}</p>
+                <h3 className="font-display text-lg font-semibold leading-snug tracking-tight text-foreground sm:text-[21px]">{t(`landing.problem.items.${i}.title`)}</h3>
+                <p className="mt-1 text-[15px] leading-relaxed text-foreground/65">{t(`landing.problem.items.${i}.text`)}</p>
               </div>
             </Reveal>
           ))}
