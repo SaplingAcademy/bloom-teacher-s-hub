@@ -16,6 +16,9 @@ import {
   problemStackDecoBox,
   problemStackDecoEntering,
   problemStackDecoPose,
+  problemStackGoal,
+  problemStackSnap,
+  PROBLEM_STACK_SNAP_DELAY,
   problemStackRestY,
   problemStackSpring,
   problemStackTarget,
@@ -50,6 +53,11 @@ export function ProblemStack() {
     let vel = 0;
     let raf = 0;
     let shown = -1;
+    // visual snap: nearest problem held after scrolling stops (see problemStackGoal)
+    let snapped: number | null = null;
+    let direction = 0;
+    let lastY = window.scrollY;
+    let idle: ReturnType<typeof setTimeout> | undefined;
     // per problem: are its corner illustrations entering (slide + fade) or leaving (fade in place)?
     const entering = PROBLEM_STACK_DECOS.map(() => true);
 
@@ -68,9 +76,14 @@ export function ProblemStack() {
         }),
       );
     };
-    const goal = () => {
+    const target = () => {
       const span = track.offsetHeight - stage.offsetHeight;
       return problemStackTarget(span > 0 ? -track.getBoundingClientRect().top / span : 0, N);
+    };
+    const goal = () => {
+      const next = problemStackGoal(target(), snapped, direction);
+      snapped = next.snapped;
+      return next.goal;
     };
     const paint = () => {
       cardRefs.current.forEach((el, i) => {
@@ -107,9 +120,26 @@ export function ProblemStack() {
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(frame);
     };
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y !== lastY) direction = Math.sign(y - lastY);
+      lastY = y;
+      kick();
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        // scrolling stopped mid-transition: settle on the nearest problem (the snap's own direction
+        // counts until the next scroll, so a backwards settle is not released at once)
+        if (snapped === null) {
+          const t = target();
+          snapped = problemStackSnap(t);
+          if (snapped !== null) direction = Math.sign(snapped - t);
+        }
+        kick();
+      }, PROBLEM_STACK_SNAP_DELAY);
+    };
 
     layout();
-    pos = goal(); // arriving mid-section (reload, anchor) starts in place
+    pos = target(); // arriving mid-section (reload, anchor) starts in place
     paint();
     stage.classList.add("is-ready");
     const ro =
@@ -120,9 +150,10 @@ export function ProblemStack() {
             paint();
           });
     ro?.observe(stage);
-    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", kick);
+      window.removeEventListener("scroll", onScroll);
+      clearTimeout(idle);
       ro?.disconnect();
       if (raf) cancelAnimationFrame(raf);
       stage.classList.remove("is-ready");
