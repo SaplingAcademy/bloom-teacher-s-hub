@@ -206,7 +206,7 @@ function Header() {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
           </SheetTrigger>
-          <SheetContent side="right" className="flex w-[86vw] max-w-sm flex-col bg-background p-6">
+          <SheetContent side="right" className="landing-type flex w-[86vw] max-w-sm flex-col bg-background p-6">
             <SheetHeader className="text-left">
               <SheetTitle className="sr-only">{t("landing.nav.menuTitle")}</SheetTitle>
               <Wordmark />
@@ -513,7 +513,7 @@ export function LandingPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background font-sans text-foreground antialiased">
+    <div className="landing-type min-h-screen bg-background font-sans text-foreground antialiased">
       <Header />
       <main>
         <LandingTimeHero />
