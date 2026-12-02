@@ -68,6 +68,16 @@ describe("landing Recursos feature wheel", () => {
     expect([...host.querySelectorAll("header nav a")].map((a) => a.getAttribute("href")).slice(0, 2)).toEqual(["#recursos", "#solucao"]);
   });
 
+  it("places the attention board right after the Solution section, as an illustrative example", () => {
+    const order = [...host.querySelectorAll("main > section")].map((sec) => sec.id || sec.getAttribute("aria-labelledby"));
+    expect(order[order.indexOf("solucao") + 1]).toBe("atencao-titulo");
+    const sec = host.querySelector("section[aria-labelledby=atencao-titulo]")!;
+    expect(sec.querySelector("h2")!.textContent).toBe("A Bloom organiza o que precisa da sua atenção.");
+    expect(sec.querySelector(".ab-sub")!.textContent).toContain("viram próximas ações claras");
+    expect(sec.querySelector(".ab-sync")!.textContent).toBe("Exemplo de rotina");
+    expect(sec.querySelector(".ab-board")!.getAttribute("aria-label")).toMatch(/^Exemplo ilustrativo/);
+  });
+
   it("uses the new title and drops the two previous sentences", () => {
     expect(section().getAttribute("aria-label")).toBe("Tudo que você e sua rotina precisam");
     expect(section().querySelector(".fw-title")!.textContent).toBe("Tudo que você e sua rotina precisam");

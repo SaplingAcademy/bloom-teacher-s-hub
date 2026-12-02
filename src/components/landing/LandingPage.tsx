@@ -12,6 +12,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
 import { ProblemStack } from "@/components/landing/ProblemStack";
 import { initialSmartHeader, stepSmartHeader } from "@/lib/smart-header";
+import { AttentionBoard } from "@/components/landing/AttentionBoard";
 import { FeatureWheel } from "@/components/landing/FeatureWheel";
 import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 
@@ -521,6 +522,7 @@ export function LandingPage() {
         <Problem />
         <Features />
         <Solution />
+        <AttentionBoard />
         <Benefits />
         <Audience />
         <Pricing />
