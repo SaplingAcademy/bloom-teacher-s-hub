@@ -677,3 +677,26 @@ main::-webkit-scrollbar-thumb:hover {
   .ab-pill { font-size: 10.5px; padding: 5px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .ab-row, .ab-bar i { transition: none; } .ab-sync i, .ab-bump { animation: none; } }
+/* Desktop: the whole composition fits the viewport below the header (spacing and row heights follow
+   the viewport height; nothing is scaled). Mobile keeps the stacked layout above. */
+@media (min-width: 961px) {
+  .ab { --ab-gap: clamp(54px, 7vh, 66px); padding: clamp(40px, 6vh, 88px) 0; }
+  .ab-wrap { gap: 48px; }
+  .ab-board { padding: 16px 18px 12px; }
+  .ab-head { padding: 2px 6px 12px; }
+  .ab-rows { margin-top: 10px; }
+  .ab-row { gap: 12px; }
+  .ab-ic { width: min(40px, calc(var(--ab-gap) - 18px)); height: min(40px, calc(var(--ab-gap) - 18px)); }
+  .ab-foot { margin-top: 6px; padding-top: 10px; }
+  .ab-title { font-size: clamp(32px, min(4vw, 5.6vh), 54px); }
+  .ab-sub { margin-top: 14px; font-size: 17px; }
+  .ab-side { grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 24px; }
+  .ab-mini { padding: 16px 18px; border-radius: 20px; }
+  .ab-big { margin-top: 12px; }
+  .ab-big b { font-size: 36px; }
+  .ab-big span { font-size: 14px; }
+  .ab-spark { height: 30px; margin-top: 12px; }
+  .ab-msg { margin-top: 12px; font-size: 13.5px; }
+  .ab-floating { width: 236px; right: -28px; bottom: -22px; }
+  .ab-chips { margin-top: 10px; }
+}
