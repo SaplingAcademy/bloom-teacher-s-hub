@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import {
   splitDuration,
   type LandingTaskId,
 } from "@/lib/landing-time-estimate";
+import { magnetOffset, springStep } from "@/lib/landing-magnet";
 
 /*
  * Approved landing hero ("Floresta com caixa"): full-bleed branch texture, headline + CTAs on the left,
@@ -63,14 +64,85 @@ const ICON_PATHS = {
   message: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
 } as const;
 
-/* Five leaf-shaped badges above and below the options, slightly tilted. */
-const LEAVES: ReadonlyArray<{ icon: keyof typeof ICON_PATHS; className: string }> = [
-  { icon: "calendar", className: "left-[14%] top-[2px] h-[34px] w-[34px] -rotate-12" },
-  { icon: "clock", className: "left-[47%] -top-1 h-[30px] w-[30px] rotate-[8deg]" },
-  { icon: "money", className: "right-[13%] top-1 h-[34px] w-[34px] rotate-[14deg]" },
-  { icon: "chart", className: "bottom-0 left-[24%] h-[30px] w-[30px] rotate-[10deg]" },
-  { icon: "message", className: "bottom-[2px] right-[22%] h-[34px] w-[34px] -rotate-[10deg]" },
+/*
+ * Five leaf-shaped badges above and below the options, slightly tilted. `place` positions the anchor,
+ * `tilt` is the approved static rotation; float clocks/phases differ per leaf so they never move in sync.
+ */
+const LEAVES: ReadonlyArray<{ icon: keyof typeof ICON_PATHS; place: string; tilt: string; float: [y: string, r: string, delay: string] }> = [
+  { icon: "calendar", place: "left-[14%] top-[2px] h-[34px] w-[34px]", tilt: "-rotate-12", float: ["6.2s", "8.4s", "-1.3s"] },
+  { icon: "clock", place: "left-[47%] -top-1 h-[30px] w-[30px]", tilt: "rotate-[8deg]", float: ["5.4s", "7.1s", "-3.8s"] },
+  { icon: "money", place: "right-[13%] top-1 h-[34px] w-[34px]", tilt: "rotate-[14deg]", float: ["6.9s", "9.2s", "-2.4s"] },
+  { icon: "chart", place: "bottom-0 left-[24%] h-[30px] w-[30px]", tilt: "rotate-[10deg]", float: ["5.8s", "7.8s", "-4.6s"] },
+  { icon: "message", place: "bottom-[2px] right-[22%] h-[34px] w-[34px]", tilt: "-rotate-[10deg]", float: ["7.4s", "8.9s", "-0.7s"] },
 ];
+
+/*
+ * Magnetic hover for the decorative leaves. The proximity is read on the box (the leaves keep
+ * pointer-events: none), positions are written straight to the anchor layer's transform inside
+ * requestAnimationFrame (no React state per pointer move), and the float runs on an inner layer,
+ * so the two effects never compete for the same transform. Off for touch and reduced motion.
+ */
+function useMagneticLeaves(boxRef: RefObject<HTMLDivElement | null>, leafRefs: RefObject<(HTMLSpanElement | null)[]>) {
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof window === "undefined" || !window.matchMedia) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+    const state = LEAVES.map(() => ({ x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 }));
+    let pointer: { x: number; y: number } | null = null;
+    let raf = 0;
+
+    const frame = () => {
+      raf = 0;
+      let moving = false;
+      leafRefs.current.forEach((el, i) => {
+        if (!el) return;
+        const s = state[i];
+        if (pointer) {
+          // Resting centre = current box minus the offset we applied: the pull never accumulates.
+          const r = el.getBoundingClientRect();
+          const target = magnetOffset(pointer.x - (r.left + r.width / 2 - s.x), pointer.y - (r.top + r.height / 2 - s.y));
+          s.tx = target.x;
+          s.ty = target.y;
+        } else {
+          s.tx = 0;
+          s.ty = 0;
+        }
+        [s.x, s.vx] = springStep(s.x, s.vx, s.tx);
+        [s.y, s.vy] = springStep(s.y, s.vy, s.ty);
+        const settled = Math.abs(s.x - s.tx) < 0.05 && Math.abs(s.y - s.ty) < 0.05 && Math.abs(s.vx) < 0.05 && Math.abs(s.vy) < 0.05;
+        if (settled) {
+          s.x = s.tx;
+          s.y = s.ty;
+          s.vx = s.vy = 0;
+        } else moving = true;
+        el.style.transform = s.x || s.y ? `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0)` : "";
+      });
+      if (moving) raf = requestAnimationFrame(frame);
+    };
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      pointer = { x: e.clientX, y: e.clientY };
+      kick();
+    };
+    const onLeave = () => {
+      pointer = null;
+      kick();
+    };
+    box.addEventListener("pointermove", onMove, { passive: true });
+    box.addEventListener("pointerleave", onLeave);
+    return () => {
+      box.removeEventListener("pointermove", onMove);
+      box.removeEventListener("pointerleave", onLeave);
+      if (raf) cancelAnimationFrame(raf);
+      leafRefs.current.forEach((el) => el && (el.style.transform = ""));
+    };
+  }, [boxRef, leafRefs]);
+}
 
 function TimeEstimateBox() {
   const { t } = useLanguage();
@@ -79,6 +151,9 @@ function TimeEstimateBox() {
   const shown = useEasedNumber(total);
   const { hours, minutes } = splitDuration(shown);
   const [bump, setBump] = useState(0);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const leafRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  useMagneticLeaves(boxRef, leafRefs);
 
   const toggle = (id: LandingTaskId) => {
     setSelected((prev) => {
@@ -92,6 +167,7 @@ function TimeEstimateBox() {
 
   return (
     <div
+      ref={boxRef}
       aria-labelledby="landing-time-title"
       data-testid="landing-time-box"
       // overflow: clip (not hidden): the blobs extend past the edges, and a hidden-but-scrollable box would
@@ -106,15 +182,27 @@ function TimeEstimateBox() {
         {/* Soft organic blobs */}
         <span aria-hidden="true" className="absolute -left-[38px] -top-2.5 z-0 h-[120px] w-[150px] rounded-[48%_52%_60%_40%/55%_45%_55%_45%] bg-[#e9edd3] opacity-80" />
         <span aria-hidden="true" className="absolute -bottom-3.5 -right-[46px] z-0 h-[130px] w-[170px] rounded-[60%_40%_45%_55%/50%_60%_40%_50%] bg-[#e9edd3] opacity-70" />
-        {LEAVES.map((leaf) => (
+        {LEAVES.map((leaf, i) => (
+          // Three layers: anchor (position + magnetic offset) › float › badge (approved tilt and look).
           <span
             key={leaf.icon}
+            ref={(el) => {
+              leafRefs.current[i] = el;
+            }}
             aria-hidden="true"
-            className={cn("pointer-events-none absolute z-0 grid place-items-center rounded-[60%_40%_60%_40%/60%_40%_60%_40%] bg-[#dfe7c3] shadow-[0_6px_14px_-10px_rgb(47_65_20/0.6)]", leaf.className)}
+            data-landing-leaf={leaf.icon}
+            className={cn("pointer-events-none absolute z-0 block select-none will-change-transform", leaf.place)}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-[17px] w-[17px] text-[#2f4114]">
-              {ICON_PATHS[leaf.icon]}
-            </svg>
+            <span
+              className="landing-float block h-full w-full"
+              style={{ "--float-y": leaf.float[0], "--float-r": leaf.float[1], "--float-delay": leaf.float[2] } as CSSProperties}
+            >
+              <span className={cn("grid h-full w-full place-items-center rounded-[60%_40%_60%_40%/60%_40%_60%_40%] bg-[#dfe7c3] shadow-[0_6px_14px_-10px_rgb(47_65_20/0.6)]", leaf.tilt)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-[17px] w-[17px] text-[#2f4114]">
+                  {ICON_PATHS[leaf.icon]}
+                </svg>
+              </span>
+            </span>
           </span>
         ))}
 

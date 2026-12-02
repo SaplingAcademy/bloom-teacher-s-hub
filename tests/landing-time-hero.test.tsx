@@ -89,6 +89,20 @@ describe("LandingTimeHero", () => {
     expect([...host.querySelectorAll("button[aria-pressed] > span[aria-hidden]")]).toHaveLength(8);
   });
 
+  it("keeps the five floating leaves purely decorative", () => {
+    const leaves = [...host.querySelectorAll<HTMLElement>("[data-landing-leaf]")];
+    expect(leaves.map((l) => l.dataset.landingLeaf)).toEqual(["calendar", "clock", "money", "chart", "message"]);
+    for (const leaf of leaves) {
+      expect(leaf.getAttribute("aria-hidden")).toBe("true");
+      expect(leaf.className).toContain("pointer-events-none");
+      expect(leaf.querySelector("button, a, [tabindex]")).toBeNull();
+      expect(leaf.firstElementChild!.className).toContain("landing-float"); // float layer, separate from the anchor's transform
+    }
+    // reduced motion: no magnetic offset is ever written
+    host.querySelector<HTMLElement>("[data-testid=landing-time-box]")!.dispatchEvent(new PointerEvent("pointermove", { clientX: 10, clientY: 10, pointerType: "mouse" }));
+    expect(leaves.every((l) => l.style.transform === "")).toBe(true);
+  });
+
   it("updates the estimate immediately with multiple selection, no button needed", () => {
     expect(total()).toBe("30min");
     act(() => tag("Planejar aulas").click());
