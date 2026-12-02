@@ -23,7 +23,6 @@ import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 
 const SECTIONS = [
   { id: "recursos", key: "features" },
-  { id: "solucao", key: "solution" },
   { id: "para-quem", key: "audience" },
   { id: "planos", key: "pricing" },
   { id: "duvidas", key: "faq" },
@@ -78,10 +77,10 @@ function Reveal({ children, className, delay = 0, as: Tag = "div" }: { children:
   );
 }
 
-function Eyebrow({ children, light = false }: { children: ReactNode; light?: boolean }) {
+function Eyebrow({ children }: { children: ReactNode }) {
   return (
-    <p className={cn(eyebrowCls, "flex items-center gap-3", light && "text-sidebar-primary")}>
-      <span aria-hidden="true" className={cn("h-px w-8", light ? "bg-sidebar-primary/70" : "bg-accent/70")} />
+    <p className={cn(eyebrowCls, "flex items-center gap-3")}>
+      <span aria-hidden="true" className="h-px w-8 bg-accent/70" />
       {children}
     </p>
   );
@@ -242,40 +241,6 @@ function Header() {
    Scroll-driven card stack (approved prototype): see ProblemStack.tsx. */
 function Problem() {
   return <ProblemStack />;
-}
-
-/* ── Solution ───────────────────────────────────────────────────────────── */
-function Solution() {
-  const { t } = useLanguage();
-  return (
-    <section id="solucao" aria-labelledby="solucao-titulo" className="scroll-mt-20 px-3 sm:px-5">
-      <div className="mx-auto max-w-[1360px] overflow-hidden rounded-[2rem] bg-sidebar text-sidebar-foreground sm:rounded-[2.75rem]">
-        <div className={cn(container, "grid gap-14 py-20 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center lg:gap-16")}>
-          <Reveal>
-            <Eyebrow light>{t("landing.solution.eyebrow")}</Eyebrow>
-            <h2 id="solucao-titulo" className="mt-6 font-display text-[2.15rem] font-bold leading-[1.06] tracking-[-0.025em] text-sidebar-foreground sm:text-5xl">
-              <span className="block">{t("landing.solution.titleA")}</span>
-              <span className="block text-[oklch(0.82_0.08_150)]">{t("landing.solution.titleB")}</span>
-            </h2>
-            <p className="mt-6 max-w-md text-lg leading-relaxed text-sidebar-foreground/75">{t("landing.solution.lead")}</p>
-            <dl className="mt-10 space-y-5">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="grid gap-1 border-l border-sidebar-border pl-5 sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:gap-4">
-                  <dt className="font-display text-base font-semibold text-sidebar-foreground">{t(`landing.solution.items.${i}.title`)}</dt>
-                  <dd className="text-[15px] leading-relaxed text-sidebar-foreground/70">{t(`landing.solution.items.${i}.text`)}</dd>
-                </div>
-              ))}
-            </dl>
-          </Reveal>
-          <Reveal delay={120} className="relative">
-            <div className="overflow-hidden rounded-2xl border border-sidebar-border shadow-[0_40px_80px_-40px_rgba(0,0,0,0.6)]">
-              <img src="/landing/app-overview-crop.webp" alt={t("landing.solution.imageAlt")} width={1230} height={1050} loading="lazy" className="block h-auto w-full" />
-            </div>
-          </Reveal>
-        </div>
-      </div>
-    </section>
-  );
 }
 
 /* ── Features ─────────────────────────────────────────────────────────────
@@ -521,7 +486,6 @@ export function LandingPage() {
         {/* Narrative: the teacher's pain, then Bloom's answer (the feature wheel), then the rest. */}
         <Problem />
         <Features />
-        <Solution />
         <AttentionBoard />
         <Benefits />
         <Audience />

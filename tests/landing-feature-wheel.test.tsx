@@ -60,17 +60,19 @@ describe("landing Recursos feature wheel", () => {
     expect(host.querySelector("section#recursos + section")).not.toBeNull(); // the page continues after Recursos
   });
 
-  it("comes right after the problem section, as Bloom's answer, before the older Solution section", () => {
+  it("comes right after the problem section, as Bloom's answer; the old Solution section is gone", () => {
     const order = [...host.querySelectorAll("main > section")].map((sec) => sec.id || sec.getAttribute("aria-labelledby"));
-    const problem = order.indexOf("problema-titulo");
-    expect(order[problem + 1]).toBe("recursos");
-    expect(order.indexOf("solucao")).toBeGreaterThan(order.indexOf("recursos"));
-    expect([...host.querySelectorAll("header nav a")].map((a) => a.getAttribute("href")).slice(0, 2)).toEqual(["#recursos", "#solucao"]);
+    expect(order[order.indexOf("problema-titulo") + 1]).toBe("recursos");
+    expect(order).not.toContain("solucao");
+    expect(host.textContent).not.toContain("finalmente em um só lugar");
+    expect(host.querySelector('a[href="#solucao"]')).toBeNull();
+    expect(host.querySelector('img[src*="app-overview-crop"]')).toBeNull();
+    expect([...host.querySelectorAll("header nav a")].map((a) => a.getAttribute("href"))[0]).toBe("#recursos");
   });
 
-  it("places the attention board right after the Solution section, as an illustrative example", () => {
+  it("places the attention board right after the feature wheel, as an illustrative example", () => {
     const order = [...host.querySelectorAll("main > section")].map((sec) => sec.id || sec.getAttribute("aria-labelledby"));
-    expect(order[order.indexOf("solucao") + 1]).toBe("atencao-titulo");
+    expect(order[order.indexOf("recursos") + 1]).toBe("atencao-titulo");
     const sec = host.querySelector("section[aria-labelledby=atencao-titulo]")!;
     expect(sec.querySelector("h2")!.textContent).toBe("A Bloom organiza o que precisa da sua atenção.");
     expect(sec.querySelector(".ab-sub")!.textContent).toContain("viram próximas ações claras");
