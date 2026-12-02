@@ -429,7 +429,22 @@ main::-webkit-scrollbar-thumb:hover {
   transform-origin: left center;
   animation: landing-bump 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* Hero box leaves: slow, independent float (translate and rotate on separate clocks, so they never sync). */
+@keyframes landing-float-y {
+  from { translate: 0 1px; }
+  to { translate: 0 -2.5px; }
+}
+@keyframes landing-float-r {
+  from { rotate: -1.6deg; }
+  to { rotate: 1.6deg; }
+}
+.landing-float {
+  animation:
+    landing-float-y var(--float-y, 6s) ease-in-out var(--float-delay, 0s) infinite alternate,
+    landing-float-r var(--float-r, 8s) ease-in-out var(--float-delay, 0s) infinite alternate;
+}
 @media (prefers-reduced-motion: reduce) {
+  .landing-float { animation: none; }
   .landing-motion .landing-reveal:not(.is-visible) { opacity: 1; transform: none; }
   .landing-reveal, .landing-rise, .landing-fade-in, .landing-bump { transition: none; animation: none; }
   .landing-underline path { animation: none; stroke-dashoffset: 0; }
