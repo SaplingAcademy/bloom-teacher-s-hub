@@ -533,3 +533,58 @@ main::-webkit-scrollbar-thumb:hover {
   .fw-static p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--fw-fg65); }
   .fw-static .fw-tag { margin-top: 6px; }
 }
+
+/* ── Landing problem section: scroll-driven card stack (approved prototype) ─────────────────────── */
+.ps { --ps-fg45: color-mix(in oklch, var(--foreground) 45%, transparent); --ps-fg65: color-mix(in oklch, var(--foreground) 65%, transparent); --ps-ease: cubic-bezier(.2,.7,.2,1); }
+.ps-track { position: relative; height: calc(100svh + 4 * 62svh); }
+.ps-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; isolation: isolate; background: radial-gradient(70% 60% at 50% 55%, #f3f5ea 0%, var(--background) 70%); }
+.ps-stage::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5; background-image: radial-gradient(rgb(47 65 20 / .09) 1px, transparent 1.2px); background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(60% 60% at 50% 55%, transparent 30%, #000 85%); mask-image: radial-gradient(60% 60% at 50% 55%, transparent 30%, #000 85%); }
+.ps-stage:not(.is-ready) .ps-deco { opacity: 0; }
+.ps-head { position: absolute; z-index: 3; left: 0; right: 0; top: max(84px, 11svh); text-align: center; padding: 0 24px; }
+.ps-head h2, .ps-static h2 { margin: 0; font: 800 clamp(34px, 3.6vw, 52px)/1.04 var(--font-display); letter-spacing: -.03em; color: var(--foreground); }
+.ps-deck { position: absolute; z-index: 2; left: 50%; top: 58%; width: min(660px, calc(100vw - 40px)); height: 300px; transform: translate(-50%, -50%); }
+.ps-card { position: absolute; inset: 0; border-radius: 30px; background: #fff; border: 1px solid rgb(225 230 214 / .95); box-shadow: 0 2px 4px rgb(36 49 26 / .04), 0 40px 80px -46px rgb(36 49 26 / .55);
+  display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 30px; align-items: center; padding: 38px 40px 38px 44px; will-change: transform, opacity; }
+.ps-num { font: 800 15px/1 var(--font-display); letter-spacing: .08em; color: var(--accent); display: flex; align-items: center; gap: 12px; }
+.ps-num i { width: 32px; height: 2px; background: var(--accent); opacity: .5; }
+.ps-num span { color: var(--ps-fg45); font-weight: 600; }
+.ps-card h3 { margin: 18px 0 0; font: 700 34px/1.1 var(--font-display); letter-spacing: -.025em; color: var(--foreground); }
+.ps-card p { margin: 14px 0 0; font-size: 19px; line-height: 1.55; color: var(--ps-fg65); }
+.ps-art { height: 172px; border-radius: 24px; background: #eef2e4; display: grid; place-items: center; padding: 18px; }
+.ps-art svg { width: 100%; height: auto; display: block; }
+.ps-deco { position: absolute; z-index: 1; will-change: transform, opacity; filter: drop-shadow(0 22px 26px rgb(36 49 26 / .16)); }
+.ps-deco svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ps-dots { position: absolute; z-index: 3; right: max(24px, 3vw); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; }
+.ps-dot { width: 30px; height: 30px; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; border-radius: 8px; }
+.ps-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: rgb(47 65 20 / .2); transition: transform .3s var(--ps-ease), background-color .3s; }
+.ps-dot.is-active::before { background: var(--accent); transform: scale(1.5); }
+.ps-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ps-static { display: none; }
+@media (max-width: 899px) {
+  .ps-track { height: calc(100svh + 4 * 54svh); }
+  .ps-head { top: 64px; text-align: left; }
+  .ps-head h2 { font-size: 32px; max-width: 13ch; }
+  .ps-deck { top: auto; bottom: 124px; height: 262px; transform: translateX(-50%); }
+  .ps-card { grid-template-columns: 1fr 92px; grid-template-rows: auto auto 1fr; gap: 0 14px; padding: 22px; align-items: start; }
+  .ps-card > div:first-child { display: contents; }
+  .ps-num { grid-column: 1; grid-row: 1; align-self: center; }
+  .ps-art { grid-column: 2; grid-row: 1; height: 80px; padding: 10px; border-radius: 18px; }
+  .ps-card h3, .ps-card p { grid-column: 1 / -1; }
+  .ps-card h3 { font-size: 24px; margin-top: 16px; }
+  .ps-card p { font-size: 16px; margin-top: 10px; }
+  .ps-deco.is-desktop-only { display: none; }
+  .ps-dots { right: auto; left: 50%; top: auto; bottom: 18px; transform: translateX(-50%); flex-direction: row; gap: 4px; }
+}
+/* Reduced motion: no sticky storytelling, the five cards as a static list. */
+@media (prefers-reduced-motion: reduce) {
+  .ps-track { display: none; }
+  .ps-static { display: block; max-width: 760px; margin: 0 auto; padding: 96px 20px; }
+  .ps-static h2 { margin-bottom: 36px; font-size: 44px; }
+  .ps-static ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .ps-static .ps-card { position: static; box-shadow: 0 20px 40px -34px rgb(36 49 26 / .5); }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 899px) {
+  .ps-static .ps-card { grid-template-columns: 1fr; }
+  .ps-static .ps-card > div:first-child { display: block; }
+}

@@ -47,9 +47,9 @@ export const landingTranslations = {
         imageAlt: "Tela Visão Geral do Bloom com as aulas do dia, alunos ativos, receita do mês e prioridades",
       },
       problem: {
-        titleA: "Dar aula já exige muito.",
-        titleB: "Organizar tudo não deveria.",
-        lead: "Uma planilha para os pagamentos, o WhatsApp para os horários, um caderno para o progresso de cada aluno. Funciona, até deixar de funcionar.",
+        title: "Você também se preocupa com:",
+        navLabel: "Problemas",
+        stepLabel: "{n} de {total}: {title}",
         items: [
           { title: "Informações de alunos espalhadas", text: "Nível, objetivos, contatos e histórico em lugares diferentes." },
           { title: "Horários difíceis de acompanhar", text: "Aulas recorrentes, remarcações e turmas disputando a mesma semana." },
@@ -57,8 +57,6 @@ export const landingTranslations = {
           { title: "Pagamentos no controle manual", text: "Mensalidades, vencimentos e contratos conferidos um a um." },
           { title: "Pouca visão do próprio negócio", text: "Difícil saber quanto entra, quanto cabe na agenda e para onde crescer." },
         ],
-        // Column labels of the decorative spreadsheet behind the section
-        sheetColumns: ["Aluno", "Horário", "Valor", "Vencimento", "Status", "Material", "Contato"],
       },
       solution: {
         eyebrow: "A solução",
@@ -243,9 +241,9 @@ export const landingTranslations = {
         imageAlt: "Bloom Overview screen with today's lessons, active students, monthly revenue and priorities",
       },
       problem: {
-        titleA: "Teaching already takes a lot.",
-        titleB: "Getting organized shouldn't.",
-        lead: "A spreadsheet for payments, WhatsApp for schedules, a notebook for each student's progress. It works, until it doesn't.",
+        title: "Do you also worry about:",
+        navLabel: "Problems",
+        stepLabel: "{n} of {total}: {title}",
         items: [
           { title: "Student information everywhere", text: "Levels, goals, contacts and history in different places." },
           { title: "Schedules that are hard to follow", text: "Recurring lessons, reschedules and classes competing for the same week." },
@@ -253,8 +251,6 @@ export const landingTranslations = {
           { title: "Payments tracked by hand", text: "Monthly fees, due dates and contracts checked one by one." },
           { title: "Little view of your own business", text: "Hard to know what comes in, what fits your schedule and where to grow." },
         ],
-        // Column labels of the decorative spreadsheet behind the section
-        sheetColumns: ["Student", "Time", "Amount", "Due date", "Status", "Material", "Contact"],
       },
       solution: {
         eyebrow: "The solution",
