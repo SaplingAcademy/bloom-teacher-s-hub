@@ -1033,6 +1033,10 @@ function CalendarPage() {
     <div className="space-y-6">
       {/* PAGE HEADER */}
       <PageHeader
+        // Phones: title (+ info icon) on its own line and the three actions below, so the wide action
+        // group can't squeeze the title column to zero and push the icon over "Agendar". From sm up the
+        // shared row layout is unchanged.
+        className="flex flex-col items-stretch sm:flex-row sm:items-center"
         title={currentTranslation.title}
         titleAddon={<InfoTooltip label={`${t("globalUi.aboutPage")} ${currentTranslation.title}`} text={currentTranslation.description} className="text-muted-foreground" />}
         actions={
