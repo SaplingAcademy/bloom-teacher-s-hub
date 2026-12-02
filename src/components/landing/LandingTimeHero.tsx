@@ -47,6 +47,31 @@ function useEasedNumber(target: number, duration = 450) {
   return value;
 }
 
+/* Task rows of the approved box (desktop): agenda & lessons · communication & money · students. */
+const TASK_ROWS: readonly (readonly LandingTaskId[])[] = [
+  ["schedule", "planning", "materials"],
+  ["messages", "finance", "billing"],
+  ["students", "progress"],
+];
+
+/* Decorative routine icons (same strokes as the approved preview). */
+const ICON_PATHS = {
+  calendar: <><path d="M8 2v4M16 2v4" /><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 10h18" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  money: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" /></>,
+  chart: <><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 5-6" /></>,
+  message: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+} as const;
+
+/* Five leaf-shaped badges above and below the options, slightly tilted. */
+const LEAVES: ReadonlyArray<{ icon: keyof typeof ICON_PATHS; className: string }> = [
+  { icon: "calendar", className: "left-[14%] top-[2px] h-[34px] w-[34px] -rotate-12" },
+  { icon: "clock", className: "left-[47%] -top-1 h-[30px] w-[30px] rotate-[8deg]" },
+  { icon: "money", className: "right-[13%] top-1 h-[34px] w-[34px] rotate-[14deg]" },
+  { icon: "chart", className: "bottom-0 left-[24%] h-[30px] w-[30px] rotate-[10deg]" },
+  { icon: "message", className: "bottom-[2px] right-[22%] h-[34px] w-[34px] -rotate-[10deg]" },
+];
+
 function TimeEstimateBox() {
   const { t } = useLanguage();
   const [selected, setSelected] = useState<Set<LandingTaskId>>(() => new Set(LANDING_DEFAULT_SELECTION));
@@ -69,42 +94,89 @@ function TimeEstimateBox() {
     <div
       aria-labelledby="landing-time-title"
       data-testid="landing-time-box"
-      className="flex flex-col rounded-[26px] border border-white/50 bg-[#f8f5ec] px-[14px] pb-[18px] pt-5 text-[#24311a] shadow-[0_40px_80px_-36px_rgb(0_0_0/0.65),inset_0_2px_0_rgb(255_255_255/0.6)] sm:px-[26px] sm:pb-6 sm:pt-7 lg:min-h-[440px]"
+      // overflow: clip (not hidden): the blobs extend past the edges, and a hidden-but-scrollable box would
+      // be scrolled sideways by the browser when a tag takes focus. clip leaves no scroll area to move.
+      className="relative flex flex-col overflow-hidden rounded-[26px] border border-white/50 px-3 pb-[18px] pt-[22px] text-[#24311a] shadow-[0_40px_80px_-36px_rgb(0_0_0/0.65),inset_0_2px_0_rgb(255_255_255/0.6)] [overflow:clip] [background:radial-gradient(120%_80%_at_100%_0%,#f1f0dc_0%,transparent_55%),radial-gradient(90%_70%_at_0%_100%,#eef0dc_0%,transparent_60%),#f8f5ec] lg:px-6 lg:pb-6 lg:pt-7"
     >
-      <h2 id="landing-time-title" className="m-0 font-display text-[21px] font-bold tracking-[-0.01em]">
+      <h2 id="landing-time-title" className="relative z-[1] m-0 text-center font-display text-[21px] font-bold tracking-[-0.01em]">
         {t("landing.hero.boxTitle")}
       </h2>
-      <div role="group" aria-label={t("landing.hero.tasksLabel")} className="mt-[18px] flex flex-wrap gap-1.5 sm:gap-2">
-        {LANDING_TASKS.map((task) => {
-          const on = selected.has(task.id);
-          return (
-            <button
-              key={task.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggle(task.id)}
-              className={cn(
-                "inline-flex h-9 cursor-pointer items-center gap-[5px] rounded-full border px-[11px] text-[12.5px] font-semibold transition-[background-color,color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:-translate-y-px active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[oklch(0.66_0.14_45)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f8f5ec] sm:h-[38px] sm:gap-[7px] sm:px-[15px] sm:text-[13.5px]",
-                on
-                  ? "border-[#2f4114] bg-[#2f4114] text-[#f4f7ea] shadow-[0_8px_18px_-10px_rgb(47_65_20/0.8)]"
-                  : "border-[#e6e0d0] bg-[#fffdf7] text-[#24311a] shadow-[0_1px_2px_rgb(36_49_26/0.05)] hover:border-[#cfc7b2]",
-              )}
-            >
-              {t(`landing.hero.tasks.${task.id}`)}
-              {on && <span aria-hidden="true" className="font-extrabold text-[oklch(0.66_0.14_45)]">✓</span>}
-            </button>
-          );
-        })}
-      </div>
-      {/* Instruction after the options, right before the estimate (secondary tone). */}
-      <p className="mb-5 mt-4 text-[13px] leading-snug text-[#6c7462]">{t("landing.hero.boxSubtitle")}</p>
 
-      <div className="mt-auto border-t border-[#e6e0d0] pt-[22px]" aria-live="polite" aria-atomic="true">
-        <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#6c7462]">{t("landing.hero.estimateLabel")}</div>
+      <div className="relative mt-5 px-0 pb-[38px] pt-10 lg:px-2.5 lg:pb-10 lg:pt-[42px]">
+        {/* Soft organic blobs */}
+        <span aria-hidden="true" className="absolute -left-[38px] -top-2.5 z-0 h-[120px] w-[150px] rounded-[48%_52%_60%_40%/55%_45%_55%_45%] bg-[#e9edd3] opacity-80" />
+        <span aria-hidden="true" className="absolute -bottom-3.5 -right-[46px] z-0 h-[130px] w-[170px] rounded-[60%_40%_45%_55%/50%_60%_40%_50%] bg-[#e9edd3] opacity-70" />
+        {LEAVES.map((leaf) => (
+          <span
+            key={leaf.icon}
+            aria-hidden="true"
+            className={cn("pointer-events-none absolute z-0 grid place-items-center rounded-[60%_40%_60%_40%/60%_40%_60%_40%] bg-[#dfe7c3] shadow-[0_6px_14px_-10px_rgb(47_65_20/0.6)]", leaf.className)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-[17px] w-[17px] text-[#2f4114]">
+              {ICON_PATHS[leaf.icon]}
+            </svg>
+          </span>
+        ))}
+
+        <div
+          role="group"
+          aria-label={t("landing.hero.tasksLabel")}
+          className="relative z-[1] flex flex-row flex-wrap justify-center gap-x-1.5 gap-y-[7px] lg:flex-col lg:flex-nowrap lg:items-center lg:gap-2"
+        >
+          {TASK_ROWS.map((row, i) => (
+            // Desktop: one fixed row per group (3 rows). Smaller screens: the tags flow together.
+            <div key={i} className="contents lg:flex lg:flex-nowrap lg:justify-center lg:gap-1.5">
+              {row.map((id) => {
+                const on = selected.has(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggle(id)}
+                    className={cn(
+                      "inline-flex h-[34px] cursor-pointer items-center gap-[5px] whitespace-nowrap rounded-full border pl-2 pr-2.5 text-xs font-semibold transition-[background-color,color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:-translate-y-px active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[oklch(0.66_0.14_45)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f8f5ec] lg:h-9 lg:gap-1.5 lg:pl-[9px] lg:pr-[11px] lg:text-[12.5px]",
+                      on
+                        ? "border-[#2f4114] bg-[#2f4114] text-[#f4f7ea] shadow-[0_8px_18px_-10px_rgb(47_65_20/0.8)]"
+                        : "border-[#e6e0d0] bg-[#fffdf7] text-[#24311a] shadow-[0_1px_2px_rgb(36_49_26/0.05)] hover:border-[#cfc7b2]",
+                    )}
+                  >
+                    {/* Fixed marker on the left: selecting never changes the tag width */}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "grid h-[13px] w-[13px] flex-none place-items-center rounded-full border-[1.5px] transition-colors duration-200 lg:h-[14px] lg:w-[14px]",
+                        on ? "border-[oklch(0.66_0.14_45)] bg-[oklch(0.66_0.14_45)]" : "border-[#cfc7b2]",
+                      )}
+                    >
+                      {on && (
+                        <svg viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="h-2 w-2">
+                          <path d="M2.5 6.2 5 8.5l4.5-5" />
+                        </svg>
+                      )}
+                    </span>
+                    {t(`landing.hero.tasks.${id}`)}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p className="relative z-[1] mt-[18px] text-center text-[13px] text-[#6c7462]">{t("landing.hero.boxSubtitle")}</p>
+
+      {/* Weekly estimate (editorial layout): short rule, centered label, big total | vertical rule | caption */}
+      <div
+        className="relative z-[1] mt-[18px] grid grid-cols-1 items-end justify-items-center gap-x-4 gap-y-1.5 pt-[18px] text-center before:absolute before:left-[30%] before:right-[30%] before:top-0 before:h-px before:bg-[#d6cdb8] before:content-[''] min-[361px]:grid-cols-[auto_1fr] min-[361px]:justify-items-stretch min-[361px]:text-left lg:gap-x-[22px]"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6c7462] min-[361px]:col-span-2 min-[361px]:text-center">{t("landing.hero.estimateLabel")}</div>
         <div
           key={bump}
           data-testid="landing-time-total"
-          className={cn(bump > 0 && "landing-bump", "mt-1.5 font-display text-[54px] font-extrabold leading-none tracking-[-0.04em] text-[#2f4114] [font-variant-numeric:tabular-nums] sm:text-[64px]")}
+          className={cn(bump > 0 && "landing-bump", "font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-[#2f4114] [font-variant-numeric:tabular-nums] lg:text-[60px]")}
         >
           {hours !== null && (
             <>
@@ -119,7 +191,12 @@ function TimeEstimateBox() {
             </>
           )}
         </div>
-        <p className="mt-1.5 text-[13.5px] text-[#6c7462]">{total > 0 ? t("landing.hero.estimateTail") : t("landing.hero.estimateEmpty")}</p>
+        <p
+          data-testid="landing-time-tail"
+          className="m-0 text-[13.5px] leading-[1.4] text-[#6c7462] min-[361px]:mb-[9px] min-[361px]:border-l min-[361px]:border-[#ddd5c2] min-[361px]:pl-3.5 lg:max-w-[170px] lg:pl-[18px]"
+        >
+          {total > 0 ? t("landing.hero.estimateTail") : t("landing.hero.estimateEmpty")}
+        </p>
       </div>
     </div>
   );
@@ -133,7 +210,7 @@ export function LandingTimeHero() {
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[url('/landing/hero-branches.webp')] bg-cover bg-center bg-no-repeat opacity-55" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(80%_90%_at_30%_45%,rgb(47_65_20/0.2),rgb(30_42_13/0.9))]" />
 
-      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pt-24 sm:px-8 sm:pt-28 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12 lg:pt-[92px]">
+      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pt-24 sm:px-8 sm:pt-28 lg:grid-cols-2 lg:gap-10 lg:pt-[92px]">
         <div className="landing-rise">
           <h1 id="landing-hero-title" className="m-0 max-w-[560px] text-balance font-display text-[44px] font-bold leading-[0.98] tracking-[-0.035em] sm:text-[56px] lg:text-[72px]">
             {t("landing.hero.titleA")} <em className="not-italic text-[#c9dd6a]">{t("landing.hero.titleHighlight")}</em> {t("landing.hero.titleB")}

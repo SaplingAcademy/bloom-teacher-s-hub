@@ -28,8 +28,9 @@ describe("weekly time estimate (10-student scenario)", () => {
     expect(est(["finance", "billing"])).toBe(50);
     expect(est(LANDING_TASKS.map((t) => t.id))).toBe(360);
   });
-  it("starts from the approved default selection (3h20min)", () => {
-    expect(estimateWeeklyMinutes(new Set(LANDING_DEFAULT_SELECTION))).toBe(200);
+  it("starts with only \"Organizar horários\" selected (30min)", () => {
+    expect([...LANDING_DEFAULT_SELECTION]).toEqual(["schedule"]);
+    expect(estimateWeeklyMinutes(new Set(LANDING_DEFAULT_SELECTION))).toBe(30);
   });
   it("formats like the design: 3h20min, 1h, 50min, 0min", () => {
     expect(splitDuration(200)).toEqual({ hours: 3, minutes: "20" });
@@ -75,14 +76,30 @@ describe("LandingTimeHero", () => {
     expect(secondary.getAttribute("href")).toBe("#demonstracao");
   });
 
+  it("groups the eight tags in three rows with a fixed selection marker", () => {
+    const rows = [...host.querySelectorAll("[role=group] > div")].map((row) => [...row.querySelectorAll("button")].map((b) => b.textContent));
+    expect(rows).toEqual([
+      ["Organizar horários", "Planejar aulas", "Organizar materiais"],
+      ["Enviar mensagens", "Cuidar do financeiro", "Controlar cobranças"],
+      ["Gerenciar alunos", "Acompanhar desempenho"],
+    ]);
+    const pressed = [...host.querySelectorAll("button[aria-pressed=true]")].map((b) => b.textContent);
+    expect(pressed).toEqual(["Organizar horários"]);
+    // the marker is always rendered (only its fill changes), so selecting never changes the tag width
+    expect([...host.querySelectorAll("button[aria-pressed] > span[aria-hidden]")]).toHaveLength(8);
+  });
+
   it("updates the estimate immediately with multiple selection, no button needed", () => {
+    expect(total()).toBe("30min");
+    act(() => tag("Planejar aulas").click());
+    expect(tag("Planejar aulas").getAttribute("aria-pressed")).toBe("true");
+    expect(total()).toBe("2h30min");
+    act(() => tag("Cuidar do financeiro").click());
+    act(() => tag("Controlar cobranças").click()); // finance + billing: shared 10 min counted once
     expect(total()).toBe("3h20min");
-    act(() => tag("Acompanhar desempenho").click());
-    expect(tag("Acompanhar desempenho").getAttribute("aria-pressed")).toBe("true");
-    expect(total()).toBe("3h50min");
-    act(() => tag("Controlar cobranças").click()); // finance stays: shared 10 min returns
-    expect(total()).toBe("3h40min");
-    for (const label of ["Organizar horários", "Cuidar do financeiro", "Planejar aulas", "Acompanhar desempenho"]) act(() => tag(label).click());
+    act(() => tag("Controlar cobranças").click());
+    expect(total()).toBe("3h10min");
+    for (const label of ["Organizar horários", "Planejar aulas", "Cuidar do financeiro"]) act(() => tag(label).click());
     expect(total()).toBe("0min");
     expect(host.textContent).toContain("Selecione ao menos uma tarefa.");
   });
