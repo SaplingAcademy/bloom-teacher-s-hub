@@ -2,20 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
-  CalendarDays,
   Check,
-  GraduationCap,
-  LayoutGrid,
-  Library,
   Menu,
-  MessagesSquare,
   Plus,
-  Store,
-  TrendingUp,
-  UserPlus,
-  Users,
-  Wallet,
-  type LucideIcon,
 } from "lucide-react";
 import { BloomMark } from "@/components/bloom/Logo";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -23,6 +12,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
 import { PROBLEM_ART, ProblemSheet } from "@/components/landing/ProblemArt";
 import { initialSmartHeader, stepSmartHeader } from "@/lib/smart-header";
+import { FeatureWheel } from "@/components/landing/FeatureWheel";
 import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -40,12 +30,6 @@ const SECTIONS = [
 ] as const;
 
 const DEMO_IMAGES = ["/landing/app-students.webp", "/landing/app-calendar.webp", "/landing/app-finance.webp", "/landing/app-growth.webp"];
-const FEATURE_ICONS: LucideIcon[][] = [
-  [Users, CalendarDays, UserPlus, Wallet, LayoutGrid],
-  [TrendingUp, Library],
-  [MessagesSquare, GraduationCap, Store],
-];
-const FEATURE_COUNTS = [5, 2, 3];
 
 const container = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
 const btnPrimary =
@@ -343,70 +327,10 @@ function Solution() {
   );
 }
 
-/* ── Features ───────────────────────────────────────────────────────────── */
-function StatusTag({ status }: { status?: string }) {
-  const { t } = useLanguage();
-  if (!status) return null;
-  const soon = status === "soon";
-  return (
-    <span className={cn(
-      "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-wide",
-      soon ? "bg-lilac-soft text-[oklch(0.45_0.1_305)]" : "bg-primary-soft text-primary",
-    )}>
-      {soon ? t("landing.features.soon") : t("landing.features.partial")}
-    </span>
-  );
-}
-
+/* ── Features ─────────────────────────────────────────────────────────────
+   Scroll-driven feature wheel (approved v2): see FeatureWheel.tsx. */
 function Features() {
-  const { t } = useLanguage();
-  const optional = useOptionalText();
-  return (
-    <section id="recursos" aria-labelledby="recursos-titulo" className="scroll-mt-20 py-24 sm:py-32">
-      <div className={container}>
-        <Reveal className="max-w-3xl">
-          <Eyebrow>{t("landing.features.eyebrow")}</Eyebrow>
-          <h2 id="recursos-titulo" className={cn(h2Cls, "mt-6")}>
-            <span className="block">{t("landing.features.titleA")}</span>
-            <span className="block text-foreground/45">{t("landing.features.titleB")}</span>
-          </h2>
-        </Reveal>
-        <div className="mt-16 grid gap-14 lg:grid-cols-[1.35fr_1fr_1fr] lg:gap-12">
-          {FEATURE_COUNTS.map((count, g) => (
-            <Reveal key={g} delay={g * 90}>
-              <h3 className="flex items-baseline gap-3 border-b border-foreground/80 pb-4 font-display text-lg font-semibold text-foreground">
-                <span className="text-sm tabular-nums text-accent">{String(g + 1).padStart(2, "0")}</span>
-                {t(`landing.features.groups.${g}.title`)}
-              </h3>
-              <ul>
-                {Array.from({ length: count }, (_, i) => {
-                  const Icon = FEATURE_ICONS[g][i];
-                  const status = optional(`landing.features.groups.${g}.items.${i}.status`);
-                  const validStatus = status === "soon" || status === "partial" ? status : undefined;
-                  return (
-                    <li key={i} className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 border-b border-border py-5">
-                      <span className={cn("mt-0.5 grid h-8 w-8 place-items-center rounded-lg", validStatus === "soon" ? "bg-muted text-foreground/45" : "bg-primary-soft text-primary")}>
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className={cn("font-display text-[17px] font-semibold", validStatus === "soon" ? "text-foreground/60" : "text-foreground")}>
-                            {t(`landing.features.groups.${g}.items.${i}.title`)}
-                          </p>
-                          <StatusTag status={validStatus} />
-                        </div>
-                        <p className="mt-1 text-[15px] leading-relaxed text-foreground/65">{t(`landing.features.groups.${g}.items.${i}.text`)}</p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
+  return <FeatureWheel />;
 }
 
 /* ── Demo (real screens) ────────────────────────────────────────────────── */
