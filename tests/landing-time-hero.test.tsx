@@ -32,10 +32,13 @@ describe("weekly time estimate (10-student scenario)", () => {
     expect([...LANDING_DEFAULT_SELECTION]).toEqual(["schedule"]);
     expect(estimateWeeklyMinutes(new Set(LANDING_DEFAULT_SELECTION))).toBe(30);
   });
-  it("formats like the design: 3h20min, 1h, 50min, 0min", () => {
+  it("always shows hours and minutes from one hour on: 3h20min, 4h00min, 50min, 0min", () => {
     expect(splitDuration(200)).toEqual({ hours: 3, minutes: "20" });
     expect(splitDuration(65)).toEqual({ hours: 1, minutes: "05" });
-    expect(splitDuration(60)).toEqual({ hours: 1, minutes: null });
+    expect(splitDuration(60)).toEqual({ hours: 1, minutes: "00" });
+    expect(splitDuration(240)).toEqual({ hours: 4, minutes: "00" });
+    expect(splitDuration(180)).toEqual({ hours: 3, minutes: "00" });
+    expect(splitDuration(310)).toEqual({ hours: 5, minutes: "10" });
     expect(splitDuration(50)).toEqual({ hours: null, minutes: "50" });
     expect(splitDuration(0)).toEqual({ hours: null, minutes: "0" });
   });
@@ -99,6 +102,11 @@ describe("LandingTimeHero", () => {
     expect(total()).toBe("3h20min");
     act(() => tag("Controlar cobranças").click());
     expect(total()).toBe("3h10min");
+    act(() => tag("Cuidar do financeiro").click());
+    act(() => tag("Gerenciar alunos").click()); // 30 + 120 + 30 = 3h exactly
+    expect(total()).toBe("3h00min");
+    act(() => tag("Gerenciar alunos").click());
+    act(() => tag("Cuidar do financeiro").click());
     for (const label of ["Organizar horários", "Planejar aulas", "Cuidar do financeiro"]) act(() => tag(label).click());
     expect(total()).toBe("0min");
     expect(host.textContent).toContain("Selecione ao menos uma tarefa.");

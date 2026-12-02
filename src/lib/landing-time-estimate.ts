@@ -31,11 +31,14 @@ export function estimateWeeklyMinutes(selected: ReadonlySet<LandingTaskId>): num
   return Math.max(0, total);
 }
 
-/** "3h20min" parts: hours are omitted under one hour and minutes when the hour is exact. */
-export function splitDuration(totalMinutes: number): { hours: number | null; minutes: string | null } {
+/**
+ * "3h20min" parts: under one hour only minutes ("30min", "0min"); from one hour on, always hours and
+ * two-digit minutes ("4h00min", "5h10min"), so the counter keeps the same shape as it changes.
+ */
+export function splitDuration(totalMinutes: number): { hours: number | null; minutes: string } {
   const value = Math.max(0, Math.round(totalMinutes));
   const hours = Math.floor(value / 60);
   const minutes = value % 60;
   if (hours === 0) return { hours: null, minutes: String(minutes) };
-  return { hours, minutes: minutes === 0 ? null : String(minutes).padStart(2, "0") };
+  return { hours, minutes: String(minutes).padStart(2, "0") };
 }

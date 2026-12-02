@@ -72,6 +72,9 @@ const LEAVES: ReadonlyArray<{ icon: keyof typeof ICON_PATHS; className: string }
   { icon: "message", className: "bottom-[2px] right-[22%] h-[34px] w-[34px] -rotate-[10deg]" },
 ];
 
+const TOTAL_CLASS = "whitespace-nowrap font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-[#2f4114] [font-variant-numeric:tabular-nums] lg:text-[60px]";
+const UNIT_CLASS = "mx-[0.08em] text-[0.42em] font-semibold tracking-normal text-[#5d7a1e]";
+
 function TimeEstimateBox() {
   const { t } = useLanguage();
   const [selected, setSelected] = useState<Set<LandingTaskId>>(() => new Set(LANDING_DEFAULT_SELECTION));
@@ -96,7 +99,7 @@ function TimeEstimateBox() {
       data-testid="landing-time-box"
       // overflow: clip (not hidden): the blobs extend past the edges, and a hidden-but-scrollable box would
       // be scrolled sideways by the browser when a tag takes focus. clip leaves no scroll area to move.
-      className="relative flex flex-col overflow-hidden rounded-[26px] border border-white/50 px-3 pb-[18px] pt-[22px] text-[#24311a] shadow-[0_40px_80px_-36px_rgb(0_0_0/0.65),inset_0_2px_0_rgb(255_255_255/0.6)] [overflow:clip] [background:radial-gradient(120%_80%_at_100%_0%,#f1f0dc_0%,transparent_55%),radial-gradient(90%_70%_at_0%_100%,#eef0dc_0%,transparent_60%),#f8f5ec] lg:px-6 lg:pb-6 lg:pt-7"
+      className="relative flex flex-col overflow-hidden supports-[overflow:clip]:overflow-clip rounded-[26px] border border-white/50 px-3 pb-[18px] pt-[22px] text-[#24311a] shadow-[0_40px_80px_-36px_rgb(0_0_0/0.65),inset_0_2px_0_rgb(255_255_255/0.6)] [background:radial-gradient(120%_80%_at_100%_0%,#f1f0dc_0%,transparent_55%),radial-gradient(90%_70%_at_0%_100%,#eef0dc_0%,transparent_60%),#f8f5ec] lg:px-6 lg:pb-6 lg:pt-7"
     >
       <h2 id="landing-time-title" className="relative z-[1] m-0 text-center font-display text-[21px] font-bold tracking-[-0.01em]">
         {t("landing.hero.boxTitle")}
@@ -173,23 +176,29 @@ function TimeEstimateBox() {
         aria-atomic="true"
       >
         <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6c7462] min-[361px]:col-span-2 min-[361px]:text-center">{t("landing.hero.estimateLabel")}</div>
-        <div
-          key={bump}
-          data-testid="landing-time-total"
-          className={cn(bump > 0 && "landing-bump", "font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-[#2f4114] [font-variant-numeric:tabular-nums] lg:text-[60px]")}
-        >
-          {hours !== null && (
-            <>
-              {hours}
-              <small className="mx-[0.08em] text-[0.42em] font-semibold tracking-normal text-[#5d7a1e]">h</small>
-            </>
-          )}
-          {minutes !== null && (
-            <>
-              {minutes}
-              <small className="mx-[0.08em] text-[0.42em] font-semibold tracking-normal text-[#5d7a1e]">min</small>
-            </>
-          )}
+        {/*
+          The counter column reserves the width of its widest form ("0h00min", tabular digits) with an
+          invisible sizer in the same grid cell, so the divider and caption never move as the value
+          changes or animates (the bump is a transform and does not affect layout either).
+        */}
+        <div data-testid="landing-time-counter" className="grid">
+          <div aria-hidden="true" className={cn(TOTAL_CLASS, "invisible col-start-1 row-start-1")}>
+            0<small className={UNIT_CLASS}>h</small>00<small className={UNIT_CLASS}>min</small>
+          </div>
+          <div
+            key={bump}
+            data-testid="landing-time-total"
+            className={cn(bump > 0 && "landing-bump", TOTAL_CLASS, "col-start-1 row-start-1")}
+          >
+            {hours !== null && (
+              <>
+                {hours}
+                <small className={UNIT_CLASS}>h</small>
+              </>
+            )}
+            {minutes}
+            <small className={UNIT_CLASS}>min</small>
+          </div>
         </div>
         <p
           data-testid="landing-time-tail"
