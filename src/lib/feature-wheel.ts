@@ -28,6 +28,32 @@ export function featureWheelTarget(progress: number, count: number): number {
   return Math.min(count - 1, i + t);
 }
 
+/** Idle time (ms) after the last scroll event before the wheel settles on the nearest feature. */
+export const FEATURE_WHEEL_SNAP_DELAY = 150;
+
+/**
+ * Visual snap. When scrolling stops mid-turn, the wheel's goal becomes the nearest feature (the page is
+ * never scrolled). While that snapped value is held, scrolling on in the snap's direction keeps the
+ * wheel in place until the scroll position catches up (it never turns backwards), and scrolling the
+ * other way releases it at once to follow the scroll again. The same spring animates every case, so
+ * there is a single motion source and no jump.
+ */
+export function featureWheelGoal(
+  target: number,
+  snapped: number | null,
+  direction: number,
+): { goal: number; snapped: number | null } {
+  if (snapped === null) return { goal: target, snapped: null };
+  const ahead = (snapped - target) * direction; // > 0: the held feature lies ahead in the scroll direction
+  return ahead > 0 ? { goal: snapped, snapped } : { goal: target, snapped: null };
+}
+
+/** Nearest feature to settle on once scrolling stops (null when already resting on one). */
+export const featureWheelSnap = (target: number): number | null => {
+  const nearest = Math.round(target);
+  return Math.abs(nearest - target) < 0.0005 ? null : nearest;
+};
+
 /** One frame of the smoothing spring; the position is clamped just past both ends. */
 export function featureWheelSpring(
   pos: number,

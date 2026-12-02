@@ -12,6 +12,9 @@ import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
 import {
   featureWheelActive,
+  featureWheelGoal,
+  featureWheelSnap,
+  FEATURE_WHEEL_SNAP_DELAY,
   featureWheelItemPose,
   featureWheelLayout,
   featureWheelRestY,
@@ -125,6 +128,11 @@ export function FeatureWheel() {
     let vel = 0;
     let raf = 0;
     let shown = -1;
+    // visual snap: nearest feature held after scrolling stops (see featureWheelGoal)
+    let snapped: number | null = null;
+    let direction = 0;
+    let lastY = window.scrollY;
+    let idle: ReturnType<typeof setTimeout> | undefined;
 
     const applyLayout = () => {
       layout = featureWheelLayout(stage.clientWidth, stage.clientHeight);
@@ -139,9 +147,14 @@ export function FeatureWheel() {
       }
       setMobile(layout.mobile);
     };
-    const goal = () => {
+    const target = () => {
       const span = track.offsetHeight - stage.offsetHeight;
       return featureWheelTarget(span > 0 ? -track.getBoundingClientRect().top / span : 0, N);
+    };
+    const goal = () => {
+      const next = featureWheelGoal(target(), snapped, direction);
+      snapped = next.snapped;
+      return next.goal;
     };
     const paint = () => {
       ringsRef.current?.style.setProperty("--fw-rot", `${-pos * (360 / N)}deg`);
@@ -169,9 +182,26 @@ export function FeatureWheel() {
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(frame);
     };
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y !== lastY) direction = Math.sign(y - lastY);
+      lastY = y;
+      kick();
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        // scrolling stopped: settle on the nearest feature, unless one is already being held. Until the
+        // next scroll, the snap's own direction counts, so a backwards settle is not released at once.
+        if (snapped === null) {
+          const t = target();
+          snapped = featureWheelSnap(t);
+          if (snapped !== null) direction = Math.sign(snapped - t);
+        }
+        kick();
+      }, FEATURE_WHEEL_SNAP_DELAY);
+    };
 
     applyLayout();
-    pos = goal(); // arriving mid-section (reload, anchor) starts in place instead of spinning from 0
+    pos = target(); // arriving mid-section (reload, anchor) starts in place instead of spinning from 0
     paint();
     stage.classList.add("is-ready");
     const ro =
@@ -183,9 +213,10 @@ export function FeatureWheel() {
             kick();
           });
     ro?.observe(stage);
-    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", kick);
+      window.removeEventListener("scroll", onScroll);
+      clearTimeout(idle);
       ro?.disconnect();
       if (raf) cancelAnimationFrame(raf);
       stage.classList.remove("is-ready");
