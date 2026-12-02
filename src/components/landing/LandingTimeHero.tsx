@@ -14,7 +14,7 @@ import { magnetOffset, springStep } from "@/lib/landing-magnet";
 /*
  * Approved landing hero ("Floresta com caixa"): full-bleed branch texture, headline + CTAs on the left,
  * a warm off-white box on the right where the teacher picks tasks and sees an illustrative weekly
- * estimate (10-student routine), closed by a band of the arch pattern.
+ * estimate (10-student routine). The arch-pattern band is kept as HeroArcsBand for reuse elsewhere.
  */
 
 const BRANCH = "#2f4114";
@@ -306,7 +306,7 @@ export function LandingTimeHero() {
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[url('/landing/hero-branches.webp')] bg-cover bg-center bg-no-repeat opacity-55" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(80%_90%_at_30%_45%,rgb(47_65_20/0.2),rgb(30_42_13/0.9))]" />
 
-      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pt-24 sm:px-8 sm:pt-28 lg:grid-cols-2 lg:gap-10 lg:pt-[92px]">
+      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pb-14 pt-24 sm:px-8 sm:pb-20 sm:pt-28 lg:grid-cols-2 lg:gap-10 lg:pb-[92px] lg:pt-[92px]">
         <div className="landing-rise">
           <h1 id="landing-hero-title" className="m-0 max-w-[560px] text-balance font-display text-[44px] font-bold leading-[0.98] tracking-[-0.035em] sm:text-[56px] lg:text-[72px]">
             {t("landing.hero.titleA")} <em className="not-italic text-[#c9dd6a]">{t("landing.hero.titleHighlight")}</em> {t("landing.hero.titleB")}
@@ -333,12 +333,22 @@ export function LandingTimeHero() {
           <TimeEstimateBox />
         </div>
       </div>
-
-      {/* Arch pattern band closing the section */}
-      <div
-        aria-hidden="true"
-        className="mt-9 h-20 bg-[url('/landing/hero-arcs.webp')] bg-[length:max(100%,1100px)_auto] bg-top bg-no-repeat [mask-image:linear-gradient(to_bottom,#000_40%,transparent)] sm:mt-12 sm:h-[110px]"
-      />
     </section>
+  );
+}
+
+/**
+ * Decorative band of the arch pattern (formerly closing the hero). Not rendered in the hero any more;
+ * kept for reuse in another section.
+ */
+export function HeroArcsBand({ className }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "h-20 bg-[url('/landing/hero-arcs.webp')] bg-[length:max(100%,1100px)_auto] bg-top bg-no-repeat [mask-image:linear-gradient(to_bottom,#000_40%,transparent)] sm:h-[110px]",
+        className,
+      )}
+    />
   );
 }
