@@ -22,6 +22,7 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger 
 import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
 import { PROBLEM_ART, ProblemSheet } from "@/components/landing/ProblemArt";
+import { initialSmartHeader, stepSmartHeader } from "@/lib/smart-header";
 import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -116,19 +117,73 @@ function Wordmark({ light = false }: { light?: boolean }) {
 function Header() {
   const { t } = useLanguage();
   const [scrolled, setScrolled] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const menuOpenRef = useRef(false);
+  menuOpenRef.current = menuOpen;
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
+    // Smart sticky header: scroll position is read in a passive listener and coalesced per animation
+    // frame; React state only changes when "scrolled" or "hidden" actually flips.
+    const header = headerRef.current;
+    let state = initialSmartHeader(window.scrollY);
+    let raf = 0;
+    let pointerInside = false;
+    let keyboardFocusInside = false;
+    const locked = () => menuOpenRef.current || pointerInside || keyboardFocusInside;
+    const update = () => {
+      raf = 0;
+      const y = Math.max(0, window.scrollY);
+      state = stepSmartHeader(state, y, locked());
+      setScrolled(y > 8);
+      setHidden(state.hidden);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    const onPointerEnter = () => {
+      pointerInside = true;
+    };
+    const onPointerLeave = () => {
+      pointerInside = false;
+    };
+    // Keyboard focus (not a mouse click on a link) keeps the header open while it is being used.
+    const onFocusIn = (e: FocusEvent) => {
+      keyboardFocusInside = (e.target as Element | null)?.matches?.(":focus-visible") ?? false;
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (!header?.contains(e.relatedTarget as Node | null)) keyboardFocusInside = false;
+    };
+    update();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    header?.addEventListener("pointerenter", onPointerEnter);
+    header?.addEventListener("pointerleave", onPointerLeave);
+    header?.addEventListener("focusin", onFocusIn);
+    header?.addEventListener("focusout", onFocusOut);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      header?.removeEventListener("pointerenter", onPointerEnter);
+      header?.removeEventListener("pointerleave", onPointerLeave);
+      header?.removeEventListener("focusin", onFocusIn);
+      header?.removeEventListener("focusout", onFocusOut);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
+  // The mobile menu is open: never hide the header behind it.
+  const isHidden = hidden && !menuOpen;
   // At the top the header floats over the dark branch hero: light logo, links and buttons.
   const onDark = !scrolled;
   return (
     <header
+      ref={headerRef}
+      // Hidden: slides up out of view (transform only, the page never moves) and becomes inert, so its
+      // links leave the tab order. Reduced motion: same behavior, no slide.
+      inert={isHidden || undefined}
+      data-hidden={isHidden || undefined}
       className={cn(
-        "fixed inset-x-0 top-0 z-40 transition-[background-color,border-color,backdrop-filter] duration-300",
+        "fixed inset-x-0 top-0 z-40 transition-[transform,background-color,border-color,backdrop-filter] duration-[250ms] ease-[cubic-bezier(.2,.7,.2,1)] will-change-transform motion-reduce:transition-none",
         scrolled ? "border-b border-border/70 bg-background/85 backdrop-blur-md" : "border-b border-transparent bg-transparent",
+        isHidden ? "-translate-y-full" : "translate-y-0",
       )}
       data-on-dark={onDark || undefined}
     >
@@ -155,7 +210,7 @@ function Header() {
             {t("landing.nav.start")}
           </Link>
         </div>
-        <Sheet>
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
             <button
               type="button"
