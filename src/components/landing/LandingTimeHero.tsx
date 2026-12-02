@@ -74,9 +74,7 @@ function TimeEstimateBox() {
       <h2 id="landing-time-title" className="m-0 font-display text-[21px] font-bold tracking-[-0.01em]">
         {t("landing.hero.boxTitle")}
       </h2>
-      <p className="mt-1.5 text-sm text-[#6c7462]">{t("landing.hero.boxSubtitle")}</p>
-
-      <div role="group" aria-label={t("landing.hero.tasksLabel")} className="mb-6 mt-5 flex flex-wrap gap-1.5 sm:gap-2">
+      <div role="group" aria-label={t("landing.hero.tasksLabel")} className="mt-[18px] flex flex-wrap gap-1.5 sm:gap-2">
         {LANDING_TASKS.map((task) => {
           const on = selected.has(task.id);
           return (
@@ -98,6 +96,8 @@ function TimeEstimateBox() {
           );
         })}
       </div>
+      {/* Instruction after the options, right before the estimate (secondary tone). */}
+      <p className="mb-5 mt-4 text-[13px] leading-snug text-[#6c7462]">{t("landing.hero.boxSubtitle")}</p>
 
       <div className="mt-auto border-t border-[#e6e0d0] pt-[22px]" aria-live="polite" aria-atomic="true">
         <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#6c7462]">{t("landing.hero.estimateLabel")}</div>
@@ -120,7 +120,6 @@ function TimeEstimateBox() {
           )}
         </div>
         <p className="mt-1.5 text-[13.5px] text-[#6c7462]">{total > 0 ? t("landing.hero.estimateTail") : t("landing.hero.estimateEmpty")}</p>
-        <p className="mt-2 text-[11.5px] leading-snug text-[#8a8f80]">{t("landing.hero.estimateNote")}</p>
       </div>
     </div>
   );
@@ -134,13 +133,13 @@ export function LandingTimeHero() {
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[url('/landing/hero-branches.webp')] bg-cover bg-center bg-no-repeat opacity-55" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(80%_90%_at_30%_45%,rgb(47_65_20/0.2),rgb(30_42_13/0.9))]" />
 
-      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pt-24 sm:px-8 sm:pt-28 lg:min-h-[678px] lg:grid-cols-[1.1fr_0.9fr] lg:gap-12 lg:pt-[118px]">
+      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pt-24 sm:px-8 sm:pt-28 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12 lg:pt-[92px]">
         <div className="landing-rise">
           <h1 id="landing-hero-title" className="m-0 text-balance font-display text-[40px] font-bold leading-[1.02] tracking-[-0.03em] sm:text-[52px] lg:text-[62px]">
             {t("landing.hero.titleA")} <em className="not-italic text-[#c9dd6a]">{t("landing.hero.titleHighlight")}</em>
           </h1>
           <p className="mt-5 max-w-[480px] text-base leading-[1.5] text-[rgb(238_242_228/0.78)] sm:text-lg">{t("landing.hero.subtitle")}</p>
-          <div className="mt-8 flex flex-wrap items-center gap-x-[18px] gap-y-3.5">
+          <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-3.5">
             <Link
               to="/auth"
               className="inline-flex h-[50px] items-center rounded-full bg-[#f4f7ea] px-6 text-[15.5px] font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2f4114]"
@@ -155,7 +154,6 @@ export function LandingTimeHero() {
               <span aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-[3px]">→</span>
             </a>
           </div>
-          <p className="mt-[18px] text-[13px] text-[rgb(238_242_228/0.6)]">{t("landing.hero.note")}</p>
         </div>
 
         <div className="landing-rise" style={{ "--rise-delay": "120ms" } as CSSProperties}>

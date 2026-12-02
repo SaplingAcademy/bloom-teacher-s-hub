@@ -28,7 +28,6 @@ export const landingTranslations = {
         subtitle: "Agenda, alunos, financeiro e progresso no mesmo lugar, para professores de qualquer disciplina.",
         ctaPrimary: "Organizar minha rotina",
         ctaSecondary: "Ver como funciona",
-        note: "Sem cartão de crédito · Feito para professores particulares",
         boxTitle: "Quanto tempo fica fora da sala?",
         boxSubtitle: "Toque nas tarefas que mais tomam sua semana.",
         tasksLabel: "Tarefas fora das aulas",
@@ -45,7 +44,6 @@ export const landingTranslations = {
         estimateLabel: "Estimativa semanal",
         estimateTail: "da sua rotina fora da sala de aula.",
         estimateEmpty: "Selecione ao menos uma tarefa.",
-        estimateNote: "Cenário ilustrativo para uma rotina com 10 alunos, não uma economia garantida.",
         imageAlt: "Tela Visão Geral do Bloom com as aulas do dia, alunos ativos, receita do mês e prioridades",
       },
       problem: {
@@ -258,7 +256,6 @@ export const landingTranslations = {
         subtitle: "Schedule, students, finances and progress in one place, for teachers of any subject.",
         ctaPrimary: "Organize my routine",
         ctaSecondary: "See how it works",
-        note: "No credit card · Made for independent teachers",
         boxTitle: "How much time goes outside the classroom?",
         boxSubtitle: "Tap the tasks that take up most of your week.",
         tasksLabel: "Tasks outside lessons",
@@ -275,7 +272,6 @@ export const landingTranslations = {
         estimateLabel: "Weekly estimate",
         estimateTail: "of your routine outside the classroom.",
         estimateEmpty: "Select at least one task.",
-        estimateNote: "Illustrative scenario for a routine with 10 students, not guaranteed savings.",
         imageAlt: "Bloom Overview screen with today's lessons, active students, monthly revenue and priorities",
       },
       problem: {
