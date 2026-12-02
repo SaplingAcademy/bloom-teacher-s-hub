@@ -21,6 +21,7 @@ import { BloomMark } from "@/components/bloom/Logo";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
+import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Public landing page. Every string comes from the landing dictionary through t();
@@ -120,22 +121,25 @@ function Header() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  // At the top the header floats over the dark branch hero: light logo, links and buttons.
+  const onDark = !scrolled;
   return (
     <header
       className={cn(
         "fixed inset-x-0 top-0 z-40 transition-[background-color,border-color,backdrop-filter] duration-300",
         scrolled ? "border-b border-border/70 bg-background/85 backdrop-blur-md" : "border-b border-transparent bg-transparent",
       )}
+      data-on-dark={onDark || undefined}
     >
       <div className={cn(container, "flex h-16 items-center justify-between gap-6 lg:h-[72px]")}>
         <a href="#topo" aria-label={t("landing.nav.home")} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Wordmark />
+          <Wordmark light={onDark} />
         </a>
         <nav aria-label={t("landing.nav.label")} className="hidden lg:block">
           <ul className="flex items-center gap-8">
             {SECTIONS.map((s) => (
               <li key={s.id}>
-                <a href={`#${s.id}`} className="text-[15px] font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none">
+                <a href={`#${s.id}`} className={cn("text-[15px] font-medium transition-colors focus-visible:outline-none", onDark ? "text-[rgb(238_242_228/0.72)] hover:text-[#eef2e4] focus-visible:text-[#eef2e4]" : "text-foreground/70 hover:text-foreground focus-visible:text-foreground")}>
                   {t(`landing.nav.${s.key}`)}
                 </a>
               </li>
@@ -143,10 +147,10 @@ function Header() {
           </ul>
         </nav>
         <div className="hidden items-center gap-2 lg:flex">
-          <Link to="/auth" className="inline-flex h-10 items-center rounded-full px-4 text-[15px] font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Link to="/auth" className={cn("inline-flex h-10 items-center rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", onDark ? "text-[#eef2e4] hover:bg-white/10" : "text-foreground hover:bg-secondary")}>
             {t("landing.nav.signIn")}
           </Link>
-          <Link to="/auth" className={cn(btnPrimary, "h-10 px-5 text-sm")}>
+          <Link to="/auth" className={onDark ? "inline-flex h-10 items-center justify-center rounded-full bg-[#f4f7ea] px-5 text-sm font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]" : cn(btnPrimary, "h-10 px-5 text-sm")}>
             {t("landing.nav.start")}
           </Link>
         </div>
@@ -155,7 +159,7 @@ function Header() {
             <button
               type="button"
               aria-label={t("landing.nav.openMenu")}
-              className="grid h-11 w-11 place-items-center rounded-full text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+              className={cn("grid h-11 w-11 place-items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden", onDark ? "text-[#eef2e4] hover:bg-white/10" : "text-foreground hover:bg-secondary")}
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -188,62 +192,6 @@ function Header() {
         </Sheet>
       </div>
     </header>
-  );
-}
-
-/* ── Hero ───────────────────────────────────────────────────────────────── */
-function Hero() {
-  const { t } = useLanguage();
-  return (
-    <section id="topo" className="relative isolate overflow-x-clip pt-28 sm:pt-36 lg:pt-44">
-      <div className={container}>
-        {/* Phones: eyebrow, headline and subtitle share one centered axis; from tablets up the headline stays left-aligned */}
-        <p className={cn(eyebrowCls, "landing-rise relative z-10 text-center sm:text-left")}>{t("landing.hero.eyebrow")}</p>
-        <h1 className="landing-rise relative z-10 mx-auto mt-6 max-w-[15ch] text-center sm:mx-0 sm:text-left font-display text-[2.85rem] font-bold leading-[1] tracking-[-0.04em] text-foreground sm:max-w-none sm:text-[4.4rem] lg:text-[5.6rem]" style={{ "--rise-delay": "80ms" } as CSSProperties}>
-          <span className="block">{t("landing.hero.titleA")}</span>
-          <span className="block">
-            {t("landing.hero.titleB")}{" "}
-            <span className="relative inline-block text-primary">
-              {t("landing.hero.titleHighlight")}
-              <svg aria-hidden="true" viewBox="0 0 220 18" preserveAspectRatio="none" className="landing-underline absolute -bottom-1.5 left-0 h-3 w-[96%] text-accent sm:-bottom-3 sm:h-4">
-                <path d="M3 12 C 50 4, 120 3, 217 9" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" pathLength={1} />
-              </svg>
-            </span>
-          </span>
-        </h1>
-        <p className="landing-rise relative z-10 mx-auto mt-8 max-w-[36rem] text-balance text-center text-lg leading-relaxed text-foreground/70 sm:text-xl lg:mt-10" style={{ "--rise-delay": "160ms" } as CSSProperties}>
-          {t("landing.hero.subtitle")}
-        </p>
-
-        {/* Product: the real Overview screen, large, with the phone view overlapping its corner */}
-        <div className="landing-rise relative mt-12 sm:mt-14 lg:mt-16" style={{ "--rise-delay": "240ms" } as CSSProperties}>
-          {/* Warm brand field: from the top of the page down to the middle of the product screen */}
-          <div aria-hidden="true" className="pointer-events-none absolute bottom-[42%] left-1/2 -z-20 h-[300vh] w-screen -translate-x-1/2 bg-header-bg" />
-          {/* Phones: the real mobile screen is the main visual (the desktop screen would be too small to read) */}
-          <div className="mx-auto w-[72%] max-w-[300px] sm:hidden">
-            <div className="overflow-hidden rounded-[2rem] border-[7px] border-sidebar bg-sidebar shadow-[0_40px_70px_-30px_oklch(0.26_0.03_150/0.6)]">
-              <img src="/landing/app-mobile-index.webp" alt={t("landing.hero.phoneAlt")} width={780} height={1328} fetchPriority="high" className="block h-auto w-full" />
-            </div>
-          </div>
-          <div className="hidden overflow-hidden rounded-[22px] border-[6px] border-white/70 bg-card shadow-[0_50px_100px_-45px_oklch(0.26_0.03_150/0.5)] sm:block">
-            <img
-              src="/landing/app-index.webp"
-              alt={t("landing.hero.imageAlt")}
-              width={2400}
-              height={1500}
-              fetchPriority="high"
-              className="block h-auto w-full"
-            />
-          </div>
-          <div className="absolute hidden w-[27%] max-w-[250px] sm:-bottom-12 sm:right-8 sm:block lg:-bottom-16 lg:-right-6">
-            <div className="overflow-hidden rounded-[1.4rem] border-[5px] border-sidebar bg-sidebar shadow-[0_30px_60px_-25px_oklch(0.26_0.03_150/0.6)] sm:rounded-[2.2rem] sm:border-[8px]">
-              <img src="/landing/app-mobile-index.webp" alt={t("landing.hero.phoneAlt")} width={780} height={1328} className="block h-auto w-full" />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="h-16 sm:h-24" />
-    </section>
   );
 }
 
@@ -685,7 +633,7 @@ export function LandingPage() {
     <div className="min-h-screen bg-background font-sans text-foreground antialiased">
       <Header />
       <main>
-        <Hero />
+        <LandingTimeHero />
         <Problem />
         <Solution />
         <Features />

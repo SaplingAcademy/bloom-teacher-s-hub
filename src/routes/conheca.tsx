@@ -23,7 +23,8 @@ export const Route = createFileRoute("/conheca")({
     ],
     links: [
       { rel: "canonical", href: "/conheca" },
-      { rel: "preload", as: "image", href: "/landing/app-index.webp", type: "image/webp" },
+      // Above the fold: the hero's branch texture (the product screenshots load further down the page).
+      { rel: "preload", as: "image", href: "/landing/hero-branches.webp", type: "image/webp" },
     ],
   }),
   component: LandingPage,
