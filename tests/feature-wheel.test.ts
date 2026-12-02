@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   featureWheelActive,
+  featureWheelGoal,
+  featureWheelSnap,
   featureWheelItemPose,
   featureWheelLayout,
   featureWheelRestY,
@@ -70,5 +72,23 @@ describe("feature wheel scroll math (approved v2 behaviour)", () => {
     const span = 9 * 360;
     const y = featureWheelRestY(4, N, 1000, 900 + span, 900);
     expect(featureWheelTarget((y - 1000) / span, N)).toBeCloseTo(4, 10);
+  });
+  it("snaps to the nearest feature when scrolling stops, without ever turning backwards", () => {
+    expect(featureWheelSnap(3.4)).toBe(3);
+    expect(featureWheelSnap(3.6)).toBe(4);
+    expect(featureWheelSnap(3)).toBeNull();
+    // stopped at 3.6 while scrolling down → held at 4
+    expect(featureWheelGoal(3.6, 4, 1)).toEqual({ goal: 4, snapped: 4 });
+    // keep scrolling down: stays at 4 until the scroll reaches it, then follows again
+    expect(featureWheelGoal(3.8, 4, 1)).toEqual({ goal: 4, snapped: 4 });
+    expect(featureWheelGoal(4, 4, 1)).toEqual({ goal: 4, snapped: null });
+    // reverse (scroll up) while held at 4: released at once, follows the scroll
+    expect(featureWheelGoal(3.55, 4, -1)).toEqual({ goal: 3.55, snapped: null });
+    // settled back to 3 from 3.4 (snap direction -1): held; scrolling up keeps it until the scroll reaches 3
+    expect(featureWheelGoal(3.4, 3, -1)).toEqual({ goal: 3, snapped: 3 });
+    // scrolling down from there resumes immediately (forwards)
+    expect(featureWheelGoal(3.45, 3, 1)).toEqual({ goal: 3.45, snapped: null });
+    // nothing held → plain scroll-driven goal
+    expect(featureWheelGoal(5.2, null, 1)).toEqual({ goal: 5.2, snapped: null });
   });
 });
