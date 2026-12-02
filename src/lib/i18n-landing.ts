@@ -10,7 +10,6 @@ export const landingTranslations = {
       },
       nav: {
         label: "Navegação principal",
-        solution: "Produto",
         features: "Recursos",
         audience: "Para quem",
         pricing: "Planos",
@@ -57,20 +56,6 @@ export const landingTranslations = {
           { title: "Pagamentos no controle manual", text: "Mensalidades, vencimentos e contratos conferidos um a um." },
           { title: "Pouca visão do próprio negócio", text: "Difícil saber quanto entra, quanto cabe na agenda e para onde crescer." },
         ],
-      },
-      solution: {
-        eyebrow: "A solução",
-        titleA: "Seu trabalho,",
-        titleB: "finalmente em um só lugar.",
-        lead: "O Bloom organiza cada parte da sua rotina em áreas claras e conectadas. Você abre uma tela e sabe o que fazer hoje.",
-        items: [
-          { title: "Visão Geral", text: "Aulas do dia, cobranças que vencem e próximos passos em uma página." },
-          { title: "Alunos e turmas", text: "Perfil, nível, horários e histórico de cada aluno, individual ou em grupo." },
-          { title: "Agenda", text: "Sua semana de aulas, com recorrências, remarcações e disponibilidade." },
-          { title: "Financeiro", text: "Mensalidades, recebimentos e contratos acompanhados sem planilha." },
-          { title: "Crescimento", text: "Meta mensal, capacidade de aulas e indicadores do seu negócio." },
-        ],
-        imageAlt: "Menu lateral do Bloom com Visão Geral, Alunos, Leads, Agenda, Biblioteca, Financeiro, Workspace e Crescimento",
       },
       features: {
         title: "Tudo que você e sua rotina precisam",
@@ -233,7 +218,6 @@ export const landingTranslations = {
       },
       nav: {
         label: "Main navigation",
-        solution: "Product",
         features: "Features",
         audience: "Who it's for",
         pricing: "Plans",
@@ -280,20 +264,6 @@ export const landingTranslations = {
           { title: "Payments tracked by hand", text: "Monthly fees, due dates and contracts checked one by one." },
           { title: "Little view of your own business", text: "Hard to know what comes in, what fits your schedule and where to grow." },
         ],
-      },
-      solution: {
-        eyebrow: "The solution",
-        titleA: "Your work,",
-        titleB: "finally in one place.",
-        lead: "Bloom organizes every part of your routine into clear, connected areas. Open one screen and know what to do today.",
-        items: [
-          { title: "Overview", text: "Today's lessons, upcoming charges and next steps on one page." },
-          { title: "Students and classes", text: "Each student's profile, level, schedule and history, one-to-one or in groups." },
-          { title: "Schedule", text: "Your teaching week, with recurring lessons, reschedules and availability." },
-          { title: "Finances", text: "Monthly fees, payments and contracts tracked without spreadsheets." },
-          { title: "Growth", text: "Monthly goal, teaching capacity and business indicators." },
-        ],
-        imageAlt: "Bloom side menu with Overview, Students, Leads, Schedule, Library, Finances, Workspace and Growth",
       },
       features: {
         title: "Everything you and your routine need",
