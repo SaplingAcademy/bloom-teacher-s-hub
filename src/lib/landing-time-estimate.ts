@@ -21,8 +21,8 @@ const OVERLAPS: ReadonlyArray<{ a: LandingTaskId; b: LandingTaskId; minutes: num
   { a: "finance", b: "billing", minutes: 10 },
 ];
 
-/** Initial selection shown on the approved design (3h20min). */
-export const LANDING_DEFAULT_SELECTION: readonly LandingTaskId[] = ["schedule", "finance", "planning", "billing"];
+/** Initial selection: only "Organizar horários" (30min). */
+export const LANDING_DEFAULT_SELECTION: readonly LandingTaskId[] = ["schedule"];
 
 export function estimateWeeklyMinutes(selected: ReadonlySet<LandingTaskId>): number {
   let total = 0;
