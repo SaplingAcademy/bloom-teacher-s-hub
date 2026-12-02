@@ -320,7 +320,7 @@ export function LandingTimeHero() {
               {t("landing.hero.ctaPrimary")}
             </Link>
             <a
-              href="#demonstracao"
+              href="#recursos"
               className="group inline-flex h-[50px] items-center gap-2 rounded-full px-1.5 text-[15.5px] font-semibold text-[#eef2e4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]"
             >
               {t("landing.hero.ctaSecondary")}
