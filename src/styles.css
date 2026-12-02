@@ -588,3 +588,17 @@ main::-webkit-scrollbar-thumb:hover {
   .ps-static .ps-card { grid-template-columns: 1fr; }
   .ps-static .ps-card > div:first-child { display: block; }
 }
+
+/* ── Landing typography (approved "Contemporânea") ──────────────────────────────────────────────
+   Scoped to the public landing (.landing-type on its root and on the portaled mobile menu): titles in
+   Bricolage Grotesque, text and UI in Schibsted Grotesk, falling back to the already-loaded app fonts
+   so a slow font load does not reflow the page. The app keeps Outfit/Figtree. The landing's own
+   classes (fw-*, ps-*) read --font-display/--font-sans; Tailwind's font-* utilities and headings are
+   pointed at the same variables here. */
+.landing-type {
+  --font-display: "Bricolage Grotesque", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Schibsted Grotesk", "Figtree", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
+}
+.landing-type .font-sans { font-family: var(--font-sans); }
+.landing-type .font-display, .landing-type :is(h1, h2, h3) { font-family: var(--font-display); }

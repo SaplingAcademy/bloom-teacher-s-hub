@@ -25,6 +25,12 @@ export const Route = createFileRoute("/conheca")({
       { rel: "canonical", href: "/conheca" },
       // Above the fold: the hero's branch texture (the product screenshots load further down the page).
       { rel: "preload", as: "image", href: "/landing/hero-branches.webp", type: "image/webp" },
+      // Landing typography (approved "Contemporânea"): Bricolage Grotesque for titles, Schibsted
+      // Grotesk for text and UI. Loaded only on this page; the app keeps Outfit/Figtree.
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Schibsted+Grotesk:wght@400..800&display=swap",
+      },
     ],
   }),
   component: LandingPage,
