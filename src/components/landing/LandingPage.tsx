@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -23,13 +23,11 @@ import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 const SECTIONS = [
   { id: "solucao", key: "solution" },
   { id: "recursos", key: "features" },
-  { id: "demonstracao", key: "demo" },
   { id: "para-quem", key: "audience" },
   { id: "planos", key: "pricing" },
   { id: "duvidas", key: "faq" },
 ] as const;
 
-const DEMO_IMAGES = ["/landing/app-students.webp", "/landing/app-calendar.webp", "/landing/app-finance.webp", "/landing/app-growth.webp"];
 
 const container = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
 const btnPrimary =
@@ -333,90 +331,6 @@ function Features() {
   return <FeatureWheel />;
 }
 
-/* ── Demo (real screens) ────────────────────────────────────────────────── */
-function Demo() {
-  const { t } = useLanguage();
-  const optional = useOptionalText();
-  const [active, setActive] = useState(0);
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const keys: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
-    if (e.key in keys) {
-      e.preventDefault();
-      const next = (active + keys[e.key] + DEMO_IMAGES.length) % DEMO_IMAGES.length;
-      setActive(next);
-      tabRefs.current[next]?.focus();
-    } else if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      const next = e.key === "Home" ? 0 : DEMO_IMAGES.length - 1;
-      setActive(next);
-      tabRefs.current[next]?.focus();
-    }
-  };
-  const note = optional(`landing.demo.tabs.${active}.note`);
-  return (
-    <section id="demonstracao" aria-labelledby="demo-titulo" className="scroll-mt-20 overflow-x-clip bg-header-bg py-24 sm:py-32">
-      <div className={container}>
-        <Reveal className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <Eyebrow>{t("landing.demo.eyebrow")}</Eyebrow>
-            <h2 id="demo-titulo" className={cn(h2Cls, "mt-6")}>
-              <span className="block">{t("landing.demo.titleA")}</span>
-              <span className="block text-primary">{t("landing.demo.titleB")}</span>
-            </h2>
-          </div>
-          <p className="text-sm text-foreground/55">{t("landing.demo.caption")}</p>
-        </Reveal>
-
-        <div className="mt-12 grid gap-8 lg:mt-16 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-12">
-          <div role="tablist" aria-label={t("landing.demo.tabsLabel")} aria-orientation="vertical" onKeyDown={onKeyDown}
-            className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:px-0">
-            {DEMO_IMAGES.map((_, i) => {
-              const selected = i === active;
-              return (
-                <button
-                  key={i}
-                  ref={(el) => { tabRefs.current[i] = el; }}
-                  type="button"
-                  role="tab"
-                  id={`demo-tab-${i}`}
-                  aria-selected={selected}
-                  aria-controls="demo-panel"
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setActive(i)}
-                  className={cn(
-                    "shrink-0 rounded-full border px-4 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    "lg:rounded-none lg:border-0 lg:border-l-2 lg:px-6 lg:py-5",
-                    selected ? "border-primary bg-primary text-primary-foreground lg:bg-transparent lg:text-foreground" : "border-border bg-card/60 text-foreground/70 hover:text-foreground lg:border-foreground/10 lg:bg-transparent",
-                  )}
-                >
-                  <span className="lg:font-display lg:text-xl">{t(`landing.demo.tabs.${i}.label`)}</span>
-                  <span className={cn("hidden lg:block lg:overflow-hidden lg:transition-[max-height,opacity] lg:duration-500", selected ? "lg:mt-3 lg:max-h-48 lg:opacity-100" : "lg:max-h-0 lg:opacity-0")}>
-                    <span className="block font-display text-base font-semibold text-primary">{t(`landing.demo.tabs.${i}.title`)}</span>
-                    <span className="mt-1.5 block text-[15px] font-normal leading-relaxed text-foreground/70">{t(`landing.demo.tabs.${i}.text`)}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div id="demo-panel" role="tabpanel" aria-labelledby={`demo-tab-${active}`}>
-            {/* Mobile copy for the selected screen (desktop shows it inside the tab) */}
-            <div key={`copy-${active}`} className="landing-fade-in mb-6 lg:hidden">
-              <p className="font-display text-xl font-semibold text-foreground">{t(`landing.demo.tabs.${active}.title`)}</p>
-              <p className="mt-2 text-base leading-relaxed text-foreground/70">{t(`landing.demo.tabs.${active}.text`)}</p>
-            </div>
-            <div className="relative overflow-hidden rounded-[14px] border border-foreground/10 bg-card shadow-[0_40px_90px_-45px_oklch(0.26_0.03_150/0.5)] sm:rounded-[20px] lg:-mr-[18%]">
-              <img key={active} src={DEMO_IMAGES[active]} alt={t(`landing.demo.tabs.${active}.alt`)} width={2400} height={1500} loading="lazy" className="landing-fade-in block h-auto w-full" />
-            </div>
-            {note && <p className="mt-4 text-sm text-foreground/55">{note}</p>}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /* ── Benefits ───────────────────────────────────────────────────────────── */
 function Benefits() {
   const { t } = useLanguage();
@@ -643,7 +557,6 @@ export function LandingPage() {
         <Problem />
         <Solution />
         <Features />
-        <Demo />
         <Benefits />
         <Audience />
         <Pricing />

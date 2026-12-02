@@ -76,7 +76,7 @@ describe("LandingTimeHero", () => {
     const primary = [...host.querySelectorAll("a")].find((a) => a.textContent === "Organizar minha rotina")!;
     expect(primary.getAttribute("href")).toBe("/auth");
     const secondary = [...host.querySelectorAll("a")].find((a) => a.textContent!.startsWith("Ver como funciona"))!;
-    expect(secondary.getAttribute("href")).toBe("#demonstracao");
+    expect(secondary.getAttribute("href")).toBe("#recursos");
   });
 
   it("groups the eight tags in three rows with a fixed selection marker", () => {

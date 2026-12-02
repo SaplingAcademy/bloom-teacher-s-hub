@@ -44,6 +44,14 @@ describe("landing Recursos feature wheel", () => {
   });
   const section = () => host.querySelector<HTMLElement>("section#recursos")!;
 
+  it("no longer has the demo section or its menu entry", () => {
+    expect(host.querySelector("#demonstracao")).toBeNull();
+    expect(host.querySelector('a[href="#demonstracao"]')).toBeNull();
+    expect(host.textContent).not.toContain("Veja como fica");
+    expect(host.textContent).not.toContain("Demonstração");
+    expect(host.querySelector("section#recursos + section")).not.toBeNull(); // the page continues after Recursos
+  });
+
   it("uses the new title and drops the two previous sentences", () => {
     expect(section().getAttribute("aria-label")).toBe("Tudo que você e sua rotina precisam");
     expect(section().querySelector(".fw-title")!.textContent).toBe("Tudo que você e sua rotina precisam");
