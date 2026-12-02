@@ -135,8 +135,8 @@ export function LandingTimeHero() {
 
       <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pt-24 sm:px-8 sm:pt-28 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12 lg:pt-[92px]">
         <div className="landing-rise">
-          <h1 id="landing-hero-title" className="m-0 text-balance font-display text-[40px] font-bold leading-[1.02] tracking-[-0.03em] sm:text-[52px] lg:text-[62px]">
-            {t("landing.hero.titleA")} <em className="not-italic text-[#c9dd6a]">{t("landing.hero.titleHighlight")}</em>
+          <h1 id="landing-hero-title" className="m-0 max-w-[560px] text-balance font-display text-[44px] font-bold leading-[0.98] tracking-[-0.035em] sm:text-[56px] lg:text-[72px]">
+            {t("landing.hero.titleA")} <em className="not-italic text-[#c9dd6a]">{t("landing.hero.titleHighlight")}</em> {t("landing.hero.titleB")}
           </h1>
           <p className="mt-5 max-w-[480px] text-base leading-[1.5] text-[rgb(238_242_228/0.78)] sm:text-lg">{t("landing.hero.subtitle")}</p>
           <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-3.5">

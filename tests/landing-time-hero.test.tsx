@@ -65,7 +65,9 @@ describe("LandingTimeHero", () => {
   const tag = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) => b.textContent!.includes(label))!;
 
   it("renders the approved headline, CTAs and the eight task tags", () => {
-    expect(host.querySelector("h1")!.textContent).toBe("Você ensina, mas quanto tempo gasta gerenciando o restante?");
+    expect(host.querySelector("h1")!.textContent).toBe("Ensinar é só uma parte da rotina.");
+    expect(host.querySelector("h1 em")!.textContent).toBe("só uma parte");
+    expect(host.querySelector("h1 + p")!.textContent).toBe("A Bloom organiza o resto: agenda, alunos, financeiro e progresso em um só lugar, para professores de qualquer disciplina.");
     expect(host.querySelectorAll("button[aria-pressed]")).toHaveLength(8);
     const primary = [...host.querySelectorAll("a")].find((a) => a.textContent === "Organizar minha rotina")!;
     expect(primary.getAttribute("href")).toBe("/auth");
