@@ -584,6 +584,12 @@ main::-webkit-scrollbar-thumb:hover {
 .landing-type .font-sans { font-family: var(--font-sans); }
 .landing-type .font-display, .landing-type :is(h1, h2, h3) { font-family: var(--font-display); }
 
+/* Landing anchors (#para-quem, #planos, #duvidas): the section's content lands just below the header,
+   whatever the section's own top padding (--anchor-pad). Header: 64px, 72px from lg. */
+.landing-type { --landing-header: 64px; }
+@media (min-width: 1024px) { .landing-type { --landing-header: 72px; } }
+.landing-anchor { scroll-margin-top: calc(var(--landing-header) + 24px - var(--anchor-pad, 0px)); }
+
 /* ── Landing attention board (approved "palco verde" prototype) ──────────────────────────────────── */
 .ab { --ab-gap: 72px; --ab-fg45: color-mix(in oklch, var(--foreground) 45%, transparent); --ab-fg60: color-mix(in oklch, var(--foreground) 60%, transparent); --ab-line: rgb(225 230 214 / .95); --ab-ease: cubic-bezier(.22,1,.36,1);
   position: relative; overflow: clip; padding: 120px 0; background: #2f4114; color: #eef2e4; isolation: isolate; }
@@ -683,22 +689,23 @@ main::-webkit-scrollbar-thumb:hover {
 .pq { --pq-fg45: color-mix(in oklch, var(--foreground) 45%, transparent); --pq-fg62: color-mix(in oklch, var(--foreground) 62%, transparent);
   --pq-ink: #2f4114; --pq-mist: #eef2e4; --pq-cream: #f8f5ec; --pq-lime: #c9dd6a; --pq-accent: oklch(0.66 0.14 45); --pq-salmon: #f2b58f;
   --pq-line: rgb(225 230 214 / .95); --pq-ease: cubic-bezier(.22,1,.36,1);
-  padding: 112px 0 0; overflow: clip; background: var(--background); color: var(--foreground); }
+  --anchor-pad: 104px; padding: 104px 0 0; overflow: clip; background: var(--background); color: var(--foreground); }
 .pq-wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
-.pq-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 48px; align-items: end; }
+.pq-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 48px; align-items: center; }
 /* wide, airy title: two balanced lines instead of a tight block */
 .pq h2 { margin: 0; max-width: 17em; font: 800 clamp(34px, 3.9vw, 52px)/1.1 var(--font-display); letter-spacing: -.03em; text-wrap: balance; }
 .pq h2 span { color: var(--pq-fg45); }
 /* supporting line as a floating speech bubble, its tail towards the title */
-.pq-callout { position: relative; margin: 0 0 6px; padding: 16px 18px 16px; border-radius: 22px 22px 22px 6px; background: #fff; border: 1px solid var(--pq-line);
-  box-shadow: 0 1px 2px rgb(36 49 26 / .04), 0 22px 40px -28px rgb(36 49 26 / .5); font-size: 15px; line-height: 1.5; color: color-mix(in oklch, var(--foreground) 74%, transparent);
+/* Bloom terracotta, dark enough for cream text (contrast ≈ 4.7:1) */
+.pq-callout { --pq-callout-bg: #b4532b; position: relative; margin: 0; padding: 16px 18px 16px; border-radius: 22px 22px 22px 6px; background: var(--pq-callout-bg);
+  box-shadow: 0 1px 2px rgb(36 49 26 / .06), 0 22px 40px -26px rgb(120 50 20 / .6); font-size: 15px; line-height: 1.5; color: #fff8f1;
   rotate: 1.5deg; animation: pq-float 7s var(--pq-ease) -1s infinite; }
-.pq-callout::before { content: ""; position: absolute; left: -9px; bottom: 10px; width: 18px; height: 18px; background: #fff; border-left: 1px solid var(--pq-line); border-bottom: 1px solid var(--pq-line);
+.pq-callout::before { content: ""; position: absolute; left: -9px; bottom: 10px; width: 18px; height: 18px; background: var(--pq-callout-bg);
   transform: rotate(45deg) skew(8deg, 8deg); border-bottom-left-radius: 4px; }
 .pq-callout-faces { display: flex; margin-bottom: 10px; }
-.pq-callout-faces i { width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; border: 2px solid #fff; }
+.pq-callout-faces i { width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--pq-callout-bg); }
 .pq-callout-faces i:first-child { margin-left: 0; }
-.pq-mosaic { margin: 52px 0 0; padding: 0; list-style: none; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .92fr);
+.pq-mosaic { margin: 40px 0 0; padding: 0; list-style: none; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .92fr);
   grid-template-rows: 330px 420px; grid-template-areas: "solo solo comm" "tabs grow comm"; }
 .pq-card { position: relative; overflow: hidden; border-radius: 28px; padding: 28px 30px; isolation: isolate; box-shadow: 0 1px 2px rgb(36 49 26 / .04), 0 30px 60px -48px rgb(36 49 26 / .5); }
 .pq-card h3 { margin: 0; font: 700 25px/1.12 var(--font-display); letter-spacing: -.02em; max-width: 17ch; text-wrap: balance; }
@@ -770,9 +777,10 @@ main::-webkit-scrollbar-thumb:hover {
 @keyframes pq-draw { to { stroke-dashoffset: 0; } }
 @keyframes pq-sway { 0%,100% { rotate: -5deg; } 50% { rotate: 5deg; } }
 @media (max-width: 960px) {
-  .pq { padding-top: 76px; } .pq-wrap { padding: 0 20px; }
+  .pq { --anchor-pad: 72px; padding-top: 72px; } .pq-wrap { padding: 0 20px; }
   .pq-head { grid-template-columns: 1fr; gap: 22px; }
   .pq-callout { max-width: 320px; margin-left: 12px; rotate: -1deg; }
+  .pq-mosaic { margin-top: 32px; }
   .pq-callout::before { left: 22px; bottom: auto; top: -9px; transform: rotate(135deg) skew(8deg, 8deg); }
   .pq-mosaic { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "solo" "tabs" "comm" "grow"; }
   .pq-card { min-height: 300px; padding: 24px; }

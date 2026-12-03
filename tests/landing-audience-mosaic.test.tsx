@@ -57,7 +57,7 @@ describe("landing Para quem mosaic", () => {
     const section = host.querySelector<HTMLElement>("section#para-quem")!;
     expect(section.getAttribute("aria-labelledby")).toBe("para-quem-titulo");
     expect(section.querySelector("h2")!.textContent).toBe(
-      "Para quem ensina. E sabe que não precisa fazer tudo sozinho.",
+      "Para quem ensina e entende que não precisa fazer tudo sozinho.",
     );
     const cards = [...section.querySelectorAll(".pq-mosaic > li")];
     expect(cards.map((c) => c.classList[1])).toEqual(["pq-solo", "pq-tabs", "pq-comm", "pq-grow"]);
@@ -77,6 +77,9 @@ describe("landing Para quem mosaic", () => {
         ),
       ).toBe(false);
     const callout = section.querySelector(".pq-head .pq-callout")!;
+    // menu anchors land the content just below the header (scroll-margin minus the section's padding)
+    expect(section.classList.contains("landing-anchor")).toBe(true);
+    expect(section.classList.contains("scroll-mt-20")).toBe(false);
     expect(callout.textContent).toBe(
       "Professores de qualquer disciplina, com rotinas parecidas: muito trabalho fora da sala e pouca gente para dividir.",
     );
