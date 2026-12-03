@@ -1006,8 +1006,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       teachingLanguages: "Idiomas que Ensina",
     },
     auth: {
-      titleSignIn: "Bem-vindo de volta",
-      subtitleSignIn: "Faça login na sua conta Bloom para continuar",
+      titleSignIn: "É um prazer ter você aqui!",
       titleSignUp: "Closed Alpha — Acesso por convite",
       subtitleSignUp: "O cadastro público está temporariamente desativado durante a fase Closed Alpha.",
       closedAlphaNotice: "No momento, o Bloom está em fase de Closed Alpha para convidados. Se você já tem um convite, utilize o link recebido por e-mail para ativar sua conta.",
@@ -2080,8 +2079,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       xp: "XP",
     },
     auth: {
-      titleSignIn: "Welcome back",
-      subtitleSignIn: "Log in to your Bloom account to continue",
+      titleSignIn: "It's a pleasure to have you here!",
       titleSignUp: "Closed Alpha — Invite only",
       subtitleSignUp: "Public registration is currently disabled during Closed Alpha.",
       closedAlphaNotice: "Bloom is currently in Closed Alpha for invited teachers only. If you have received an invite, please use the link provided in your email to activate your account.",
