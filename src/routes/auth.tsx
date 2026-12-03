@@ -817,8 +817,7 @@ function AuthPage() {
         </div>
 
         {/* Auth card */}
-        <div className="auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[22px] pb-[26px] pt-[30px] shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11 lg:pb-8 lg:pt-10">
-          <div aria-hidden="true" className="auth-immersive-strip -mx-[22px] -mt-[30px] mb-6 h-2 lg:-mx-11 lg:-mt-10 lg:mb-8" />
+        <div className="auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[22px] pb-[26px] pt-8 shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11 lg:pb-8 lg:pt-10">
         <div className="w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
           {/* Header */}
           <div className="space-y-2 text-left">
