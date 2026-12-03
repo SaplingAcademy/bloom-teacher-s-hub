@@ -168,6 +168,48 @@ function mapSupabaseAuthError(err: any, lang: "pt" | "en"): string {
   return err.message || (tr("auditUi.authenticationError"));
 }
 
+/*
+ * The "o" of the highlighted word drawn as Bloom's five-petal flower (from the brand icon): solid petals
+ * in the word's colour carry the same weight as the extra-bold letters; the dark centre and rays keep
+ * the icon's look. Sized like a round lowercase letter and sitting on the baseline.
+ */
+function FlowerO() {
+  // one petal pointing up from the centre: rounded sides and the icon's wavy, notched tip
+  const petal =
+    "M50 52C41 47 35 38 35 28c0-7 3-12 7-11 2-5 5-6 8-3 3-3 6-2 8 3 4-1 7 4 7 11 0 10-6 19-15 24z";
+  return (
+    <svg
+      viewBox="10 9 80 80"
+      aria-hidden="true"
+      focusable="false"
+      className="mx-[0.02em] inline-block h-[0.72em] w-[0.72em] align-[-0.04em]"
+    >
+      {[0, 72, 144, 216, 288].map((a) => (
+        <path key={a} d={petal} fill="currentColor" transform={`rotate(${a} 50 50)`} />
+      ))}
+      <g stroke="#26360f" strokeWidth={3} strokeLinecap="round">
+        {[0, 72, 144, 216, 288].map((a) => (
+          <path key={a} d="M50 50V35" transform={`rotate(${a} 50 50)`} />
+        ))}
+      </g>
+      <circle cx="50" cy="50" r="7" fill="#26360f" />
+    </svg>
+  );
+}
+
+/** Highlighted word with its first "o" replaced by the flower (the word itself is kept for assistive tech). */
+function FlowerWord({ word }: { word: string }) {
+  const i = word.toLowerCase().indexOf("o");
+  if (i < 0) return <>{word}</>;
+  return (
+    <span className="whitespace-nowrap">
+      {word.slice(0, i)}
+      <FlowerO />
+      {word.slice(i + 1)}
+    </span>
+  );
+}
+
 function AuthPage() {
   const { user, loading: authLoading, profile, error: authError, setLocalUser } = useAuth();
   // Onboarding status only from the profile loaded from Supabase (see onboarding-status.ts).
@@ -802,8 +844,13 @@ function AuthPage() {
             <span className="font-display text-[21px] font-bold tracking-[-0.02em]">{t.brandingTitle}</span>
           </div>
           <div>
-            <h1 className="m-0 max-w-[10ch] font-display text-[34px] font-extrabold leading-[0.96] tracking-[-0.045em] sm:text-[44px] lg:text-[clamp(44px,5vw,76px)]">
-              {tr("auditUi.authTitleA")} <em className="not-italic text-[#f2b58f]">{tr("auditUi.authTitleHighlight")}</em>
+            <h1
+              aria-label={`${tr("auditUi.authTitleA")} ${tr("auditUi.authTitleHighlight")}`}
+              className="m-0 max-w-[11ch] font-display text-[34px] font-extrabold leading-[0.98] tracking-[-0.045em] sm:text-[44px] lg:text-[clamp(44px,5vw,76px)]"
+            >
+              <span aria-hidden="true">
+                {tr("auditUi.authTitleA")} <em className="not-italic text-[#f2b58f]"><FlowerWord word={tr("auditUi.authTitleHighlight")} /></em>
+              </span>
             </h1>
             <p className="mt-[18px] hidden max-w-[25rem] text-[17px] leading-[1.55] text-[rgb(244_247_234/0.78)] lg:block">{t.brandingSubtitle}</p>
           </div>
@@ -1050,18 +1097,7 @@ function AuthPage() {
 
               {view !== "reset" && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password">{t.passwordLabel}</Label>
-                    {view === "signin" && (
-                      <button
-                        type="button"
-                        onClick={() => setView("reset")}
-                        className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                      >
-                        {t.forgotPassword}
-                      </button>
-                    )}
-                  </div>
+                  <Label htmlFor="password">{t.passwordLabel}</Label>
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
                     <Input
@@ -1074,6 +1110,17 @@ function AuthPage() {
                       className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
+                  {view === "signin" && (
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setView("reset")}
+                        className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                      >
+                        {t.forgotPassword}
+                      </button>
+                    </div>
+                  )}
 
                   {view === "signup" && (
                     <div className="mt-2 space-y-1.5 rounded-xl bg-secondary/40 p-3 text-xs font-semibold select-none">
