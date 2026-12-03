@@ -832,11 +832,11 @@ function AuthPage() {
   };
 
   return (
-    <div className="auth-immersive landing-type relative isolate min-h-screen w-full overflow-hidden bg-[#2f4114]">
+    <div className="auth-immersive landing-type relative isolate min-h-screen min-h-[100dvh] w-full overflow-hidden bg-[#2f4114]">
       {/* Bloom pattern over the whole screen under a green veil (approved "Imersivo" layout) */}
       <div aria-hidden="true" className="auth-immersive-bg pointer-events-none absolute inset-0 -z-10" />
 
-      <div className="relative mx-auto grid min-h-screen w-full max-w-[1320px] grid-cols-1 items-center gap-[26px] px-4 pb-10 pt-[22px] lg:grid-cols-[minmax(0,1fr)_500px] lg:gap-12 lg:px-14 lg:py-10">
+      <div className="relative mx-auto grid min-h-screen min-h-[100dvh] w-full max-w-[1320px] grid-cols-1 items-center gap-[26px] px-4 pb-10 pt-[22px] lg:grid-cols-[minmax(0,1fr)_500px] lg:gap-12 lg:px-14 lg:py-[clamp(16px,4vh,40px)]">
         {/* Brand message */}
         <div className="flex select-none flex-col gap-10 self-stretch text-[#f4f7ea] lg:justify-between lg:gap-0">
           <div className="flex items-center gap-[9px]">
@@ -864,8 +864,8 @@ function AuthPage() {
         </div>
 
         {/* Auth card */}
-        <div className="auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[22px] pb-[26px] pt-8 shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11 lg:pb-8 lg:pt-10">
-        <div className="w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <div className="auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[22px] pb-[26px] pt-8 shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11 lg:pb-[clamp(18px,3.6vh,32px)] lg:pt-[clamp(22px,4.4vh,40px)]">
+        <div className="w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300 lg:space-y-[clamp(14px,3vh,32px)]">
           {/* Header */}
           <div className="space-y-2 text-left">
             {/* Small logo (the page shows the logo above the card on every size) */}
@@ -1058,7 +1058,7 @@ function AuthPage() {
               </button>
             </div>
           ) : view !== "unconfirmed" ? (
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-5 lg:space-y-[clamp(10px,2vh,20px)]">
               {view === "signup" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="name">{t.nameLabel}</Label>
