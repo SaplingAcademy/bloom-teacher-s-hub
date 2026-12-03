@@ -1,0 +1,902 @@
+{
+  "_source": "Exemplos oficiais de https://docs.abacatepay.com/pages/webhooks/events/subscriptions.md (copiados sem alteração).",
+  "events": {
+    "completed_card": {
+      "id": "log_taQArRTApemxwcbw5EJeF3hS",
+      "event": "subscription.completed",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:00:04.512Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:00:00.000Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z"
+        },
+        "payment": {
+          "id": "card_Jh7gF5dS3aZ1xC9vB7nM5qW3",
+          "externalId": "assinatura-789",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "status": "APPROVED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-10-01T12:00:03.880Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        }
+      }
+    },
+    "completed_pix": {
+      "id": "log_Ws2eD4rF6tG8yH0uJ2iK4oL6",
+      "event": "subscription.completed",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_Lk9jH7gF5dS3aZ1xC9vB7nM5",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "PIX",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:05:10.210Z",
+          "updatedAt": "2026-10-01T12:05:10.210Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Pq1wE3rT5yU7iO9pA1sD3fG5",
+          "externalId": null,
+          "url": "https://app.abacatepay.com/pay/bill_Pq1wE3rT5yU7iO9pA1sD3fG5",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 80,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "PIX"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:03:00.000Z",
+          "updatedAt": "2026-10-01T12:05:09.874Z"
+        },
+        "payment": {
+          "id": "char_Xc4vB6nM8qW0eR2tY4uI6oP8",
+          "externalId": null,
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 80,
+          "status": "PAID",
+          "methods": [
+            "PIX"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-10-01T12:03:01.004Z",
+          "updatedAt": "2026-10-01T12:05:09.874Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "PIX",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "PIX": {
+            "name": "Maria Santos",
+            "taxId": "529.***.247-**",
+            "isSameAsCustomer": true
+          }
+        }
+      }
+    },
+    "trial_started_card": {
+      "id": "log_trQ1wE3rT5yU7iO9pA1sD3fG",
+      "event": "subscription.trial_started",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 4990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-11-04T18:38:28.573Z",
+          "updatedAt": "2026-11-04T18:38:28.573Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 4990,
+          "paidAmount": null,
+          "platformFee": null,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": null,
+          "metadata": null,
+          "createdAt": "2026-11-04T18:37:50.000Z",
+          "updatedAt": "2026-11-04T18:38:28.573Z"
+        },
+        "payment": {
+          "id": "card_Rf4tG6yH8uJ0iK2oL4pZ6xC8",
+          "externalId": "assinatura-789",
+          "amount": 0,
+          "paidAmount": null,
+          "status": "APPROVED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": null,
+          "createdAt": "2026-11-04T18:38:27.902Z",
+          "updatedAt": "2026-11-04T18:38:28.573Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        }
+      }
+    },
+    "renewed_card": {
+      "id": "log_Gt5hY7jU9kI1lO3pA5sD7fG9",
+      "event": "subscription.renewed",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:00:04.512Z",
+          "updatedAt": "2026-11-01T12:00:06.330Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:00:00.000Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z"
+        },
+        "payment": {
+          "id": "card_Ty8uI0oP2aS4dF6gH8jK0lZ2",
+          "externalId": "assinatura-789",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "status": "APPROVED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-11-01T12:00:05.118Z",
+          "updatedAt": "2026-11-01T12:00:06.330Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        }
+      }
+    },
+    "renewed_pix": {
+      "id": "log_Aq2sW4eD6rF8tG0yH2uJ4iK6",
+      "event": "subscription.renewed",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_Lk9jH7gF5dS3aZ1xC9vB7nM5",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "PIX",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:05:10.210Z",
+          "updatedAt": "2026-11-01T09:00:12.441Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Pq1wE3rT5yU7iO9pA1sD3fG5",
+          "externalId": null,
+          "url": "https://app.abacatepay.com/pay/bill_Pq1wE3rT5yU7iO9pA1sD3fG5",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 80,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "PIX"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:03:00.000Z",
+          "updatedAt": "2026-10-01T12:05:09.874Z"
+        },
+        "payment": {
+          "id": "pix_char_Zx1cV3bN5mL7kJ9hG1fD3sA5",
+          "externalId": null,
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 80,
+          "status": "PAID",
+          "methods": [
+            "PIX"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-11-01T09:00:00.512Z",
+          "updatedAt": "2026-11-01T09:00:12.441Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "PIX",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "PIX": {
+            "name": "Maria Santos",
+            "taxId": "529.***.247-**",
+            "isSameAsCustomer": true
+          }
+        }
+      }
+    },
+    "payment_failed_card": {
+      "id": "log_Fr3tG5yH7uJ9iK1oL3pZ5xC7",
+      "event": "subscription.payment_failed",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:00:04.512Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:00:00.000Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z"
+        },
+        "payment": {
+          "id": "card_Uy7tR5eW3qA1sD9fG7hJ5kL3",
+          "externalId": "assinatura-789",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "status": "FAILED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": null,
+          "createdAt": "2026-11-01T12:00:05.118Z",
+          "updatedAt": "2026-11-01T12:00:05.118Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        },
+        "installmentId": "intl_Op9iU7yT5rE3wQ1aS9dF7gH5",
+        "installmentNumber": 2,
+        "retryNumber": 1
+      }
+    },
+    "plan_changed_pending": {
+      "id": "log_Pc2xZ4vB6nM8qW0eR2tY4uI6",
+      "event": "subscription.plan_changed",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:00:04.512Z",
+          "updatedAt": "2026-11-01T12:00:06.330Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:00:00.000Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z"
+        },
+        "payment": {
+          "id": "card_Ty8uI0oP2aS4dF6gH8jK0lZ2",
+          "externalId": "assinatura-789",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "status": "APPROVED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-11-01T12:00:05.118Z",
+          "updatedAt": "2026-11-01T12:00:06.330Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        },
+        "changeSource": "API_CHANGE_PLAN",
+        "pendingUpdateId": "subu_Mk5jN7hB9gV1fC3dX5sZ7aQ9",
+        "items": [
+          {
+            "productId": "prod_Ed4rF6tG8yH0uJ2iK4oL6pZ8",
+            "quantity": 1,
+            "newAmount": 4990
+          }
+        ],
+        "productId": "prod_Ed4rF6tG8yH0uJ2iK4oL6pZ8",
+        "quantity": 1,
+        "newAmount": 4990,
+        "status": "PENDING",
+        "requestedAt": "2026-11-10T14:02:33.120Z"
+      }
+    },
+    "plan_changed_applied": {
+      "id": "log_Lm3nB5vC7xZ9aS1dF3gH5jK7",
+      "event": "subscription.plan_changed",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 4990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "ACTIVE",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:00:04.512Z",
+          "updatedAt": "2026-12-01T12:00:03.002Z",
+          "canceledAt": null,
+          "cancelPolicy": null,
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 210,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:00:00.000Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z"
+        },
+        "payment": {
+          "id": "card_Qa1zW3sX5eD7cR9fV1tG3bY5",
+          "externalId": "assinatura-789",
+          "amount": 4990,
+          "paidAmount": 2990,
+          "platformFee": 210,
+          "status": "APPROVED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-12-01T12:00:02.140Z",
+          "updatedAt": "2026-12-01T12:00:03.002Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        }
+      }
+    },
+    "cancelled_card_now": {
+      "id": "log_Nh6gT4fR2eW0qA8sZ6xC4vB2",
+      "event": "subscription.cancelled",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "CANCELLED",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:00:04.512Z",
+          "updatedAt": "2026-11-15T10:20:00.000Z",
+          "canceledAt": "2026-11-15T10:20:00.000Z",
+          "cancelPolicy": "NOW",
+          "cancelledDueTo": null
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:00:00.000Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z"
+        },
+        "payment": {
+          "id": "card_Ty8uI0oP2aS4dF6gH8jK0lZ2",
+          "externalId": "assinatura-789",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "status": "APPROVED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-11-01T12:00:05.118Z",
+          "updatedAt": "2026-11-01T12:00:06.330Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        }
+      }
+    },
+    "cancelled_pix_portal": {
+      "id": "log_Vf5cD3xS1zA9qW7eR5tY3uI1",
+      "event": "subscription.cancelled",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_Lk9jH7gF5dS3aZ1xC9vB7nM5",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "PIX",
+          "status": "CANCELLED",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:05:10.210Z",
+          "updatedAt": "2026-11-12T16:45:21.000Z",
+          "canceledAt": "2026-11-12T16:45:21.000Z",
+          "cancelPolicy": "NEXT_CYCLE",
+          "cancelledDueTo": "Cancelada pelo cliente no portal: Preço muito alto"
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Pq1wE3rT5yU7iO9pA1sD3fG5",
+          "externalId": null,
+          "url": "https://app.abacatepay.com/pay/bill_Pq1wE3rT5yU7iO9pA1sD3fG5",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 80,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "PIX"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:03:00.000Z",
+          "updatedAt": "2026-10-01T12:05:09.874Z"
+        },
+        "payment": {
+          "id": "pix_char_Zx1cV3bN5mL7kJ9hG1fD3sA5",
+          "externalId": null,
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 80,
+          "status": "PAID",
+          "methods": [
+            "PIX"
+          ],
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "createdAt": "2026-11-01T09:00:00.512Z",
+          "updatedAt": "2026-11-01T09:00:12.441Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "PIX",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "PIX": {
+            "name": "Maria Santos",
+            "taxId": "529.***.247-**",
+            "isSameAsCustomer": true
+          }
+        }
+      }
+    },
+    "cancelled_card_max_retries": {
+      "id": "log_Cx7vB9nM1qW3eR5tY7uI9oP1",
+      "event": "subscription.cancelled",
+      "apiVersion": 2,
+      "devMode": false,
+      "data": {
+        "subscription": {
+          "id": "subs_tAFqDWBhcEYTjQh2K0ZYDHau",
+          "amount": 2990,
+          "currency": "BRL",
+          "method": "CARD",
+          "status": "CANCELLED",
+          "frequency": "MONTHLY",
+          "createdAt": "2026-10-01T12:00:04.512Z",
+          "updatedAt": "2026-11-03T12:00:07.415Z",
+          "canceledAt": "2026-11-03T12:00:07.415Z",
+          "cancelPolicy": "NOW",
+          "cancelledDueTo": "max_payment_retries_exceeded"
+        },
+        "customer": {
+          "id": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "name": "Maria Santos",
+          "email": "maria@exemplo.com",
+          "taxId": "529.***.247-**"
+        },
+        "checkout": {
+          "id": "bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "externalId": "assinatura-789",
+          "url": "https://app.abacatepay.com/pay/bill_Nm8bV6cX4zL2kJ0hG8fD6sA4",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "platformFee": 133,
+          "frequency": "SUBSCRIPTION",
+          "items": [
+            {
+              "id": "prod_Wq3eR5tY7uI9oP1aS3dF5gH7",
+              "quantity": 1
+            }
+          ],
+          "status": "PAID",
+          "methods": [
+            "CARD"
+          ],
+          "customerId": "cust_aB3dE5fG7hJ9kL1mN3pQ5rS7",
+          "receiptUrl": "https://app.abacatepay.com/receipt/...",
+          "metadata": null,
+          "createdAt": "2026-10-01T12:00:00.000Z",
+          "updatedAt": "2026-10-01T12:00:04.512Z"
+        },
+        "payment": {
+          "id": "card_Iu6yT4rE2wQ0aS8dF6gH4jK2",
+          "externalId": "assinatura-789",
+          "amount": 2990,
+          "paidAmount": 2990,
+          "status": "FAILED",
+          "methods": [
+            "CARD"
+          ],
+          "receiptUrl": null,
+          "createdAt": "2026-11-03T12:00:06.902Z",
+          "updatedAt": "2026-11-03T12:00:06.902Z",
+          "metadata": {}
+        },
+        "payerInformation": {
+          "method": "CARD",
+          "utms": {
+            "source": null,
+            "medium": null,
+            "campaign": null,
+            "term": null,
+            "content": null
+          },
+          "CARD": {
+            "number": "4242",
+            "brand": "VISA"
+          }
+        }
+      }
+    }
+  }
+}

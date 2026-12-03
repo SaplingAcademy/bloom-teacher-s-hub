@@ -38,6 +38,7 @@ import { Route as AppWorkspaceIndexRouteImport } from './routes/_app.workspace.i
 import { Route as AppWorkspaceMuralRouteImport } from './routes/_app.workspace.mural'
 import { Route as AppWorkspaceNotebooksRouteImport } from './routes/_app.workspace.notebooks'
 import { Route as AppWorkspaceProjectsRouteImport } from './routes/_app.workspace.projects'
+import { Route as ApiWebhooksAbacatepayRouteImport } from './routes/api.webhooks.abacatepay'
 import { Route as AppAcademyCourseCourseIdRouteImport } from './routes/_app.academy_.course.$courseId'
 import { Route as AppAcademyLessonLessonIdRouteImport } from './routes/_app.academy_.lesson.$lessonId'
 import { Route as AppAcademyVideoVideoIdRouteImport } from './routes/_app.academy_.video.$videoId'
@@ -189,6 +190,11 @@ const AppWorkspaceProjectsRoute = AppWorkspaceProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => AppWorkspaceRoute,
 } as any)
+const ApiWebhooksAbacatepayRoute = ApiWebhooksAbacatepayRouteImport.update({
+  id: '/api/webhooks/abacatepay',
+  path: '/api/webhooks/abacatepay',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAcademyCourseCourseIdRoute =
   AppAcademyCourseCourseIdRouteImport.update({
     id: '/academy_/course/$courseId',
@@ -253,6 +259,7 @@ export interface FileRoutesByFullPath {
   '/workspace/mural': typeof AppWorkspaceMuralRoute
   '/workspace/notebooks': typeof AppWorkspaceNotebooksRoute
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
+  '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace/': typeof AppWorkspaceIndexRoute
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
@@ -288,6 +295,7 @@ export interface FileRoutesByTo {
   '/workspace/mural': typeof AppWorkspaceMuralRoute
   '/workspace/notebooks': typeof AppWorkspaceNotebooksRoute
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
+  '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace': typeof AppWorkspaceIndexRoute
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
@@ -326,6 +334,7 @@ export interface FileRoutesById {
   '/_app/workspace/mural': typeof AppWorkspaceMuralRoute
   '/_app/workspace/notebooks': typeof AppWorkspaceNotebooksRoute
   '/_app/workspace/projects': typeof AppWorkspaceProjectsRoute
+  '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/_app/workspace/': typeof AppWorkspaceIndexRoute
   '/_app/academy_/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/_app/academy_/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
@@ -364,6 +373,7 @@ export interface FileRouteTypes {
     | '/workspace/mural'
     | '/workspace/notebooks'
     | '/workspace/projects'
+    | '/api/webhooks/abacatepay'
     | '/workspace/'
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
@@ -399,6 +409,7 @@ export interface FileRouteTypes {
     | '/workspace/mural'
     | '/workspace/notebooks'
     | '/workspace/projects'
+    | '/api/webhooks/abacatepay'
     | '/workspace'
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
@@ -436,6 +447,7 @@ export interface FileRouteTypes {
     | '/_app/workspace/mural'
     | '/_app/workspace/notebooks'
     | '/_app/workspace/projects'
+    | '/api/webhooks/abacatepay'
     | '/_app/workspace/'
     | '/_app/academy_/course/$courseId'
     | '/_app/academy_/lesson/$lessonId'
@@ -452,6 +464,7 @@ export interface RootRouteChildren {
   DiagnosticoRoute: typeof DiagnosticoRoute
   OnboardingRoute: typeof OnboardingRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ApiWebhooksAbacatepayRoute: typeof ApiWebhooksAbacatepayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -659,6 +672,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkspaceProjectsRouteImport
       parentRoute: typeof AppWorkspaceRoute
     }
+    '/api/webhooks/abacatepay': {
+      id: '/api/webhooks/abacatepay'
+      path: '/api/webhooks/abacatepay'
+      fullPath: '/api/webhooks/abacatepay'
+      preLoaderRoute: typeof ApiWebhooksAbacatepayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/academy_/course/$courseId': {
       id: '/_app/academy_/course/$courseId'
       path: '/academy/course/$courseId'
@@ -788,6 +808,7 @@ const rootRouteChildren: RootRouteChildren = {
   DiagnosticoRoute: DiagnosticoRoute,
   OnboardingRoute: OnboardingRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ApiWebhooksAbacatepayRoute: ApiWebhooksAbacatepayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

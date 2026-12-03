@@ -1,0 +1,334 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import fixtures from "./fixtures/abacatepay/subscription-events.json";
+import {
+  ABACATEPAY_WEBHOOK_SIGNING_KEY,
+  normalizeAbacatePayEvent,
+  parseSubscriptionPeriod,
+  redactPayload,
+  toApplyEventParams,
+  verifyWebhookSecret,
+  verifyWebhookSignature,
+} from "@/lib/billing/abacatepay-webhook";
+import {
+  apiKeyMatchesEnvironment,
+  handleAbacatePayWebhook,
+  readBillingServerConfig,
+  type BillingServerConfig,
+} from "@/lib/billing/abacatepay-webhook.server";
+
+const events = fixtures.events;
+const SECRET = "s".repeat(40);
+const sign = (raw: string) =>
+  createHmac("sha256", ABACATEPAY_WEBHOOK_SIGNING_KEY).update(raw).digest("base64");
+
+/** Official examples are production deliveries (devMode false); tests run them as Modo Teste. */
+const asTestMode = <T extends { devMode: boolean }>(event: T): T => ({ ...event, devMode: true });
+
+/** No official Pix payment_failed example exists: derived from the official Pix renewal plus the documented rejectCode. */
+const derivedPixPaymentFailed = {
+  ...events.renewed_pix,
+  id: "log_derivado_pix_falha",
+  event: "subscription.payment_failed",
+  data: {
+    ...events.renewed_pix.data,
+    payment: { ...events.renewed_pix.data.payment, status: "FAILED" },
+    rejectCode: "AP13",
+  },
+};
+
+const config: BillingServerConfig = {
+  webhookSecret: SECRET,
+  apiKey: "abc_dev_chave_de_teste",
+  supabaseUrl: "https://example.supabase.co",
+  serviceRoleKey: "service-role-de-teste",
+  allowProduction: false,
+};
+
+function delivery(
+  body: unknown,
+  opts: { secret?: string | null; signature?: string; query?: boolean } = {},
+) {
+  const raw = JSON.stringify(body);
+  const secret = opts.secret === undefined ? SECRET : opts.secret;
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    "X-Webhook-Signature": opts.signature ?? sign(raw),
+  });
+  if (secret && !opts.query) headers.set("X-Webhook-Secret", secret);
+  const url = `https://bloom.example/api/webhooks/abacatepay${opts.query && secret ? `?webhookSecret=${secret}` : ""}`;
+  return new Request(url, { method: "POST", headers, body: raw });
+}
+
+const period = {
+  checkoutId: events.completed_pix.data.checkout.id,
+  periodStart: "2026-10-01T12:05:10.000Z",
+  periodEnd: "2026-11-01T12:05:10.000Z",
+  nextChargeAt: "2026-11-01T12:05:10.000Z",
+};
+
+describe("AbacatePay webhook authenticity", () => {
+  it("accepts the secret only in constant-time equality and with at least 32 characters", () => {
+    expect(verifyWebhookSecret(SECRET, SECRET)).toBe(true);
+    expect(verifyWebhookSecret(SECRET.slice(1), SECRET)).toBe(false);
+    expect(verifyWebhookSecret("", SECRET)).toBe(false);
+    expect(verifyWebhookSecret("curto", "curto")).toBe(false);
+    expect(verifyWebhookSecret(SECRET, undefined)).toBe(false);
+  });
+
+  it("verifies the HMAC over the raw body, so a re-serialized or altered body fails", () => {
+    const raw = JSON.stringify(events.completed_pix);
+    expect(verifyWebhookSignature(raw, sign(raw))).toBe(true);
+    expect(verifyWebhookSignature(JSON.stringify(events.completed_pix, null, 2), sign(raw))).toBe(
+      false,
+    );
+    expect(verifyWebhookSignature(raw.replace("2990", "1"), sign(raw))).toBe(false);
+    expect(verifyWebhookSignature(raw, null)).toBe(false);
+  });
+});
+
+describe("normalizeAbacatePayEvent with the official examples", () => {
+  it("reads every official subscription event", () => {
+    for (const body of Object.values(events)) {
+      const result = normalizeAbacatePayEvent(body);
+      expect(result.kind).toBe("event");
+    }
+  });
+
+  it("maps a Pix contract to checkout, subscription and method, never to a teacher from the payload", () => {
+    const result = normalizeAbacatePayEvent(events.completed_pix);
+    if (result.kind !== "event") throw new Error("expected event");
+    expect(result.event).toMatchObject({
+      eventId: "log_Ws2eD4rF6tG8yH0uJ2iK4oL6",
+      type: "subscription.completed",
+      checkoutId: "bill_Pq1wE3rT5yU7iO9pA1sD3fG5",
+      subscriptionId: "subs_Lk9jH7gF5dS3aZ1xC9vB7nM5",
+      method: "PIX",
+      devMode: false,
+    });
+    expect(Object.keys(result.event)).not.toContain("teacherId");
+  });
+
+  it("orders a card failure by the payment time, not the stale subscription updatedAt", () => {
+    const result = normalizeAbacatePayEvent(events.payment_failed_card);
+    if (result.kind !== "event") throw new Error("expected event");
+    expect(result.event.occurredAt).toBe("2026-11-01T12:00:05.118Z");
+  });
+
+  it("keeps cancellation details (portal NEXT_CYCLE and max retries)", () => {
+    const portal = normalizeAbacatePayEvent(events.cancelled_pix_portal);
+    const retries = normalizeAbacatePayEvent(events.cancelled_card_max_retries);
+    if (portal.kind !== "event" || retries.kind !== "event") throw new Error("expected events");
+    expect(portal.event).toMatchObject({
+      cancelPolicy: "NEXT_CYCLE",
+      canceledAt: "2026-11-12T16:45:21.000Z",
+    });
+    expect(retries.event.cancelledDueTo).toBe("max_payment_retries_exceeded");
+  });
+
+  it("flags a pending plan change and the derived Pix refusal code", () => {
+    const pending = normalizeAbacatePayEvent(events.plan_changed_pending);
+    const applied = normalizeAbacatePayEvent(events.plan_changed_applied);
+    const pix = normalizeAbacatePayEvent(derivedPixPaymentFailed);
+    if (pending.kind !== "event" || applied.kind !== "event" || pix.kind !== "event")
+      throw new Error("expected events");
+    expect(pending.event.planChangeStatus).toBe("PENDING");
+    expect(applied.event.planChangeStatus).toBeNull();
+    expect(pix.event).toMatchObject({
+      type: "subscription.payment_failed",
+      rejectCode: "AP13",
+      method: "PIX",
+    });
+  });
+
+  it("ignores checkout.completed (subscription payments) and unknown events; rejects malformed bodies", () => {
+    expect(
+      normalizeAbacatePayEvent({ ...events.completed_pix, event: "checkout.completed" }),
+    ).toMatchObject({ kind: "ignored", reason: "handled_by_subscription_events" });
+    expect(
+      normalizeAbacatePayEvent({ ...events.completed_pix, event: "payout.done" }),
+    ).toMatchObject({ kind: "ignored" });
+    expect(normalizeAbacatePayEvent(null).kind).toBe("invalid");
+    expect(normalizeAbacatePayEvent({ ...events.completed_pix, id: "" }).kind).toBe("invalid");
+    expect(normalizeAbacatePayEvent({ ...events.completed_pix, devMode: undefined }).kind).toBe(
+      "invalid",
+    );
+    expect(normalizeAbacatePayEvent({ ...events.completed_pix, data: {} }).kind).toBe("invalid");
+  });
+
+  it("tolerates new fields without a rigid schema", () => {
+    expect(
+      normalizeAbacatePayEvent({ ...events.renewed_card, novoCampo: { qualquer: 1 } }).kind,
+    ).toBe("event");
+  });
+
+  it("builds RPC parameters with the period and an audit payload without personal data", () => {
+    const result = normalizeAbacatePayEvent(events.completed_pix);
+    if (result.kind !== "event") throw new Error("expected event");
+    const params = toApplyEventParams(result.event, period, redactPayload(events.completed_pix));
+    expect(params).toMatchObject({
+      event_id: "log_Ws2eD4rF6tG8yH0uJ2iK4oL6",
+      period_end: "2026-11-01T12:05:10.000Z",
+      amount_cents: 2990,
+    });
+    expect(JSON.stringify(params.payload)).not.toContain("maria@exemplo.com");
+    expect(JSON.stringify(params.payload)).not.toContain("payerInformation");
+  });
+
+  it("parses GET /subscriptions/get tolerantly", () => {
+    expect(
+      parseSubscriptionPeriod({
+        data: {
+          checkoutId: "bill_x",
+          currentPeriodStart: "2026-10-01T00:00:00Z",
+          currentPeriodEnd: "2026-11-01T00:00:00Z",
+          nextChargeAt: "2026-11-01T00:00:00Z",
+        },
+        success: true,
+      }),
+    ).toEqual({
+      checkoutId: "bill_x",
+      periodStart: "2026-10-01T00:00:00.000Z",
+      periodEnd: "2026-11-01T00:00:00.000Z",
+      nextChargeAt: "2026-11-01T00:00:00.000Z",
+    });
+    expect(parseSubscriptionPeriod({ data: null, error: "Subscription not found" })).toBeNull();
+  });
+});
+
+describe("handleAbacatePayWebhook", () => {
+  const deps = (outcome = "activated") => ({
+    config,
+    fetchSubscription: vi.fn(async () => period),
+    applyEvent: vi.fn(async () => ({ outcome })),
+  });
+
+  it("stays off (503) without configuration", async () => {
+    const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), {
+      config: null,
+    });
+    expect(res.status).toBe(503);
+    expect(readBillingServerConfig({ ABACATEPAY_WEBHOOK_SECRET: SECRET })).toBeNull();
+  });
+
+  it("answers 401 and processes nothing with a wrong secret or signature", async () => {
+    const d = deps();
+    expect(
+      (
+        await handleAbacatePayWebhook(
+          delivery(asTestMode(events.completed_pix), { secret: "x".repeat(40) }),
+          d,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await handleAbacatePayWebhook(
+          delivery(asTestMode(events.completed_pix), { secret: null }),
+          d,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await handleAbacatePayWebhook(
+          delivery(asTestMode(events.completed_pix), { signature: sign("outro corpo") }),
+          d,
+        )
+      ).status,
+    ).toBe(401);
+    expect(d.applyEvent).not.toHaveBeenCalled();
+    expect(d.fetchSubscription).not.toHaveBeenCalled();
+  });
+
+  it("accepts the secret from the query string and applies a verified Modo Teste event", async () => {
+    const d = deps();
+    const res = await handleAbacatePayWebhook(
+      delivery(asTestMode(events.completed_pix), { query: true }),
+      d,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ received: true, outcome: "activated" });
+    expect(d.fetchSubscription).toHaveBeenCalledWith("subs_Lk9jH7gF5dS3aZ1xC9vB7nM5", config);
+    expect(d.applyEvent.mock.calls[0][0]).toMatchObject({
+      event_type: "subscription.completed",
+      dev_mode: true,
+      period_end: period.periodEnd,
+    });
+  });
+
+  it("refuses production events while production is disabled, and keys never cross environments", async () => {
+    const d = deps();
+    expect((await handleAbacatePayWebhook(delivery(events.completed_pix), d)).status).toBe(403);
+    const prodConfig = { ...config, allowProduction: true };
+    expect(
+      (await handleAbacatePayWebhook(delivery(events.completed_pix), { ...d, config: prodConfig }))
+        .status,
+    ).toBe(403);
+    expect(d.applyEvent).not.toHaveBeenCalled();
+    expect(apiKeyMatchesEnvironment("abc_dev_x", true)).toBe(true);
+    expect(apiKeyMatchesEnvironment("abc_dev_x", false)).toBe(false);
+    expect(apiKeyMatchesEnvironment("abc_prod_x", false)).toBe(true);
+  });
+
+  it("returns 200 for duplicates and ignored events, so AbacatePay stops retrying", async () => {
+    const dup = await handleAbacatePayWebhook(
+      delivery(asTestMode(events.renewed_pix)),
+      deps("duplicate"),
+    );
+    expect(dup.status).toBe(200);
+    expect(await dup.json()).toMatchObject({ outcome: "duplicate" });
+    const ignored = await handleAbacatePayWebhook(
+      delivery(asTestMode({ ...events.completed_pix, event: "checkout.completed" })),
+      deps(),
+    );
+    expect(ignored.status).toBe(200);
+  });
+
+  it("does not read the period for a payment failure (grace is computed from the stored cycle)", async () => {
+    const d = deps("grace_started");
+    const res = await handleAbacatePayWebhook(delivery(asTestMode(derivedPixPaymentFailed)), d);
+    expect(res.status).toBe(200);
+    expect(d.fetchSubscription).not.toHaveBeenCalled();
+  });
+
+  it("asks for a retry (5xx) when the subscription read or the database fails", async () => {
+    const readFails = {
+      ...deps(),
+      fetchSubscription: vi.fn(async () => {
+        throw new Error("timeout");
+      }),
+    };
+    expect(
+      (await handleAbacatePayWebhook(delivery(asTestMode(events.renewed_card)), readFails)).status,
+    ).toBe(502);
+    const dbFails = {
+      ...deps(),
+      applyEvent: vi.fn(async () => {
+        throw new Error("db down");
+      }),
+    };
+    expect(
+      (
+        await handleAbacatePayWebhook(delivery(asTestMode(events.cancelled_card_now)), {
+          ...dbFails,
+          fetchSubscription: vi.fn(async () => ({
+            ...period,
+            checkoutId: events.cancelled_card_now.data.checkout.id,
+          })),
+        })
+      ).status,
+    ).toBe(500);
+  });
+
+  it("rejects a subscription that belongs to another checkout", async () => {
+    const d = {
+      ...deps(),
+      fetchSubscription: vi.fn(async () => ({ ...period, checkoutId: "bill_outro" })),
+    };
+    expect(
+      (await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d)).status,
+    ).toBe(400);
+    expect(d.applyEvent).not.toHaveBeenCalled();
+  });
+});
