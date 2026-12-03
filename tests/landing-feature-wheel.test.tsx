@@ -79,6 +79,18 @@ describe("landing Recursos feature wheel", () => {
     expect(sec.querySelector(".ab-board")!.getAttribute("aria-label")).toMatch(/^Exemplo ilustrativo/);
   });
 
+  it("has no final CTA block: the FAQ is the last section and connects straight to the footer", () => {
+    expect(host.textContent).not.toContain("Seu próximo passo começa");
+    expect(host.textContent).not.toContain("Começar com o Bloom");
+    expect(host.textContent).not.toContain("Já tenho uma conta");
+    expect(host.querySelector("#cta-titulo")).toBeNull();
+    const sections = [...host.querySelectorAll("main > section")];
+    expect(sections.at(-1)!.id).toBe("duvidas");
+    for (const id of ["para-quem", "planos", "duvidas"]) expect(host.querySelector(`section#${id}`)).not.toBeNull();
+    expect(host.querySelector("main")!.nextElementSibling!.tagName).toBe("FOOTER");
+    expect("cta" in landingTranslations.pt.landing).toBe(false);
+  });
+
   it("attention section has no eyebrow above the title and no badge on the task panel", () => {
     const sec = host.querySelector("section[aria-labelledby=atencao-titulo]")!;
     expect(sec.textContent).not.toMatch(/Bloom no dia a dia/i);
