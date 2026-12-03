@@ -5,6 +5,8 @@
  * scroll (feature-wheel.ts), drives everything: item positions along the circle (always upright),
  * their size and fade, the rings' rotation and which text panel is shown. Positions are written to
  * the DOM inside requestAnimationFrame; React state only changes when the highlighted feature does.
+ * Short stretches at both ends of the track reveal the wheel from the left edge and tuck it back
+ * there (featureWheelScroll / featureWheelRevealPose), in step with the scroll in both directions.
  * Reduced motion: the ten features as a static list (CSS), no listeners.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -17,7 +19,8 @@ import {
   FEATURE_WHEEL_SNAP_DELAY,
   featureWheelItemPose,
   featureWheelLayout,
-  featureWheelRestY,
+  featureWheelRevealPose,
+  featureWheelScroll,
   featureWheelSpring,
   featureWheelTarget,
   type FeatureWheelLayout,
@@ -89,9 +92,9 @@ export function FeatureWheel() {
   const [mobile, setMobile] = useState(false);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const wheelRef = useRef<HTMLDivElement | null>(null);
   const ringsRef = useRef<HTMLDivElement | null>(null);
   const markerRef = useRef<HTMLDivElement | null>(null);
-  const hintRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const features = useMemo(
@@ -100,8 +103,6 @@ export function FeatureWheel() {
         const base = `landing.features.groups.${g}.items.${i}`;
         const status = t(`${base}.status`);
         return {
-          g,
-          group: t(`landing.features.groups.${g}.title`),
           title: t(`${base}.title`),
           text: t(`${base}.text`),
           // t() returns the key itself when a feature has no status
@@ -147,17 +148,28 @@ export function FeatureWheel() {
       }
       setMobile(layout.mobile);
     };
-    const target = () => {
-      const span = track.offsetHeight - stage.offsetHeight;
-      return featureWheelTarget(span > 0 ? -track.getBoundingClientRect().top / span : 0, N);
-    };
+    const scroll = () =>
+      featureWheelScroll(
+        -track.getBoundingClientRect().top,
+        track.offsetHeight - stage.offsetHeight,
+        stage.offsetHeight,
+      );
+    const target = () => featureWheelTarget(scroll().progress, N);
     const goal = () => {
       const next = featureWheelGoal(target(), snapped, direction);
       snapped = next.snapped;
       return next.goal;
     };
     const paint = () => {
-      ringsRef.current?.style.setProperty("--fw-rot", `${-pos * (360 / N)}deg`);
+      const reveal = featureWheelRevealPose(scroll().reveal, layout);
+      const wheel = wheelRef.current;
+      if (wheel) {
+        wheel.style.transform = `translate3d(${reveal.x.toFixed(1)}px, 0, 0)`;
+        wheel.style.opacity = reveal.opacity.toFixed(3);
+        wheel.style.filter = reveal.blur > 0.05 ? `blur(${reveal.blur.toFixed(2)}px)` : "";
+        wheel.style.visibility = reveal.opacity < 0.005 ? "hidden" : "";
+      }
+      ringsRef.current?.style.setProperty("--fw-rot", `${-pos * (360 / N) + reveal.turn}deg`);
       itemRefs.current.forEach((el, i) => {
         if (!el) return;
         const pose = featureWheelItemPose(i, pos, N, layout);
@@ -170,7 +182,6 @@ export function FeatureWheel() {
         shown = now;
         setActive(now);
       }
-      if (hintRef.current) hintRef.current.style.opacity = pos > 0.2 ? "0" : "1";
     };
     const frame = () => {
       raf = 0;
@@ -223,24 +234,6 @@ export function FeatureWheel() {
     };
   }, []);
 
-  // Indicator buttons scroll the page to that feature's resting point (never hijack the scroll).
-  const goTo = (i: number) => {
-    const track = trackRef.current;
-    const stage = stageRef.current;
-    if (!track || !stage) return;
-    const top = featureWheelRestY(
-      i,
-      N,
-      track.getBoundingClientRect().top + window.scrollY,
-      track.offsetHeight,
-      stage.offsetHeight,
-    );
-    window.scrollTo({
-      top,
-      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-  };
-
   return (
     <section
       id="recursos"
@@ -253,7 +246,7 @@ export function FeatureWheel() {
       </div>
       <div ref={trackRef} className="fw-track" data-testid="feature-wheel-track">
         <div ref={stageRef} className="fw-stage">
-          <div className="fw-wheel" aria-hidden="true">
+          <div ref={wheelRef} className="fw-wheel" aria-hidden="true">
             <div className="fw-disk" />
             <div ref={ringsRef} className="fw-rings">
               <Rings mobile={mobile} />
@@ -281,6 +274,9 @@ export function FeatureWheel() {
           </div>
           <div className="fw-copy">
             <h2 className="fw-title">{title}</h2>
+            <div className="fw-count" aria-hidden="true">
+              <b>{pad(active + 1)}</b> / {pad(N)}
+            </div>
             <div className="fw-panels" aria-live="polite">
               {features.map((f, i) => (
                 <article
@@ -289,13 +285,6 @@ export function FeatureWheel() {
                   aria-hidden={i !== active}
                   data-feature={i}
                 >
-                  <div className="fw-meta">
-                    <span className="fw-count">
-                      <b>{pad(i + 1)}</b> / {pad(N)}
-                    </span>
-                    <span className="fw-sep" />
-                    <span>{f.group}</span>
-                  </div>
                   <h3>
                     {f.title}
                     {f.status && (
@@ -306,38 +295,6 @@ export function FeatureWheel() {
                 </article>
               ))}
             </div>
-            <nav className="fw-steps" aria-label={t("landing.nav.features")}>
-              {GROUP_SIZES.map((_, g) => (
-                <div key={g} className={cn("fw-group", features[active].g === g && "is-current")}>
-                  <span>{t(`landing.features.groups.${g}.title`)}</span>
-                  <div className="fw-ticks">
-                    {features.map((f, i) =>
-                      f.g === g ? (
-                        <button
-                          key={i}
-                          type="button"
-                          className={cn(
-                            "fw-tick",
-                            i === active && "is-active",
-                            i < active && "is-done",
-                          )}
-                          aria-current={i === active ? "step" : undefined}
-                          aria-label={t("landing.features.stepLabel")
-                            .replace("{n}", pad(i + 1))
-                            .replace("{total}", pad(N))
-                            .replace("{title}", f.title)}
-                          onClick={() => goTo(i)}
-                        />
-                      ) : null,
-                    )}
-                  </div>
-                </div>
-              ))}
-            </nav>
-          </div>
-          <div ref={hintRef} className="fw-hint" aria-hidden="true">
-            <i />
-            {t("landing.features.scrollHint")}
           </div>
         </div>
       </div>
