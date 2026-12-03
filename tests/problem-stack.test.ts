@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { problemStackDecoEntering, problemStackDecoPose, problemStackActive, problemStackCardPose, problemStackRestY, problemStackSpring, problemStackTarget } from "../src/lib/problem-stack";
+import { problemStackDecoEntering, problemStackDecoPose, problemStackActive, problemStackCardPose, problemStackRestY, problemStackEase, problemStackGoal, problemStackSnap, problemStackTarget } from "../src/lib/problem-stack";
 
 describe("problem stack scroll math", () => {
   it("rests on each problem, holds around it and moves only mid-step; monotonic both ways", () => {
@@ -22,15 +22,56 @@ describe("problem stack scroll math", () => {
     expect(problemStackCardPose(1, 1.5, 900, false).opacity).toBe(0);
     expect(problemStackCardPose(1, 1.5, 900, false).y).toBeLessThan(0);
   });
-  it("spring settles and never leaves a valid front card on a fast jump", () => {
-    let s = { pos: 0, vel: 0 };
+  it("eases out to the goal without ever overshooting, and settles exactly on it", () => {
+    let pos = 0;
+    let prevStep = Infinity;
     for (let k = 0; k < 300; k++) {
-      s = problemStackSpring(s.pos, s.vel, 4, 5);
-      expect(problemStackActive(s.pos, 5)).toBeLessThanOrEqual(4);
+      const next = problemStackEase(pos, 4, 5);
+      expect(next).toBeGreaterThanOrEqual(pos); // monotonic: no bounce back
+      expect(next).toBeLessThanOrEqual(4); // never past the goal
+      // decelerating (ease-out); the final settle onto the goal is below 0.0005 of a card (< 0.2 px)
+      if (next !== 4) expect(next - pos).toBeLessThanOrEqual(prevStep + 1e-12);
+      else expect(next - pos).toBeLessThan(0.001);
+      prevStep = next - pos;
+      pos = next;
     }
-    expect(s.pos).toBe(4);
+    expect(pos).toBe(4);
+    // same from above, and never outside the list
+    let down = 4;
+    for (let k = 0; k < 300; k++) {
+      const next = problemStackEase(down, 1, 5);
+      expect(next).toBeLessThanOrEqual(down);
+      expect(next).toBeGreaterThanOrEqual(1);
+      down = next;
+    }
+    expect(down).toBe(1);
+    // frame-rate independent: two 60 Hz frames ≈ one 30 Hz frame
+    expect(problemStackEase(problemStackEase(0, 1, 5), 1, 5)).toBeCloseTo(problemStackEase(0, 1, 5, 2000 / 60), 10);
     expect(problemStackRestY(4, 5, 100, 900 + 4 * 500, 900)).toBe(100 + 4 * 500);
   });
+
+  it("snap and reversal: stopping mid-change settles smoothly on the nearest card; reversing follows at once", () => {
+    // scrolling down stops at 1.6 → snaps forward to 2, approached monotonically from below
+    let pos = 1.6;
+    let goal = problemStackGoal(1.6, problemStackSnap(1.6), 1);
+    expect(goal).toEqual({ goal: 2, snapped: 2 });
+    for (let k = 0; k < 200; k++) {
+      const next = problemStackEase(pos, goal.goal, 5);
+      expect(next).toBeGreaterThanOrEqual(pos);
+      expect(next).toBeLessThanOrEqual(2);
+      pos = next;
+    }
+    expect(pos).toBe(2); // never left between two cards
+    // the visitor reverses: the snap is released and the stack heads back without a jump
+    goal = problemStackGoal(1.5, goal.snapped, -1);
+    expect(goal).toEqual({ goal: 1.5, snapped: null });
+    const back = problemStackEase(pos, goal.goal, 5);
+    expect(back).toBeLessThan(2);
+    expect(2 - back).toBeLessThan(0.1); // continuous: a small first step, not a jump
+    // a card resting in front stays put (no lift) while the stack eases into it
+    for (let p = 1.5; p < 2; p = problemStackEase(p, 2, 5)) expect(problemStackCardPose(2, p, 900, false).y).toBeGreaterThanOrEqual(0);
+  });
+
   it("illustrations slide in from the edges but leave by fading in place, without jumps, both ways", () => {
     const deco = { dx: -1, dy: -0.4, depth: 1 };
     // scrolling down from problem 1 to 2: problem 1 was fully shown → leaving, problem 2 hidden → entering
