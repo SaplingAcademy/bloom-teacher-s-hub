@@ -62,12 +62,12 @@ describe("landing Recursos feature wheel", () => {
 
   it("comes right after the problem section, as Bloom's answer; the old Solution section is gone", () => {
     const order = [...host.querySelectorAll("main > section")].map((sec) => sec.id || sec.getAttribute("aria-labelledby"));
-    expect(order[order.indexOf("problema-titulo") + 1]).toBe("recursos");
+    expect(order[order.indexOf("desafios") + 1]).toBe("recursos");
     expect(order).not.toContain("solucao");
     expect(host.textContent).not.toContain("finalmente em um só lugar");
     expect(host.querySelector('a[href="#solucao"]')).toBeNull();
     expect(host.querySelector('img[src*="app-overview-crop"]')).toBeNull();
-    expect([...host.querySelectorAll("header nav a")].map((a) => a.getAttribute("href"))[0]).toBe("#recursos");
+    expect([...host.querySelectorAll("header nav a")].map((a) => a.getAttribute("href"))[1]).toBe("#recursos");
   });
 
   it("places the attention board right after the feature wheel, as an illustrative example", () => {
@@ -76,8 +76,40 @@ describe("landing Recursos feature wheel", () => {
     const sec = host.querySelector("section[aria-labelledby=atencao-titulo]")!;
     expect(sec.querySelector("h2")!.textContent).toBe("A Bloom organiza o que precisa da sua atenção.");
     expect(sec.querySelector(".ab-sub")!.textContent).toContain("viram próximas ações claras");
-    expect(sec.querySelector(".ab-sync")!.textContent).toBe("Exemplo de rotina");
     expect(sec.querySelector(".ab-board")!.getAttribute("aria-label")).toMatch(/^Exemplo ilustrativo/);
+  });
+
+  it("attention section has no eyebrow above the title and no badge on the task panel", () => {
+    const sec = host.querySelector("section[aria-labelledby=atencao-titulo]")!;
+    expect(sec.textContent).not.toMatch(/Bloom no dia a dia/i);
+    expect(sec.textContent).not.toContain("Exemplo de rotina");
+    expect(sec.querySelector(".ab-eyebrow, .ab-sync")).toBeNull();
+    // nothing left in their place: the title opens the copy column, the panel head holds only its title
+    expect(sec.querySelector(".ab-copy")!.firstElementChild!.id).toBe("atencao-titulo");
+    expect(sec.querySelector(".ab-head")!.children).toHaveLength(1);
+  });
+
+  it("main menu (desktop and mobile) starts with Desafios, pointing at the problem section", async () => {
+    const problem = host.querySelector("section#desafios")!;
+    expect(problem.querySelector("h2#problema-titulo")!.textContent).toBe("Você também se preocupa com:");
+    const desktop = [...host.querySelectorAll<HTMLAnchorElement>("header nav a")];
+    expect(desktop.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Desafios", "#desafios"],
+      ["Recursos", "#recursos"],
+      ["Para quem", "#para-quem"],
+      ["Planos", "#planos"],
+      ["Dúvidas", "#duvidas"],
+    ]);
+    // footer keeps its items
+    expect([...host.querySelectorAll("footer a[href^='#']")].map((a) => a.getAttribute("href"))).not.toContain("#desafios");
+    const trigger = host.querySelector<HTMLButtonElement>('header button[aria-label="Abrir menu"]')!;
+    await act(async () => {
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      trigger.click();
+    });
+    const mobile = [...document.querySelectorAll<HTMLAnchorElement>("[role=dialog] nav a")];
+    expect(mobile.map((a) => a.getAttribute("href"))).toEqual(["#desafios", "#recursos", "#para-quem", "#planos", "#duvidas"]);
+    expect(mobile[0].textContent).toBe("Desafios");
   });
 
   it("uses the new lowercase title, without the decorative line, hint or progress indicator", () => {
