@@ -50,8 +50,7 @@ export const Route = createFileRoute("/auth")({
 
 const translations = {
   en: {
-    titleSignIn: "Welcome back",
-    subtitleSignIn: "Log in to your Bloom account to continue",
+    titleSignIn: "It's a pleasure to have you here!",
     titleSignUp: "Create your account",
     subtitleSignUp: "Start managing your language teaching business today",
     titleReset: "Reset your password",
@@ -91,8 +90,7 @@ const translations = {
     orDivider: "or",
   },
   pt: {
-    titleSignIn: "Bem-vindo de volta",
-    subtitleSignIn: "Faça login na sua conta Bloom para continuar",
+    titleSignIn: "É um prazer ter você aqui!",
     titleSignUp: "Crie sua conta",
     subtitleSignUp: "Comece a gerenciar suas aulas e alunos hoje mesmo",
     titleReset: "Recuperar senha",
@@ -400,7 +398,6 @@ function AuthPage() {
 
   const t = {
     titleSignIn: i18nT("auth.titleSignIn", lang),
-    subtitleSignIn: i18nT("auth.subtitleSignIn", lang),
     titleSignUp: isInviteFlow ? i18nT("auth.titleInvite", lang) : i18nT("auth.titleSignUp", lang),
     subtitleSignUp: isInviteFlow ? i18nT("auth.subtitleInvite", lang) : i18nT("auth.subtitleSignUp", lang),
     titleReset: i18nT("auth.titleReset", lang),
@@ -881,8 +878,8 @@ function AuthPage() {
               {view === "confirmed_error" &&
                 (tr("auditUi.confirmationLink"))}
             </h2>
-            <p className="text-sm text-muted-foreground font-medium">
-              {view === "signin" && t.subtitleSignIn}
+            {/* login has no subtitle: the element is not rendered, so no empty gap below the title */}
+            {view !== "signin" && <p className="text-sm text-muted-foreground font-medium">
               {view === "signup" && t.subtitleSignUp}
               {view === "reset" && t.subtitleReset}
               {view === "unconfirmed" &&
@@ -891,7 +888,7 @@ function AuthPage() {
                 (tr("auditUi.yourBloomAccountIsReadyNowJust"))}
               {view === "confirmed_error" &&
                 (tr("auditUi.couldNotValidateYourConfirmationLink"))}
-            </p>
+            </p>}
           </div>
 
           {/* Google Sign In Option */}
