@@ -19,6 +19,12 @@ export type SubscriptionPlan = "free" | "pro";
 export const FREE_PLAN_ACTIVE_STUDENT_LIMIT = 5;
 
 /**
+ * Planned limit of simultaneous active students on paid Bloom Pro (AbacatePay subscriptions).
+ * NOT ENFORCED YET: no check, trigger or UI reads it in this stage; manual Pro stays unlimited.
+ */
+export const PRO_PLAN_ACTIVE_STUDENT_LIMIT = 60;
+
+/**
  * Statuses that consume a slot of the active-student limit.
  * Active and Trial students occupy a slot; Inactive, Paused and Archived do not.
  */
