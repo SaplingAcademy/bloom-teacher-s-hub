@@ -42,6 +42,8 @@
 --   * Evento de checkout ainda não registrado fica guardado como unknown_checkout e é reprocessado
 --     quando o checkout é registrado (ou quando a AbacatePay o reenvia). Um lock por checkout
 --     serializa registro e webhook, então nenhum evento fica perdido nem é aplicado duas vezes.
+--   * Ordem única de bloqueio em todas as funções (evita deadlock): 1) advisory lock do checkout,
+--     2) linha de billing_events, 3) linha de billing_subscriptions.
 --   * Nada volta para o plano free e nenhum dado do professor é excluído.
 --
 -- O QUE NÃO MUDA
@@ -264,6 +266,14 @@ declare
   v_outcome    text;
   v_due        timestamptz;
 begin
+  -- ordem de bloqueio: 1) checkout (advisory), 2) evento, 3) assinatura. O checkout guardado no
+  -- evento nunca muda, então pode ser lido sem lock antes do advisory lock.
+  select e.provider_checkout_id into v_checkout from public.billing_events e where e.event_id = p_event_id;
+  if not found then
+    raise exception 'BILLING_EVENT_NOT_STORED' using errcode = 'P0001';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('billing_checkout:' || coalesce(v_checkout, ''), 0));
+
   select e.params into p from public.billing_events e where e.event_id = p_event_id for update;
   if p is null then
     raise exception 'BILLING_EVENT_NOT_STORED' using errcode = 'P0001';
@@ -277,9 +287,6 @@ begin
   v_pstart   := (p->>'period_start')::timestamptz;
   v_pend     := (p->>'period_end')::timestamptz;
   v_next     := (p->>'next_charge_at')::timestamptz;
-
-  -- serializa com billing_register_checkout do mesmo checkout (a consulta abaixo vê o registro já gravado)
-  perform pg_advisory_xact_lock(hashtextextended('billing_checkout:' || coalesce(v_checkout, ''), 0));
 
   -- a assinatura do Bloom: pelo checkout registrado pelo servidor (nunca pelo payload)
   select * into v_row from public.billing_subscriptions
@@ -406,6 +413,8 @@ declare
   v_event_id text := nullif(p_event->>'event_id', '');
   v_type     text := p_event->>'event_type';
   v_dev      boolean := (p_event->>'dev_mode')::boolean;
+  v_checkout text := nullif(p_event->>'checkout_id', '');
+  v_stored   text;
   v_inserted text;
   v_prev     text;
 begin
@@ -413,9 +422,12 @@ begin
     raise exception 'BILLING_EVENT_INVALID' using errcode = 'P0001';
   end if;
 
+  -- ordem de bloqueio: 1) checkout (advisory), 2) evento, 3) assinatura — a mesma do registro
+  perform pg_advisory_xact_lock(hashtextextended('billing_checkout:' || coalesce(v_checkout, ''), 0));
+
   insert into public.billing_events
     (event_id, event_type, dev_mode, provider_checkout_id, provider_subscription_id, occurred_at, params, payload)
-  values (v_event_id, v_type, v_dev, nullif(p_event->>'checkout_id', ''), nullif(p_event->>'subscription_id', ''),
+  values (v_event_id, v_type, v_dev, v_checkout, nullif(p_event->>'subscription_id', ''),
           coalesce((p_event->>'occurred_at')::timestamptz, now()), p_event - 'payload',
           coalesce(p_event->'payload', '{}'::jsonb))
   on conflict (event_id) do nothing
@@ -424,6 +436,11 @@ begin
   if v_inserted is null then
     -- a mesma entrega (mesmo id) só é aplicada uma vez; só um evento ainda sem dono é tentado de novo,
     -- sempre com os parâmetros da primeira entrega
+    -- o checkout guardado vale (parâmetros da primeira entrega); se diferir, seu lock vem antes da linha
+    select provider_checkout_id into v_stored from public.billing_events where event_id = v_event_id;
+    if v_stored is distinct from v_checkout then
+      perform pg_advisory_xact_lock(hashtextextended('billing_checkout:' || coalesce(v_stored, ''), 0));
+    end if;
     select outcome into v_prev from public.billing_events where event_id = v_event_id for update;
     if v_prev is distinct from 'unknown_checkout' then
       return jsonb_build_object('outcome', 'duplicate');
