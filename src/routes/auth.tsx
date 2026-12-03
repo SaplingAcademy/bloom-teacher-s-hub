@@ -9,6 +9,7 @@ import { Mail, Lock, User, ArrowRight, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BloomMark } from "@/components/bloom/Logo";
 
 import { z } from "zod";
 import { onboardingGate, postLoginDestination } from "@/lib/onboarding-status";
@@ -21,17 +22,26 @@ const authSearchSchema = z.object({
   code: z.string().optional(),
   type: z.string().optional(),
   token_hash: z.string().optional(),
+  // Shareable entry point: /auth?mode=login (default) or /auth?mode=signup opens the create-account view.
+  mode: z.string().optional(),
 });
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in · Bloom" },
-      { name: "description", content: "Access your Bloom account to manage your language teaching business." },
+      { name: "description", content: "Access your Bloom account to organize your teaching routine, for teachers of any subject." },
       { property: "og:title", content: "Sign in · Bloom" },
-      { property: "og:description", content: "Access your Bloom account to manage your language teaching business." },
+      { property: "og:description", content: "Access your Bloom account to organize your teaching routine, for teachers of any subject." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [
+      // Bloom's public typography (titles: Bricolage Grotesque, text/UI: Schibsted Grotesk), as on /conheca
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Schibsted+Grotesk:wght@400..800&display=swap",
+      },
     ],
   }),
   validateSearch: (search) => authSearchSchema.parse(search),
@@ -65,7 +75,7 @@ const translations = {
     resetSuccess: "Password reset link sent to your email.",
     loadingText: "Processing...",
     brandingTitle: "Bloom",
-    brandingSubtitle: "The all-in-one workspace built for independent language teachers.",
+    brandingSubtitle: "The all-in-one workspace built for independent teachers of any subject.",
     brandingStatTeachers: "Every part of your business, all in one place.",
     brandingStatClasses: "Students, scheduling, lessons, and finances growing together.",
     confirmPasswordLabel: "Confirm Password",
@@ -107,7 +117,7 @@ const translations = {
     loadingText: "Processando...",
     brandingTitle: "Bloom",
     brandingSubtitle:
-      "O espaço de trabalho completo criado para professores de idiomas independentes.",
+      "O espaço de trabalho completo para professores independentes — de qualquer disciplina.",
     brandingStatTeachers: "Todas as ramificações do seu negócio em um só lugar.",
     brandingStatClasses: "Alunos, agenda, aulas e finanças crescendo juntas.",
     confirmPasswordLabel: "Confirmar Senha",
@@ -171,6 +181,7 @@ function AuthPage() {
     code: urlCode,
     type: urlType,
     token_hash: urlTokenHash,
+    mode: urlMode,
   } = searchParams;
   const callbackProcessedRef = useRef<boolean>(false);
 
@@ -179,7 +190,7 @@ function AuthPage() {
       const savedView = sessionStorage.getItem("bloom.auth.view");
       if (savedView === "unconfirmed") return "unconfirmed";
     }
-    return "signin";
+    return urlMode === "signup" ? "signup" : "signin";
   });
   const [confirmationErrorMsg, setConfirmationErrorMsg] = useState("");
   const [email, setEmail] = useState("");
@@ -214,6 +225,15 @@ function AuthPage() {
   });
   const [resendStatus, setResendStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
   const [resendErrorMessage, setResendErrorMessage] = useState("");
+
+  // Keep the URL in step with the login / create-account view (?mode=login|signup), so the address is
+  // shareable and a refresh reopens the same form. Callback URLs (code, token, error) are left alone.
+  useEffect(() => {
+    if (view !== "signin" && view !== "signup") return;
+    if (urlCode || urlTokenHash || urlError || urlType) return;
+    const mode = view === "signup" ? "signup" : "login";
+    if (urlMode !== mode) navigate({ to: "/auth", search: { mode }, replace: true });
+  }, [view, urlMode, urlCode, urlTokenHash, urlError, urlType, navigate]);
 
   // Persist view to sessionStorage
   useEffect(() => {
@@ -770,56 +790,40 @@ function AuthPage() {
   };
 
   return (
-    <div className="flex min-h-screen w-full bg-background font-figtree">
-      {/* Left panel - Branding (only visible on desktop) */}
-      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between bg-[#163020] p-12 text-white relative overflow-hidden select-none">
-        {/* Decorative background grid elements */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-emerald-800/40 via-transparent to-transparent pointer-events-none" />
-        <div className="absolute -left-12 -bottom-12 w-64 h-64 rounded-full bg-emerald-950/30 blur-2xl pointer-events-none" />
+    <div className="auth-immersive landing-type relative isolate min-h-screen w-full overflow-hidden bg-[#2f4114]">
+      {/* Bloom pattern over the whole screen under a green veil (approved "Imersivo" layout) */}
+      <div aria-hidden="true" className="auth-immersive-bg pointer-events-none absolute inset-0 -z-10" />
 
-        {/* Top Logo */}
-        <div className="flex items-center gap-2 relative z-10">
-          <div className="h-9 w-9 rounded-xl bg-[#F4EBE1] flex items-center justify-center shadow-md">
-            <span className="font-outfit font-extrabold text-[#163020] text-xl">B</span>
+      <div className="relative mx-auto grid min-h-screen w-full max-w-[1320px] grid-cols-1 items-center gap-[26px] px-4 pb-10 pt-[22px] lg:grid-cols-[minmax(0,1fr)_500px] lg:gap-12 lg:px-14 lg:py-10">
+        {/* Brand message */}
+        <div className="flex select-none flex-col gap-10 self-stretch text-[#f4f7ea] lg:justify-between lg:gap-0">
+          <div className="flex items-center gap-[9px]">
+            <BloomMark className="h-[30px] w-[30px] text-[#f4f7ea]" />
+            <span className="font-display text-[21px] font-bold tracking-[-0.02em]">{t.brandingTitle}</span>
           </div>
-          <span className="font-outfit font-bold text-2xl tracking-tight">{t.brandingTitle}</span>
-        </div>
-
-        {/* Center content */}
-        <div className="max-w-md my-auto relative z-10 space-y-6">
-          <h1 className="font-outfit font-extrabold text-4xl lg:text-5xl leading-tight">
-            {tr("auditUi.growYourLanguageSchool")}
-          </h1>
-          <p className="text-emerald-100/80 text-lg font-medium leading-relaxed">
-            {t.brandingSubtitle}
-          </p>
-
-          <div className="pt-8 border-t border-emerald-800/60 space-y-2">
-            <p className="text-2xl font-bold font-outfit text-[#F4EBE1]">
-              {t.brandingStatTeachers}
-            </p>
-            <p className="text-sm font-medium text-emerald-300/80 tracking-wide">
-              {t.brandingStatClasses}
-            </p>
+          <div>
+            <h1 className="m-0 max-w-[10ch] font-display text-[34px] font-extrabold leading-[0.96] tracking-[-0.045em] sm:text-[44px] lg:text-[clamp(44px,5vw,76px)]">
+              {tr("auditUi.authTitleA")} <em className="not-italic text-[#f2b58f]">{tr("auditUi.authTitleHighlight")}</em>
+            </h1>
+            <p className="mt-[18px] hidden max-w-[25rem] text-[17px] leading-[1.55] text-[rgb(244_247_234/0.78)] lg:block">{t.brandingSubtitle}</p>
+          </div>
+          <div className="hidden flex-col gap-1.5 text-[13px] text-[rgb(244_247_234/0.55)] lg:flex">
+            <span>{t.brandingStatClasses}</span>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-[#c9dd6a]" />
+              {tr("auditUi.yourDataIsProtectedWithSecureIndividual")}
+            </span>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="text-xs text-emerald-300/50 relative z-10 flex items-center gap-1.5">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          <span>
-            {tr("auditUi.yourDataIsProtectedWithSecureIndividual")}
-          </span>
-        </div>
-      </div>
-
-      {/* Right panel - Auth Forms */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 md:p-16 bg-card">
-        <div className="w-full max-w-md space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
+        {/* Auth card */}
+        <div className="auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[22px] pb-[26px] pt-[30px] shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11 lg:pb-8 lg:pt-10">
+          <div aria-hidden="true" className="auth-immersive-strip -mx-[22px] -mt-[30px] mb-6 h-2 lg:-mx-11 lg:-mt-10 lg:mb-8" />
+        <div className="w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
           {/* Header */}
-          <div className="space-y-2 text-center lg:text-left">
-            {/* Small logo on mobile */}
-            <div className="flex justify-center lg:justify-start lg:hidden mb-6">
+          <div className="space-y-2 text-left">
+            {/* Small logo (the page shows the logo above the card on every size) */}
+            <div className="hidden">
               <div className="flex items-center gap-2">
                 <div className="h-9 w-9 rounded-xl bg-[#163020] flex items-center justify-center">
                   <span className="font-outfit font-extrabold text-[#F4EBE1] text-xl">B</span>
@@ -1365,6 +1369,7 @@ function AuthPage() {
               )}
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>

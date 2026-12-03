@@ -700,3 +700,18 @@ main::-webkit-scrollbar-thumb:hover {
   .ab-floating { width: 236px; right: -28px; bottom: -22px; }
   .ab-chips { margin-top: 10px; }
 }
+
+/* ── /auth "Imersivo" (approved prototype option 4) ─────────────────────────────────────────────
+   Bloom pattern over the whole screen under a green veil, the form in a cream card. Uses the landing
+   typography scope (.landing-type); the existing form classes keep their behaviour. */
+.auth-immersive-bg { background: url("/landing/padrao-tile.webp") 0 0 / 720px auto repeat; }
+.auth-immersive-bg::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, rgb(24 34 10 / .92) 0%, rgb(24 34 10 / .7) 34%, rgb(24 34 10 / .15) 62%, rgb(24 34 10 / .35) 100%); }
+.auth-immersive-strip { background: url("/landing/padrao-tile.webp") 0 -20px / 240px auto repeat; }
+.auth-immersive .font-outfit { font-family: var(--font-display); }
+.auth-immersive .font-figtree { font-family: var(--font-sans); }
+.auth-immersive-card { color: var(--foreground); }
+@media (max-width: 1023px) {
+  .auth-immersive-bg { bottom: auto; height: 260px; }
+  .auth-immersive-bg::after { background: linear-gradient(180deg, rgb(24 34 10 / .55), rgb(24 34 10 / .2) 60%, #2f4114); }
+}
