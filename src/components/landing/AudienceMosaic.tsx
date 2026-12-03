@@ -28,10 +28,6 @@ function CardHead({ i }: { i: number }) {
   const { t } = useLanguage();
   return (
     <>
-      <div className="pq-tag">
-        <i />
-        {t(`landing.audience.items.${i}.tag`)}
-      </div>
       <h3>{t(`landing.audience.items.${i}.title`)}</h3>
       <p>{t(`landing.audience.items.${i}.text`)}</p>
     </>
@@ -172,13 +168,18 @@ export function AudienceMosaic() {
     <section id="para-quem" aria-labelledby="para-quem-titulo" className="pq scroll-mt-20">
       <div className="pq-wrap">
         <div className="pq-head">
-          <div>
-            <p className="pq-eyebrow">{t("landing.audience.eyebrow")}</p>
-            <h2 id="para-quem-titulo">
-              {t("landing.audience.titleA")} <span>{t("landing.audience.titleB")}</span>
-            </h2>
-          </div>
-          <p className="pq-lead">{t("landing.audience.lead")}</p>
+          <h2 id="para-quem-titulo">
+            {t("landing.audience.titleA")} <span>{t("landing.audience.titleB")}</span>
+          </h2>
+          {/* the supporting line as a teacher's aside, not a subtitle */}
+          <p className="pq-callout">
+            <span className="pq-callout-faces" aria-hidden="true">
+              {AVATARS.slice(0, 3).map(([label, bg]) => (
+                <i key={label} style={{ background: bg }} />
+              ))}
+            </span>
+            {t("landing.audience.lead")}
+          </p>
         </div>
 
         <ul className="pq-mosaic">

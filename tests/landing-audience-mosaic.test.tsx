@@ -65,7 +65,26 @@ describe("landing Para quem mosaic", () => {
       "Para quem já se sentiu sozinho criando tudo.",
       "Para quem está exausto de administrar tudo em 5 abas diferentes.",
       "Para quem quer apoio, troca e comunidade.",
-      "Para quem quer crescer sem perder a organização.",
+      "Para quem quer crescer com organização e tranquilidade.",
+    ]);
+    // no eyebrow or card tags; the supporting line is a speech bubble next to the title
+    expect(section.textContent).not.toContain("Para quem é");
+    expect(section.querySelector(".pq-eyebrow, .pq-tag")).toBeNull();
+    for (const tag of ["Planejar e criar", "Fora da sala", "Comunidade", "Crescer"])
+      expect(
+        [...section.querySelectorAll(".pq-card")].some((c) =>
+          c.textContent!.includes(tag + "Para"),
+        ),
+      ).toBe(false);
+    const callout = section.querySelector(".pq-head .pq-callout")!;
+    expect(callout.textContent).toBe(
+      "Professores de qualquer disciplina, com rotinas parecidas: muito trabalho fora da sala e pouca gente para dividir.",
+    );
+    // a coherent exchange: question, practical answer, shared experience
+    expect([...section.querySelectorAll(".pq-chat")].map((c) => c.textContent)).toEqual([
+      "Ana · MatemáticaComo vocês fazem a turma engajar logo no começo da aula?",
+      "Rafa · MúsicaAbro com um desafio rápido de 3 minutos. Todo mundo entra no ritmo.",
+      "Lu · InglêsFaço igual e funciona! Deixei meu modelo na biblioteca 🙂",
     ]);
     const closing = section.querySelector(".pq-closing")!;
     expect(closing.closest(".pq-mosaic")).toBeNull();
