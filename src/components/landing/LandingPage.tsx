@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { ProblemStack } from "@/components/landing/ProblemStack";
 import { initialSmartHeader, stepSmartHeader } from "@/lib/smart-header";
 import { AttentionBoard } from "@/components/landing/AttentionBoard";
+import { AudienceMosaic } from "@/components/landing/AudienceMosaic";
 import { FeatureWheel } from "@/components/landing/FeatureWheel";
 import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
 
@@ -278,32 +279,6 @@ function Benefits() {
   );
 }
 
-/* ── Audience ───────────────────────────────────────────────────────────── */
-function Audience() {
-  const { t } = useLanguage();
-  return (
-    <section id="para-quem" aria-labelledby="para-quem-titulo" className="scroll-mt-20 bg-primary-soft/45 py-24 sm:py-32">
-      <div className={cn(container, "grid gap-12 lg:grid-cols-12")}>
-        <Reveal className="lg:col-span-4">
-          <Eyebrow>{t("landing.audience.eyebrow")}</Eyebrow>
-          <h2 id="para-quem-titulo" className={cn(h2Cls, "mt-6")}>
-            <span className="block">{t("landing.audience.titleA")}</span>
-            <span className="block text-primary">{t("landing.audience.titleB")}</span>
-          </h2>
-        </Reveal>
-        <ul className="lg:col-span-7 lg:col-start-6">
-          {[0, 1, 2, 3].map((i) => (
-            <Reveal as="li" key={i} delay={i * 70} className="grid gap-2 border-t border-primary/25 py-8 last:border-b sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:gap-10">
-              <h3 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-[1.7rem]">{t(`landing.audience.items.${i}.title`)}</h3>
-              <p className="text-[17px] leading-relaxed text-foreground/70">{t(`landing.audience.items.${i}.text`)}</p>
-            </Reveal>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 /* ── Pricing (no invented prices: the price line is a dictionary value, ready for real values) ── */
 function Plan({ plan, dark = false }: { plan: "free" | "premium"; dark?: boolean }) {
   const { t } = useLanguage();
@@ -488,7 +463,7 @@ export function LandingPage() {
         <Features />
         <AttentionBoard />
         <Benefits />
-        <Audience />
+        <AudienceMosaic />
         <Pricing />
         <Faq />
         <FinalCta />
