@@ -200,13 +200,6 @@ export const landingTranslations = {
           { q: "Em quais idiomas a plataforma está disponível?", a: "A interface do Bloom está disponível em português e em inglês." },
         ],
       },
-      cta: {
-        titleA: "Seu próximo passo começa",
-        titleB: "com mais organização.",
-        text: "Organize sua rotina, acompanhe seus alunos e tenha mais clareza para fazer o seu trabalho crescer.",
-        button: "Começar com o Bloom",
-        secondary: "Já tenho uma conta",
-      },
       footer: {
         description: "A plataforma de gestão para professores: alunos, turmas, agenda, financeiro e crescimento em um só lugar.",
         product: "Navegação",
@@ -416,13 +409,6 @@ export const landingTranslations = {
           { q: "How do I get started?", a: "Create your account, follow the initial setup and start on the free plan, with up to 5 active students." },
           { q: "Which languages is the platform available in?", a: "Bloom's interface is available in Portuguese and English." },
         ],
-      },
-      cta: {
-        titleA: "Your next step starts",
-        titleB: "with more organization.",
-        text: "Organize your routine, follow your students and gain clarity to grow your work.",
-        button: "Get started with Bloom",
-        secondary: "I already have an account",
       },
       footer: {
         description: "The management platform for teachers: students, classes, schedule, finances and growth in one place.",
