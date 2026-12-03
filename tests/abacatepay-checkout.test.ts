@@ -278,6 +278,29 @@ describe("availability and return page rules", () => {
       "processing",
     );
     expect(resolveCheckoutReturnState(null, RETURN_POLL_MAX_ATTEMPTS)).toBe("timeout");
+  });
+
+  it("reports a sandbox payment as a test confirmation, without commercial access", () => {
+    const none = { source: "none", has_access: false };
+    expect(resolveCheckoutReturnState(none, 1, { status: "active", dev_mode: true })).toBe(
+      "sandbox_confirmed",
+    );
+    expect(resolveCheckoutReturnState(none, 1, { status: "pending", dev_mode: true })).toBe(
+      "processing",
+    );
+    // a production row only confirms through commercial access (source paid)
+    expect(resolveCheckoutReturnState(none, 1, { status: "active", dev_mode: false })).toBe(
+      "processing",
+    );
+    expect(
+      resolveCheckoutReturnState({ source: "paid", has_access: true }, 1, {
+        status: "active",
+        dev_mode: false,
+      }),
+    ).toBe("confirmed");
+  });
+
+  it("maps checkout errors to stable translation keys", () => {
     expect(checkoutErrorKey(new Error("CHECKOUT_ALREADY_PRO"))).toBe(
       "billingCheckout.errors.alreadyPro",
     );

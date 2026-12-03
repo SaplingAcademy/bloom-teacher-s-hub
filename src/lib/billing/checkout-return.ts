@@ -1,6 +1,6 @@
 /**
  * Pure rules of the checkout return page. The page only READS the teacher's own access
- * (my_billing_access, RLS-scoped): it never confirms a payment by itself.
+ * (my_billing_access) and own subscription row, both RLS-scoped: it never confirms a payment by itself.
  */
 export const RETURN_POLL_INTERVAL_MS = 3_000;
 /** About two minutes of polling; after that the page explains that confirmation continues in the background. */
@@ -11,13 +11,26 @@ export interface MyBillingAccess {
   has_access: boolean | null;
 }
 
-export type CheckoutReturnState = "processing" | "confirmed" | "timeout";
+/** The teacher's latest own billing_subscriptions row (RLS select-own), read-only. */
+export interface LatestOwnSubscription {
+  status: string | null;
+  dev_mode: boolean | null;
+}
 
+export type CheckoutReturnState = "processing" | "confirmed" | "sandbox_confirmed" | "timeout";
+
+/**
+ * Production payments are confirmed only by commercial access (source paid). Sandbox (Modo Teste)
+ * payments never grant commercial access, so their result is read from the teacher's own
+ * subscription row and shown as a test confirmation: no plan or permission changes.
+ */
 export function resolveCheckoutReturnState(
   access: MyBillingAccess | null,
   attempts: number,
+  latest: LatestOwnSubscription | null = null,
 ): CheckoutReturnState {
   if (access?.has_access === true && access.source === "paid") return "confirmed";
+  if (latest?.dev_mode === true && latest.status === "active") return "sandbox_confirmed";
   return attempts >= RETURN_POLL_MAX_ATTEMPTS ? "timeout" : "processing";
 }
 
