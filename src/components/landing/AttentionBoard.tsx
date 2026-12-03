@@ -171,10 +171,6 @@ export function AttentionBoard() {
                 <div className="ab-head-t">{t("landing.attention.boardTitle")}</div>
                 <div className="ab-head-d">{t("landing.attention.boardSub")}</div>
               </div>
-              <span className="ab-sync">
-                <i />
-                {t("landing.attention.badge")}
-              </span>
             </div>
             <div className="ab-rows" aria-hidden="true">
               {/* one keyed list, so a task keeps its element while entering, moving and leaving */}
@@ -226,7 +222,6 @@ export function AttentionBoard() {
           </div>
         </div>
         <div className="ab-copy">
-          <p className="ab-eyebrow">{t("landing.attention.eyebrow")}</p>
           <h2 id="atencao-titulo" className="ab-title">
             {t("landing.attention.title")}
           </h2>

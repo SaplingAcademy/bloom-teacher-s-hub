@@ -10,6 +10,7 @@ export const landingTranslations = {
       },
       nav: {
         label: "Navegação principal",
+        problem: "Desafios",
         features: "Recursos",
         audience: "Para quem",
         pricing: "Planos",
@@ -91,12 +92,10 @@ export const landingTranslations = {
         ],
       },
       attention: {
-        eyebrow: "Bloom no dia a dia",
         title: "A Bloom organiza o que precisa da sua atenção.",
         sub: "Contratos, planos de aula, finanças, workspace e comunidade viram próximas ações claras — na ordem em que importam.",
         boardTitle: "Sua rotina, organizada",
         boardSub: "Terça-feira · prioridades em destaque",
-        badge: "Exemplo de rotina",
         boardAria: "Exemplo ilustrativo de uma rotina: tarefas de contratos, aulas, cobranças, materiais, workspace e comunidade, com as que precisam de atenção em destaque.",
         done: "Concluído",
         doneOf: "{done} de {total}",
@@ -228,6 +227,7 @@ export const landingTranslations = {
       },
       nav: {
         label: "Main navigation",
+        problem: "Challenges",
         features: "Features",
         audience: "Who it's for",
         pricing: "Plans",
@@ -309,12 +309,10 @@ export const landingTranslations = {
         ],
       },
       attention: {
-        eyebrow: "Bloom day to day",
         title: "Bloom organizes what needs your attention.",
         sub: "Contracts, lesson plans, finances, workspace and community become clear next steps — in the order that matters.",
         boardTitle: "Your routine, organized",
         boardSub: "Tuesday · priorities first",
-        badge: "Example routine",
         boardAria: "Illustrative example of a routine: contract, lesson, billing, material, workspace and community tasks, with the ones that need attention highlighted.",
         done: "Done",
         doneOf: "{done} of {total}",

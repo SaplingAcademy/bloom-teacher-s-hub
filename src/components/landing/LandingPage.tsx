@@ -28,6 +28,8 @@ const SECTIONS = [
   { id: "planos", key: "pricing" },
   { id: "duvidas", key: "faq" },
 ] as const;
+/** Main menu (desktop and mobile): the problem section first, then the sections above (the footer keeps SECTIONS). */
+const MENU = [{ id: "desafios", key: "problem" }, ...SECTIONS] as const;
 
 
 const container = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
@@ -180,7 +182,7 @@ function Header() {
         </a>
         <nav aria-label={t("landing.nav.label")} className="hidden lg:block">
           <ul className="flex items-center gap-8">
-            {SECTIONS.map((s) => (
+            {MENU.map((s) => (
               <li key={s.id}>
                 <a href={`#${s.id}`} className={cn("text-[15px] font-medium transition-colors focus-visible:outline-none", onDark ? "text-[rgb(238_242_228/0.72)] hover:text-[#eef2e4] focus-visible:text-[#eef2e4]" : "text-foreground/70 hover:text-foreground focus-visible:text-foreground")}>
                   {t(`landing.nav.${s.key}`)}
@@ -214,7 +216,7 @@ function Header() {
             </SheetHeader>
             <nav aria-label={t("landing.nav.label")} className="mt-8 flex-1">
               <ul className="space-y-1">
-                {SECTIONS.map((s) => (
+                {MENU.map((s) => (
                   <li key={s.id}>
                     <SheetClose asChild>
                       <a href={`#${s.id}`} className="block rounded-xl px-3 py-3 font-display text-2xl font-semibold text-foreground transition-colors hover:bg-secondary">

@@ -211,7 +211,9 @@ export function ProblemStack() {
   };
 
   return (
-    <section aria-labelledby="problema-titulo" className="ps">
+    // id "desafios": stable anchor for the menu. The section top is where the stage sticks with the
+    // first card, and the title sits below the header's height, so it lands clear of the smart header.
+    <section id="desafios" aria-labelledby="problema-titulo" className="ps">
       <div ref={trackRef} className="ps-track" data-testid="problem-stack-track">
         <div ref={stageRef} className="ps-stage">
           <div aria-hidden="true">
