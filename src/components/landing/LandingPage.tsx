@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  Check,
   Menu,
   Plus,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import { AttentionBoard } from "@/components/landing/AttentionBoard";
 import { AudienceMosaic } from "@/components/landing/AudienceMosaic";
 import { FeatureWheel } from "@/components/landing/FeatureWheel";
 import { LandingTimeHero } from "@/components/landing/LandingTimeHero";
+import { ProPlanCard, SchoolsPlanCard } from "@/components/landing/PricingPlans";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Public landing page. Every string comes from the landing dictionary through t();
@@ -37,16 +37,6 @@ const btnPrimary =
 const eyebrowCls = "text-[13px] font-semibold uppercase tracking-[0.16em] text-accent";
 const h2Cls = "font-display text-[2.15rem] font-bold leading-[1.06] tracking-[-0.025em] text-foreground sm:text-5xl";
 
-/** Optional dictionary value: t() returns the key itself when it is missing. */
-function useOptionalText() {
-  const { t } = useLanguage();
-  return (key: string) => {
-    const value = t(key);
-    return value === key ? "" : value;
-  };
-}
-
-/** Adds `is-visible` once the element enters the viewport (one-shot). */
 function Reveal({ children, className, delay = 0, as: Tag = "div" }: { children: ReactNode; className?: string; delay?: number; as?: "div" | "li" | "section" }) {
   const ref = useRef<HTMLElement | null>(null);
   const [visible, setVisible] = useState(false);
@@ -280,43 +270,7 @@ function Benefits() {
   );
 }
 
-/* ── Pricing (no invented prices: the price line is a dictionary value, ready for real values) ── */
-function Plan({ plan, dark = false }: { plan: "free" | "premium"; dark?: boolean }) {
-  const { t } = useLanguage();
-  const note = useOptionalText()(`landing.pricing.${plan}.note`);
-  return (
-    <div className={cn(
-      "flex h-full flex-col rounded-[1.75rem] p-8 sm:p-10",
-      dark ? "bg-sidebar text-sidebar-foreground" : "border border-border bg-card text-foreground",
-    )}>
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-2xl font-bold">{t(`landing.pricing.${plan}.name`)}</h3>
-        {dark && <BloomMark className="h-7 w-7 text-sidebar-primary" />}
-      </div>
-      <p className={cn("mt-2 text-[15px]", dark ? "text-sidebar-foreground/70" : "text-foreground/65")}>{t(`landing.pricing.${plan}.tagline`)}</p>
-      <p className={cn("mt-8 font-display text-4xl font-bold tracking-tight", dark && "text-sidebar-foreground")}>{t(`landing.pricing.${plan}.price`)}</p>
-      <ul className="mt-8 flex-1 space-y-3.5">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <li key={i} className="flex gap-3 text-[15px] leading-snug">
-            <Check className={cn("mt-0.5 h-4 w-4 shrink-0", dark ? "text-sidebar-primary" : "text-primary")} aria-hidden="true" />
-            <span className={dark ? "text-sidebar-foreground/85" : "text-foreground/80"}>{t(`landing.pricing.${plan}.items.${i}`)}</span>
-          </li>
-        ))}
-      </ul>
-      {note && <p className={cn("mt-8 text-sm", dark ? "text-sidebar-foreground/60" : "text-foreground/55")}>{note}</p>}
-      <Link
-        to="/auth" search={{ mode: "signup" }}
-        className={cn(
-          "mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition-[transform,background-color] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2",
-          dark ? "bg-[#F4EBE1] text-sidebar hover:bg-white focus-visible:ring-sidebar-primary" : "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring",
-        )}
-      >
-        {t(`landing.pricing.${plan}.cta`)}
-      </Link>
-    </div>
-  );
-}
-
+/* ── Pricing: Bloom Pro (prices from src/lib/billing/pro-plan.ts) and Bloom Escolas (on request) ── */
 function Pricing() {
   const { t } = useLanguage();
   return (
@@ -331,8 +285,8 @@ function Pricing() {
           <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-foreground/70">{t("landing.pricing.lead")}</p>
         </Reveal>
         <div className="mx-auto mt-14 grid max-w-4xl gap-6 md:grid-cols-2">
-          <Reveal><Plan plan="free" /></Reveal>
-          <Reveal delay={100}><Plan plan="premium" dark /></Reveal>
+          <Reveal className="h-full"><ProPlanCard /></Reveal>
+          <Reveal className="h-full" delay={100}><SchoolsPlanCard /></Reveal>
         </div>
       </div>
     </section>

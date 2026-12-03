@@ -24,3 +24,24 @@ export const BLOOM_PRO_PRODUCTION_PRODUCT_IDS: Record<BloomProPaymentMethod, str
   PIX: "prod_erFbrxwRQZGZSuAS1hFWFCuE",
   CARD: "prod_q3fKhHufFURQ1STWTgbGsq0G",
 };
+
+/** Monthly difference between card and Pix Automático, derived from the two prices above. */
+export const PIX_MONTHLY_SAVINGS_CENTS =
+  BLOOM_PRO_MONTHLY_PRICE_CENTS.CARD - BLOOM_PRO_MONTHLY_PRICE_CENTS.PIX;
+
+/**
+ * `?metodo=` on /assinatura: a display preference only (it highlights a payment option). It never
+ * creates a checkout; the teacher still clicks to subscribe and the server decides availability.
+ */
+const METHOD_PARAMS = { pix: "PIX", cartao: "CARD" } as const;
+export type PaymentMethodParam = keyof typeof METHOD_PARAMS;
+
+export function paymentMethodFromParam(value: unknown): BloomProPaymentMethod | null {
+  if (value === "pix") return METHOD_PARAMS.pix;
+  if (value === "cartao") return METHOD_PARAMS.cartao;
+  return null;
+}
+
+export function paymentMethodToParam(method: BloomProPaymentMethod): PaymentMethodParam {
+  return method === "PIX" ? "pix" : "cartao";
+}

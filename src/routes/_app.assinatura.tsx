@@ -1,11 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ProCheckoutPage } from "@/components/bloom/billing/ProCheckoutPage";
+import {
+  paymentMethodFromParam,
+  paymentMethodToParam,
+  type PaymentMethodParam,
+} from "@/lib/billing/pro-plan";
 
-// Sandbox checkout: not linked from menus; the server only allows configured testers.
+// Bloom Pro subscription page: not linked from menus; the server decides who may subscribe.
+// `?metodo=pix|cartao` only highlights the preferred payment option (it never starts a checkout).
 export const Route = createFileRoute("/_app/assinatura")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { metodo?: PaymentMethodParam } => {
+    const method = paymentMethodFromParam(search.metodo);
+    return method ? { metodo: paymentMethodToParam(method) } : {};
+  },
   head: () => ({
     meta: [{ title: "Bloom Pro · Assinatura" }, { name: "robots", content: "noindex" }],
   }),
-  component: ProCheckoutPage,
+  component: AssinaturaRoute,
 });
+
+function AssinaturaRoute() {
+  const { metodo } = Route.useSearch();
+  return <ProCheckoutPage preferredMethod={paymentMethodFromParam(metodo)} />;
+}
