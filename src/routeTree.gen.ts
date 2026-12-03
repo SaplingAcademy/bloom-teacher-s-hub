@@ -18,6 +18,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppAcademyRouteImport } from './routes/_app.academy'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as AppAssinaturaRouteImport } from './routes/_app.assinatura'
 import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
 import { Route as AppCommunityRouteImport } from './routes/_app.community'
 import { Route as AppFinanceRouteImport } from './routes/_app.finance'
@@ -32,6 +33,7 @@ import { Route as AppResourcesRouteImport } from './routes/_app.resources'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppStudentsRouteImport } from './routes/_app.students'
 import { Route as AppWorkspaceRouteImport } from './routes/_app.workspace'
+import { Route as AppAssinaturaRetornoRouteImport } from './routes/_app.assinatura_.retorno'
 import { Route as AppCommunityContactsRouteImport } from './routes/_app.community_.contacts'
 import { Route as AppPlacementTemplateIdRouteImport } from './routes/_app.placement_.$templateId'
 import { Route as AppWorkspaceIndexRouteImport } from './routes/_app.workspace.index'
@@ -88,6 +90,11 @@ const AppAcademyRoute = AppAcademyRouteImport.update({
 const AppAdminRoute = AppAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAssinaturaRoute = AppAssinaturaRouteImport.update({
+  id: '/assinatura',
+  path: '/assinatura',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCalendarRoute = AppCalendarRouteImport.update({
@@ -158,6 +165,11 @@ const AppStudentsRoute = AppStudentsRouteImport.update({
 const AppWorkspaceRoute = AppWorkspaceRouteImport.update({
   id: '/workspace',
   path: '/workspace',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAssinaturaRetornoRoute = AppAssinaturaRetornoRouteImport.update({
+  id: '/assinatura_/retorno',
+  path: '/assinatura/retorno',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCommunityContactsRoute = AppCommunityContactsRouteImport.update({
@@ -240,6 +252,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/academy': typeof AppAcademyRoute
   '/admin': typeof AppAdminRoute
+  '/assinatura': typeof AppAssinaturaRoute
   '/calendar': typeof AppCalendarRoute
   '/community': typeof AppCommunityRoute
   '/finance': typeof AppFinanceRoute
@@ -254,6 +267,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/students': typeof AppStudentsRoute
   '/workspace': typeof AppWorkspaceRouteWithChildren
+  '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
   '/placement/$templateId': typeof AppPlacementTemplateIdRoute
   '/workspace/mural': typeof AppWorkspaceMuralRoute
@@ -276,6 +290,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/academy': typeof AppAcademyRoute
   '/admin': typeof AppAdminRoute
+  '/assinatura': typeof AppAssinaturaRoute
   '/calendar': typeof AppCalendarRoute
   '/community': typeof AppCommunityRoute
   '/finance': typeof AppFinanceRoute
@@ -290,6 +305,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRoute
   '/students': typeof AppStudentsRoute
   '/': typeof AppIndexRoute
+  '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
   '/placement/$templateId': typeof AppPlacementTemplateIdRoute
   '/workspace/mural': typeof AppWorkspaceMuralRoute
@@ -314,6 +330,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/_app/academy': typeof AppAcademyRoute
   '/_app/admin': typeof AppAdminRoute
+  '/_app/assinatura': typeof AppAssinaturaRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/community': typeof AppCommunityRoute
   '/_app/finance': typeof AppFinanceRoute
@@ -329,6 +346,7 @@ export interface FileRoutesById {
   '/_app/students': typeof AppStudentsRoute
   '/_app/workspace': typeof AppWorkspaceRouteWithChildren
   '/_app/': typeof AppIndexRoute
+  '/_app/assinatura_/retorno': typeof AppAssinaturaRetornoRoute
   '/_app/community_/contacts': typeof AppCommunityContactsRoute
   '/_app/placement_/$templateId': typeof AppPlacementTemplateIdRoute
   '/_app/workspace/mural': typeof AppWorkspaceMuralRoute
@@ -354,6 +372,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/academy'
     | '/admin'
+    | '/assinatura'
     | '/calendar'
     | '/community'
     | '/finance'
@@ -368,6 +387,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/students'
     | '/workspace'
+    | '/assinatura/retorno'
     | '/community/contacts'
     | '/placement/$templateId'
     | '/workspace/mural'
@@ -390,6 +410,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/academy'
     | '/admin'
+    | '/assinatura'
     | '/calendar'
     | '/community'
     | '/finance'
@@ -404,6 +425,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/students'
     | '/'
+    | '/assinatura/retorno'
     | '/community/contacts'
     | '/placement/$templateId'
     | '/workspace/mural'
@@ -427,6 +449,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/_app/academy'
     | '/_app/admin'
+    | '/_app/assinatura'
     | '/_app/calendar'
     | '/_app/community'
     | '/_app/finance'
@@ -442,6 +465,7 @@ export interface FileRouteTypes {
     | '/_app/students'
     | '/_app/workspace'
     | '/_app/'
+    | '/_app/assinatura_/retorno'
     | '/_app/community_/contacts'
     | '/_app/placement_/$templateId'
     | '/_app/workspace/mural'
@@ -530,6 +554,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/assinatura': {
+      id: '/_app/assinatura'
+      path: '/assinatura'
+      fullPath: '/assinatura'
+      preLoaderRoute: typeof AppAssinaturaRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/calendar': {
@@ -628,6 +659,13 @@ declare module '@tanstack/react-router' {
       path: '/workspace'
       fullPath: '/workspace'
       preLoaderRoute: typeof AppWorkspaceRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/assinatura_/retorno': {
+      id: '/_app/assinatura_/retorno'
+      path: '/assinatura/retorno'
+      fullPath: '/assinatura/retorno'
+      preLoaderRoute: typeof AppAssinaturaRetornoRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/community_/contacts': {
@@ -749,6 +787,7 @@ const AppWorkspaceRouteWithChildren = AppWorkspaceRoute._addFileChildren(
 interface AppRouteChildren {
   AppAcademyRoute: typeof AppAcademyRoute
   AppAdminRoute: typeof AppAdminRoute
+  AppAssinaturaRoute: typeof AppAssinaturaRoute
   AppCalendarRoute: typeof AppCalendarRoute
   AppCommunityRoute: typeof AppCommunityRoute
   AppFinanceRoute: typeof AppFinanceRoute
@@ -764,6 +803,7 @@ interface AppRouteChildren {
   AppStudentsRoute: typeof AppStudentsRoute
   AppWorkspaceRoute: typeof AppWorkspaceRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppAssinaturaRetornoRoute: typeof AppAssinaturaRetornoRoute
   AppCommunityContactsRoute: typeof AppCommunityContactsRoute
   AppPlacementTemplateIdRoute: typeof AppPlacementTemplateIdRoute
   AppAcademyCourseCourseIdRoute: typeof AppAcademyCourseCourseIdRoute
@@ -775,6 +815,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAcademyRoute: AppAcademyRoute,
   AppAdminRoute: AppAdminRoute,
+  AppAssinaturaRoute: AppAssinaturaRoute,
   AppCalendarRoute: AppCalendarRoute,
   AppCommunityRoute: AppCommunityRoute,
   AppFinanceRoute: AppFinanceRoute,
@@ -790,6 +831,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStudentsRoute: AppStudentsRoute,
   AppWorkspaceRoute: AppWorkspaceRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppAssinaturaRetornoRoute: AppAssinaturaRetornoRoute,
   AppCommunityContactsRoute: AppCommunityContactsRoute,
   AppPlacementTemplateIdRoute: AppPlacementTemplateIdRoute,
   AppAcademyCourseCourseIdRoute: AppAcademyCourseCourseIdRoute,

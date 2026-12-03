@@ -285,6 +285,14 @@ describe("handleAbacatePayWebhook", () => {
     expect(ignored.status).toBe(200);
   });
 
+  it("never reads a period for trial_started: Bloom has no free trial and the database ignores it", async () => {
+    const d = deps("ignored_trial_not_offered");
+    const res = await handleAbacatePayWebhook(delivery(asTestMode(events.trial_started_card)), d);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ outcome: "ignored_trial_not_offered" });
+    expect(d.fetchSubscription).not.toHaveBeenCalled();
+  });
+
   it("does not read the period for a payment failure (grace is computed from the stored cycle)", async () => {
     const d = deps("grace_started");
     const res = await handleAbacatePayWebhook(delivery(asTestMode(derivedPixPaymentFailed)), d);

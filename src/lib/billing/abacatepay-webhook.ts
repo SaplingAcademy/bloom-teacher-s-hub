@@ -63,10 +63,13 @@ export const SUBSCRIPTION_EVENT_TYPES = [
 ] as const;
 export type SubscriptionEventType = (typeof SUBSCRIPTION_EVENT_TYPES)[number];
 
-/** Events whose processing needs the paid cycle, read back from GET /subscriptions/get. */
+/**
+ * Events whose processing needs the paid cycle, read back from GET /subscriptions/get.
+ * trial_started is absent on purpose: Bloom offers no free trial, so the database ignores it
+ * (no access without a paid charge) and there is no period to read.
+ */
 export const EVENTS_NEEDING_PERIOD: ReadonlySet<SubscriptionEventType> = new Set([
   "subscription.completed",
-  "subscription.trial_started",
   "subscription.renewed",
   "subscription.cancelled",
 ]);

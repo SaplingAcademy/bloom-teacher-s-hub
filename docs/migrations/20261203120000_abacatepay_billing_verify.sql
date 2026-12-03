@@ -35,6 +35,8 @@ select 'funções de escrita só para service_role',
        and not has_function_privilege('anon', 'public.billing_apply_event(jsonb)', 'execute')
        and not has_function_privilege('authenticated', 'public.billing_register_checkout(uuid, text, text, text, integer, boolean)', 'execute')
        and not has_function_privilege('authenticated', 'public.billing_teacher_access(uuid, timestamptz)', 'execute')
+       and not has_function_privilege('authenticated', 'public.billing_process_event(text)', 'execute')
+       and not has_function_privilege('anon', 'public.billing_process_event(text)', 'execute')
        and has_function_privilege('service_role', 'public.billing_apply_event(jsonb)', 'execute')
 union all
 select 'my_billing_access só para authenticated',
@@ -45,3 +47,10 @@ select 'checkout e assinatura únicos (idempotência)',
        exists (select 1 from pg_constraint where conname = 'billing_subscriptions_provider_checkout_id_key')
        and exists (select 1 from pg_constraint where conname = 'billing_subscriptions_provider_subscription_id_key')
        and exists (select 1 from pg_constraint where conname = 'billing_events_pkey');
+-- (continuação) as linhas abaixo também devem retornar ok = true
+select 'eventos guardam parâmetros para reprocessar' as item,
+       exists (select 1 from information_schema.columns where table_schema = 'public'
+                 and table_name = 'billing_events' and column_name = 'params') as ok
+union all
+select 'carência só no Pix (5 dias) e nenhuma no cartão',
+       public.billing_grace_days('PIX') = 5 and public.billing_grace_days('CARD') = 0;

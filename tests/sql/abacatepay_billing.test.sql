@@ -129,7 +129,7 @@ select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cancel_reenvio'
 select pg_temp.expect(public.billing_register_checkout('00000000-0000-0000-0000-00000000000a', 'bill_Nova_assinatura_A', null, 'CARD', 8900, false) is not null, 'Novo checkout no cartão');
 select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_reativa', 'subscription.completed', '2027-01-05T10:00:00Z',
   'bill_Nova_assinatura_A', 'subs_Nova_assinatura_A', '{"method":"CARD","amount_cents":8900,"period_start":"2027-01-05T10:00:00Z","period_end":"2027-02-05T10:00:00Z"}'))->>'outcome' = 'activated', 'Nova assinatura ativa');
-select pg_temp.expect((select has_access and effective_status = 'active' and access_until = '2027-02-10T10:00:00Z' from public.billing_teacher_access('00000000-0000-0000-0000-00000000000a', '2027-01-10')),
+select pg_temp.expect((select has_access and effective_status = 'active' and access_until = '2027-02-05T10:00:00Z' from public.billing_teacher_access('00000000-0000-0000-0000-00000000000a', '2027-01-10')),
   'Acesso vem da assinatura nova; histórico da cancelada preservado');
 
 \echo '--- Cartão: tentativas esgotadas (exemplos oficiais)'
@@ -137,12 +137,62 @@ select pg_temp.expect(public.billing_register_checkout('00000000-0000-0000-0000-
 select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_taQArRTApemxwcbw5EJeF3hS', 'subscription.completed', '2026-10-01T12:00:04.512Z',
   'bill_Nm8bV6cX4zL2kJ0hG8fD6sA4', 'subs_tAFqDWBhcEYTjQh2K0ZYDHau', '{"period_start":"2026-10-01T12:00:04Z","period_end":"2026-11-01T12:00:04Z","next_charge_at":"2026-11-01T12:00:04Z"}'))->>'outcome' = 'activated', 'Cartão ativo');
 select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_Fr3tG5yH7uJ9iK1oL3pZ5xC7', 'subscription.payment_failed', '2026-11-01T12:00:05.118Z',
-  'bill_Nm8bV6cX4zL2kJ0hG8fD6sA4', 'subs_tAFqDWBhcEYTjQh2K0ZYDHau'))->>'outcome' = 'grace_started', 'Falha no cartão inicia carência');
-select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_Cx7vB9nM1qW3eR5tY7uI9oP1', 'subscription.cancelled', '2026-11-03T12:00:07.415Z',
-  'bill_Nm8bV6cX4zL2kJ0hG8fD6sA4', 'subs_tAFqDWBhcEYTjQh2K0ZYDHau', '{"cancel_policy":"NOW","cancelled_due_to":"max_payment_retries_exceeded","canceled_at":"2026-11-03T12:00:07.415Z"}'))->>'outcome' = 'cancelled',
+  'bill_Nm8bV6cX4zL2kJ0hG8fD6sA4', 'subs_tAFqDWBhcEYTjQh2K0ZYDHau'))->>'outcome' = 'card_payment_failed', 'Falha no cartão é registrada sem carência do Bloom');
+select pg_temp.expect((select status = 'active' and grace_until is null and last_payment_failed_at is not null from public.billing_subscriptions where provider_subscription_id = 'subs_tAFqDWBhcEYTjQh2K0ZYDHau'),
+  'Cartão recusado não entra em grace');
+select pg_temp.expect((select effective_status = 'suspended' and not has_access and access_until = '2026-11-01T12:00:04Z' from public.billing_teacher_access('00000000-0000-0000-0000-00000000000c', '2026-11-02')),
+  'Cartão sem renovação paga: suspenso no vencimento (os 5 dias são só do Pix)');
+select pg_temp.expect(public.billing_effective_status('active', 'CARD', null, '2026-11-01', '2026-11-01T00:00:01Z') = 'suspended'
+  and public.billing_effective_status('active', 'PIX', null, '2026-11-01', '2026-11-01T00:00:01Z') = 'grace'
+  and public.billing_effective_status('grace', 'CARD', '2026-11-06', '2026-11-01', '2026-11-02') = 'suspended',
+  'Cálculo: carência existe só para PIX');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cartao_retentativa_ok', 'subscription.renewed', '2026-11-02T12:00:05Z',
+  'bill_Nm8bV6cX4zL2kJ0hG8fD6sA4', 'subs_tAFqDWBhcEYTjQh2K0ZYDHau', '{"period_start":"2026-11-01T12:00:04Z","period_end":"2026-12-01T12:00:04Z"}'))->>'outcome' = 'renewed', 'Retentativa paga no cartão é aplicada');
+select pg_temp.expect((select has_access from public.billing_teacher_access('00000000-0000-0000-0000-00000000000c', '2026-11-02T13:00:00Z')), 'Retentativa paga no cartão regulariza');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cartao_falha_dez', 'subscription.payment_failed', '2026-12-01T12:00:05Z',
+  'bill_Nm8bV6cX4zL2kJ0hG8fD6sA4', 'subs_tAFqDWBhcEYTjQh2K0ZYDHau'))->>'outcome' = 'card_payment_failed', 'Nova falha no cartão no ciclo seguinte');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_Cx7vB9nM1qW3eR5tY7uI9oP1', 'subscription.cancelled', '2026-12-03T12:00:07.415Z',
+  'bill_Nm8bV6cX4zL2kJ0hG8fD6sA4', 'subs_tAFqDWBhcEYTjQh2K0ZYDHau', '{"cancel_policy":"NOW","cancelled_due_to":"max_payment_retries_exceeded","canceled_at":"2026-12-03T12:00:07.415Z"}'))->>'outcome' = 'cancelled',
   'Tentativas esgotadas cancelam');
-select pg_temp.expect((select effective_status = 'cancelled' and not has_access from public.billing_teacher_access('00000000-0000-0000-0000-00000000000c', '2026-11-04')),
+select pg_temp.expect((select effective_status = 'cancelled' and not has_access from public.billing_teacher_access('00000000-0000-0000-0000-00000000000c', '2026-12-04')),
   'Período não pago: sem acesso (não volta para free, fica cancelada)');
+
+\echo '--- trial_started não libera acesso (o Bloom não oferece período gratuito)'
+select pg_temp.expect(public.billing_register_checkout('00000000-0000-0000-0000-00000000000c', 'bill_Com_teste_gratis', null, 'CARD', 8900, false) is not null, 'Checkout no cartão registrado para C');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_trQ1wE3rT5yU7iO9pA1sD3fG', 'subscription.trial_started', '2027-01-04T18:38:28.573Z',
+  'bill_Com_teste_gratis', 'subs_Teste_gratis', '{"method":"CARD","amount_cents":4990,"period_start":"2027-01-04T18:38:28Z","period_end":"2027-02-04T18:38:28Z"}'))->>'outcome' = 'ignored_trial_not_offered',
+  'trial_started (exemplo oficial) é ignorado');
+select pg_temp.expect((select status = 'pending' and provider_subscription_id is null and activated_at is null from public.billing_subscriptions where provider_checkout_id = 'bill_Com_teste_gratis'),
+  'O checkout segue pendente, sem assinatura ativa');
+select pg_temp.expect((select not has_access from public.billing_teacher_access('00000000-0000-0000-0000-00000000000c', '2027-01-10')), 'Sem cobrança paga, sem acesso');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_primeira_cobranca_pos_teste', 'subscription.renewed', '2027-02-04T18:38:30Z',
+  'bill_Com_teste_gratis', 'subs_Teste_gratis', '{"period_start":"2027-02-04T18:38:28Z","period_end":"2027-03-04T18:38:28Z"}'))->>'outcome' = 'activated',
+  'Só a primeira cobrança paga ativa');
+
+\echo '--- Evento antes do registro do checkout: guardado e reprocessado'
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cedo_1', 'subscription.completed', '2027-03-01T10:00:00Z',
+  'bill_Registrado_depois', 'subs_Registrado_depois', '{"method":"PIX","period_start":"2027-03-01T10:00:00Z","period_end":"2027-04-01T10:00:00Z","next_charge_at":"2027-04-01T10:00:00Z"}'))->>'outcome' = 'unknown_checkout',
+  'Contratação de checkout ainda não registrado fica sem dono');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cedo_2', 'subscription.renewed', '2027-04-01T10:00:00Z',
+  'bill_Registrado_depois', 'subs_Registrado_depois', '{"period_start":"2027-04-01T10:00:00Z","period_end":"2027-05-01T10:00:00Z","next_charge_at":"2027-05-01T10:00:00Z"}'))->>'outcome' = 'unknown_checkout',
+  'Renovação também fica guardada');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cedo_1', 'subscription.completed', '2027-03-01T10:00:00Z',
+  'bill_Registrado_depois', 'subs_Registrado_depois'))->>'outcome' = 'unknown_checkout', 'Retentativa de evento sem dono é tentada de novo (não vira duplicate)');
+select pg_temp.expect((select params->>'period_end' = '2027-04-01T10:00:00Z' from public.billing_events where event_id = 'log_cedo_1'), 'Retentativa não sobrescreve os parâmetros da primeira entrega');
+select pg_temp.expect(public.billing_register_checkout('00000000-0000-0000-0000-00000000000c', 'bill_Registrado_depois', null, 'PIX', 7880, false) is not null, 'Registro do checkout');
+select pg_temp.expect((select bool_and(outcome in ('activated', 'renewed')) and bool_and(teacher_id = '00000000-0000-0000-0000-00000000000c') and count(*) = 2
+  from public.billing_events where event_id in ('log_cedo_1', 'log_cedo_2')), 'Registro reprocessa os eventos guardados, na ordem');
+select pg_temp.expect((select status = 'active' and current_period_end = '2027-05-01T10:00:00Z' and provider_subscription_id = 'subs_Registrado_depois'
+  from public.billing_subscriptions where provider_checkout_id = 'bill_Registrado_depois'), 'Assinatura ativa com o período mais recente');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cedo_1', 'subscription.completed', '2027-03-01T10:00:00Z',
+  'bill_Registrado_depois', 'subs_Registrado_depois'))->>'outcome' = 'duplicate', 'Depois de aplicado, a retentativa é duplicate');
+select pg_temp.expect(public.billing_register_checkout('00000000-0000-0000-0000-00000000000c', 'bill_Registrado_depois', null, 'PIX', 7880, false) is not null, 'Registrar de novo é aceito');
+select pg_temp.expect((select current_period_end = '2027-05-01T10:00:00Z' from public.billing_subscriptions where provider_checkout_id = 'bill_Registrado_depois'), 'Registrar de novo não reaplica nada');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_cedo_dev', 'subscription.completed', '2027-03-02T10:00:00Z',
+  'bill_Outro_ambiente', 'subs_Outro_ambiente', '{}', true))->>'outcome' = 'unknown_checkout', 'Evento do Modo Teste sem dono');
+select pg_temp.expect(public.billing_register_checkout('00000000-0000-0000-0000-00000000000c', 'bill_Outro_ambiente', null, 'PIX', 7880, false) is not null, 'Checkout de produção registrado');
+select pg_temp.expect((select outcome = 'environment_mismatch' from public.billing_events where event_id = 'log_cedo_dev')
+  and (select status = 'pending' from public.billing_subscriptions where provider_checkout_id = 'bill_Outro_ambiente'), 'Reprocessamento mantém as checagens (Modo Teste x produção)');
 
 \echo '--- Pro manual'
 select pg_temp.expect((select source = 'manual' and has_access and access_until is null from public.billing_teacher_access('00000000-0000-0000-0000-00000000000b', '2030-01-01')),
@@ -159,5 +209,5 @@ reset role;
 select pg_temp.expect((select plan = 'free' and access_source is null from public.teacher_subscriptions where teacher_id = '00000000-0000-0000-0000-00000000000a'),
   'A não se concede Pro manual (RLS existente bloqueia o UPDATE)');
 set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
-select pg_temp.expect((select count(*) = 1 from public.billing_subscriptions), 'C vê só a própria');
+select pg_temp.expect((select count(*) = 4 and bool_and(teacher_id = '00000000-0000-0000-0000-00000000000c') from public.billing_subscriptions), 'C vê só as próprias');
 reset role;
