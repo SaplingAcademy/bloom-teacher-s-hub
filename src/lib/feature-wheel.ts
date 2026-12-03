@@ -154,14 +154,45 @@ export function featureWheelItemPose(
   };
 }
 
-/** Scroll position (page Y) where feature i rests, for the indicator buttons. */
-export function featureWheelRestY(
-  i: number,
-  count: number,
-  trackTop: number,
-  trackHeight: number,
-  viewport: number,
-): number {
-  const span = Math.max(0, trackHeight - viewport);
-  return trackTop + (count <= 1 ? 0 : (i / (count - 1)) * span);
+/**
+ * Entry and exit of the wheel, driven by the real scroll (never by a timer). The track reserves a short
+ * sticky stretch at each end (EDGE of the viewport) on top of the features' steps. The entry starts while
+ * the section is still arriving (LEAD of the viewport before the stage sticks) and ends after the first
+ * stretch; the exit mirrors it after the last feature, ending once the stage has scrolled LEAD away.
+ */
+export const FEATURE_WHEEL_EDGE = 0.25;
+const LEAD = 0.35;
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+/**
+ * For `scrolled` px past the track's top (negative while it is still arriving, above `span` once the
+ * stage has unstuck), `span` = track height − viewport: the features' progress (fed to
+ * featureWheelTarget, which clamps it) and how revealed the wheel is (0 hidden … 1 in place).
+ */
+export function featureWheelScroll(scrolled: number, span: number, viewport: number) {
+  const edge = viewport * FEATURE_WHEEL_EDGE;
+  const lead = viewport * LEAD;
+  const inner = span - 2 * edge;
+  const enter = clamp01((scrolled + lead) / (edge + lead));
+  const exit = clamp01((scrolled - (span - edge)) / (edge + lead));
+  return {
+    progress: inner > 0 ? (scrolled - edge) / inner : 0,
+    reveal: Math.min(enter, 1 - exit),
+  };
+}
+
+/**
+ * Wheel pose for a reveal in [0, 1]: slid out past the left edge of the screen (the whole wheel, badges
+ * and marker included), faded and lightly blurred, its rings turned back a little like a disc rolling
+ * in. At 1 it is exactly in place, fully opaque and sharp.
+ */
+export function featureWheelRevealPose(reveal: number, layout: FeatureWheelLayout) {
+  const r = smooth(clamp01(reveal));
+  const extent = layout.mobile ? layout.disk + 20 : layout.R + layout.size * 0.75 + 40;
+  return {
+    x: -(1 - r) * (layout.cx + extent),
+    opacity: r,
+    blur: (1 - r) * 10,
+    turn: -(1 - r) * 72,
+  };
 }

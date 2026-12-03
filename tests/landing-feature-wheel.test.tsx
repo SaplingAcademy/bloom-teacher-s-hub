@@ -80,38 +80,35 @@ describe("landing Recursos feature wheel", () => {
     expect(sec.querySelector(".ab-board")!.getAttribute("aria-label")).toMatch(/^Exemplo ilustrativo/);
   });
 
-  it("uses the new title and drops the two previous sentences", () => {
-    expect(section().getAttribute("aria-label")).toBe("Tudo que você e sua rotina precisam");
-    expect(section().querySelector(".fw-title")!.textContent).toBe("Tudo que você e sua rotina precisam");
-    expect(host.textContent).not.toContain("Tudo o que a sua rotina pede.");
-    expect(host.textContent).not.toContain("Nada que ela não precise.");
+  it("uses the new lowercase title, without the decorative line, hint or progress indicator", () => {
+    expect(section().getAttribute("aria-label")).toBe("e a gente te ajuda a resolver:");
+    expect(section().querySelector(".fw-title")!.textContent).toBe("e a gente te ajuda a resolver:");
+    expect(section().querySelector(".fw-mtitle h2")!.textContent).toBe("e a gente te ajuda a resolver:");
+    expect(host.textContent).not.toContain("Tudo que você e sua rotina precisam");
+    expect(host.textContent).not.toContain("Role para conhecer");
+    expect(section().querySelector(".fw-steps, .fw-group, .fw-tick, .fw-hint, .fw-meta, .fw-sep")).toBeNull();
+    for (const group of ["No dia a dia", "Para crescer", "Em comunidade"])
+      expect(section().querySelector(".fw-stage")!.textContent).not.toContain(group);
   });
 
-  it("keeps the ten real features, in order, with their groups, texts and status tags", () => {
+  it("keeps the ten real features, in order, with their texts and status tags, under one fixed counter", () => {
     const panels = [...section().querySelectorAll(".fw-panel")];
     expect(panels).toHaveLength(10);
     panels.forEach((panel, i) => {
-      const [group, title, tag] = FEATURES[i];
-      expect(panel.querySelector(".fw-count")!.textContent).toBe(`${String(i + 1).padStart(2, "0")} / 10`);
-      expect(panel.querySelector(".fw-meta")!.textContent).toContain(group!);
+      const [, title, tag] = FEATURES[i];
       expect(panel.querySelector("h3")!.childNodes[0].textContent).toBe(title);
       expect(panel.querySelector(".fw-tag")?.textContent).toBe(tag);
     });
     expect(panels[3].querySelector("p")!.textContent).toBe("Pacotes, mensalidades, recebimentos, despesas e contratos dos alunos.");
+    // one counter, outside the sliding panels, right above the feature name
+    const counts = section().querySelectorAll(".fw-copy .fw-count");
+    expect(counts).toHaveLength(1);
+    expect(counts[0].textContent).toBe("01 / 10");
+    expect(counts[0].nextElementSibling!.classList.contains("fw-panels")).toBe(true);
     // only the first panel is exposed at start
     expect(panels.map((p) => p.getAttribute("aria-hidden"))).toEqual(["false", ...Array(9).fill("true")]);
     expect(section().querySelectorAll(".fw-item svg[aria-hidden=true]")).toHaveLength(10);
     expect(section().querySelectorAll(".fw-item.is-soon")).toHaveLength(2);
-  });
-
-  it("offers one keyboard-focusable indicator per feature, grouped, with the current one marked", () => {
-    const groups = [...section().querySelectorAll(".fw-group")];
-    expect(groups.map((g) => g.querySelector("span")!.textContent)).toEqual(["No dia a dia", "Para crescer", "Em comunidade"]);
-    expect(groups.map((g) => g.querySelectorAll("button").length)).toEqual([5, 2, 3]);
-    const ticks = [...section().querySelectorAll<HTMLButtonElement>("button.fw-tick")];
-    expect(ticks[3].getAttribute("aria-label")).toBe("04 de 10: Financeiro e contratos");
-    expect(ticks[0].getAttribute("aria-current")).toBe("step");
-    expect(ticks.every((b) => b.type === "button")).toBe(true);
   });
 
   it("ships the static list used for reduced motion with all ten features", () => {

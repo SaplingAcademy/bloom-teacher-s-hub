@@ -5,7 +5,8 @@ import {
   featureWheelSnap,
   featureWheelItemPose,
   featureWheelLayout,
-  featureWheelRestY,
+  featureWheelRevealPose,
+  featureWheelScroll,
   featureWheelSpring,
   featureWheelTarget,
 } from "../src/lib/feature-wheel";
@@ -66,13 +67,51 @@ describe("feature wheel scroll math (approved v2 behaviour)", () => {
     expect(featureWheelItemPose(8, 4, N, desk).opacity).toBe(0);
   });
 
-  it("indicator targets map each feature to its resting scroll position", () => {
-    expect(featureWheelRestY(0, N, 1000, 900 + 9 * 360, 900)).toBe(1000);
-    expect(featureWheelRestY(9, N, 1000, 900 + 9 * 360, 900)).toBe(1000 + 9 * 360);
-    const span = 9 * 360;
-    const y = featureWheelRestY(4, N, 1000, 900 + span, 900);
-    expect(featureWheelTarget((y - 1000) / span, N)).toBeCloseTo(4, 10);
+  it("reserves a short stretch at each end: the wheel enters before the features and leaves after them", () => {
+    const vh = 900;
+    const span = 9 * 360 + 2 * 0.25 * vh; // features + entry/exit stretches (25svh each)
+    const at = (s: number) => featureWheelScroll(s, span, vh);
+    // still arriving: hidden, then revealing while the section scrolls in
+    expect(at(-0.35 * vh).reveal).toBe(0);
+    expect(at(0).reveal).toBeGreaterThan(0);
+    expect(at(0).reveal).toBeLessThan(1);
+    // fully in place when the first feature starts, which is still feature 0
+    expect(at(0.25 * vh).reveal).toBe(1);
+    expect(featureWheelTarget(at(0.25 * vh).progress, N)).toBe(0);
+    expect(featureWheelTarget(at(0.1 * vh).progress, N)).toBe(0);
+    // every feature rests at its own point while the wheel stays fully visible
+    for (let i = 0; i < N; i++) {
+      const s = 0.25 * vh + i * 360;
+      expect(at(s).reveal).toBe(1);
+      expect(featureWheelTarget(at(s).progress, N)).toBeCloseTo(i, 10);
+    }
+    // after the last feature it leaves, gone once the stage has scrolled away
+    expect(at(span - 0.25 * vh).reveal).toBe(1);
+    expect(featureWheelTarget(at(span).progress, N)).toBe(N - 1);
+    expect(at(span).reveal).toBeGreaterThan(0);
+    expect(at(span).reveal).toBeLessThan(1);
+    expect(at(span + 0.35 * vh).reveal).toBe(0);
+    // reversible: the same scroll gives the same state, whatever the direction
+    expect(at(span + 100).reveal).toBe(at(span + 100).reveal);
+    expect(at(span - 50).reveal).toBeGreaterThan(at(span + 50).reveal);
   });
+
+  it("reveal pose: off past the left edge, faded and blurred at 0; exactly in place and sharp at 1", () => {
+    for (const layout of [featureWheelLayout(1440, 900), featureWheelLayout(390, 844)]) {
+      const hidden = featureWheelRevealPose(0, layout);
+      const rightmost = layout.mobile
+        ? layout.cx + layout.disk
+        : layout.markerX + layout.size * 0.25;
+      expect(rightmost + hidden.x).toBeLessThan(0);
+      expect(hidden.opacity).toBe(0);
+      expect(hidden.blur).toBeGreaterThan(0);
+      expect(featureWheelRevealPose(1, layout)).toEqual({ x: -0, opacity: 1, blur: 0, turn: -0 });
+      const half = featureWheelRevealPose(0.5, layout);
+      expect(half.x).toBeLessThan(0);
+      expect(half.x).toBeGreaterThan(hidden.x);
+    }
+  });
+
   it("snaps to the nearest feature when scrolling stops, without ever turning backwards", () => {
     expect(featureWheelSnap(3.4)).toBe(3);
     expect(featureWheelSnap(3.6)).toBe(4);

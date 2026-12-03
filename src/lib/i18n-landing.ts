@@ -58,9 +58,7 @@ export const landingTranslations = {
         ],
       },
       features: {
-        title: "Tudo que você e sua rotina precisam",
-        scrollHint: "Role para conhecer os recursos",
-        stepLabel: "{n} de {total}: {title}",
+        title: "e a gente te ajuda a resolver:",
         premium: "Premium",
         partial: "Parte no Premium",
         soon: "Em breve",
@@ -278,9 +276,7 @@ export const landingTranslations = {
         ],
       },
       features: {
-        title: "Everything you and your routine need",
-        scrollHint: "Scroll to explore the features",
-        stepLabel: "{n} of {total}: {title}",
+        title: "and we help you solve:",
         premium: "Premium",
         partial: "Partly Premium",
         soon: "Coming soon",
