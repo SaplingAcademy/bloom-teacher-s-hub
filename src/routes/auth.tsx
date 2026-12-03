@@ -169,31 +169,21 @@ function mapSupabaseAuthError(err: any, lang: "pt" | "en"): string {
 }
 
 /*
- * The "o" of the highlighted word drawn as Bloom's five-petal flower (from the brand icon): solid petals
- * in the word's colour carry the same weight as the extra-bold letters; the dark centre and rays keep
- * the icon's look. Sized like a round lowercase letter and sitting on the baseline.
+ * The "o" of the highlighted word is Bloom's original flower icon (public/auth/bloom-flower.png: the
+ * supplied artwork, unchanged, with only the outer white background removed). Sized like a round
+ * lowercase letter, keeping the image's own proportions, sitting on the baseline.
  */
 function FlowerO() {
-  // one petal pointing up from the centre: rounded sides and the icon's wavy, notched tip
-  const petal =
-    "M50 52C41 47 35 38 35 28c0-7 3-12 7-11 2-5 5-6 8-3 3-3 6-2 8 3 4-1 7 4 7 11 0 10-6 19-15 24z";
   return (
-    <svg
-      viewBox="10 9 80 80"
+    <img
+      src="/auth/bloom-flower.png"
+      alt=""
       aria-hidden="true"
-      focusable="false"
-      className="mx-[0.02em] inline-block h-[0.72em] w-[0.72em] align-[-0.04em]"
-    >
-      {[0, 72, 144, 216, 288].map((a) => (
-        <path key={a} d={petal} fill="currentColor" transform={`rotate(${a} 50 50)`} />
-      ))}
-      <g stroke="#26360f" strokeWidth={3} strokeLinecap="round">
-        {[0, 72, 144, 216, 288].map((a) => (
-          <path key={a} d="M50 50V35" transform={`rotate(${a} 50 50)`} />
-        ))}
-      </g>
-      <circle cx="50" cy="50" r="7" fill="#26360f" />
-    </svg>
+      width={659}
+      height={650}
+      draggable={false}
+      className="mx-[0.02em] inline-block h-[0.7em] w-auto align-[-0.05em]"
+    />
   );
 }
 

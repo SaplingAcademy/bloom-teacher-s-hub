@@ -1438,7 +1438,7 @@ export const uiTranslations = {
       "accountCreationFailedPleaseTryAgain": "Não foi possível criar a conta. Por favor, tente novamente.",
       "en": "pt",
       "authTitleA": "A Bloom faz suas aulas",
-      "authTitleHighlight": "florecerem",
+      "authTitleHighlight": "florescerem",
       "yourDataIsProtectedWithSecureIndividual": "Seus dados protegidos com acesso individual e seguro.",
       "confirmYourEmail": "Confirme seu e-mail",
       "emailConfirmed": "E-mail confirmado! 🌱",
