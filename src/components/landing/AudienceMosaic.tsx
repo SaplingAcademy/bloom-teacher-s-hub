@@ -165,7 +165,7 @@ const PATH = "M150 0C120 50 190 80 160 130s-80 70-40 120 70 30 60 60";
 export function AudienceMosaic() {
   const { t } = useLanguage();
   return (
-    <section id="para-quem" aria-labelledby="para-quem-titulo" className="pq scroll-mt-20">
+    <section id="para-quem" aria-labelledby="para-quem-titulo" className="pq landing-anchor">
       <div className="pq-wrap">
         <div className="pq-head">
           <h2 id="para-quem-titulo">

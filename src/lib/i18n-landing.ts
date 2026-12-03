@@ -130,8 +130,8 @@ export const landingTranslations = {
         ],
       },
       audience: {
-        titleA: "Para quem ensina.",
-        titleB: "E sabe que não precisa fazer tudo sozinho.",
+        titleA: "Para quem ensina",
+        titleB: "e entende que não precisa fazer tudo sozinho.",
         lead: "Professores de qualquer disciplina, com rotinas parecidas: muito trabalho fora da sala e pouca gente para dividir.",
         items: [
           { title: "Para quem já se sentiu sozinho criando tudo.", text: "Planejar aulas, preparar materiais e pensar em cada aluno sem ter com quem trocar pesa mais do que deveria." },
@@ -340,8 +340,8 @@ export const landingTranslations = {
         ],
       },
       audience: {
-        titleA: "For people who teach.",
-        titleB: "And know they don't have to do it all alone.",
+        titleA: "For people who teach",
+        titleB: "and understand they don't have to do it all alone.",
         lead: "Teachers of any subject with similar routines: lots of work outside the classroom and few people to share it with.",
         items: [
           { title: "For anyone who has felt alone creating everything.", text: "Planning lessons, preparing materials and thinking about each student with no one to exchange ideas with weighs more than it should." },

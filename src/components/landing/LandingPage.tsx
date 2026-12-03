@@ -320,7 +320,7 @@ function Plan({ plan, dark = false }: { plan: "free" | "premium"; dark?: boolean
 function Pricing() {
   const { t } = useLanguage();
   return (
-    <section id="planos" aria-labelledby="planos-titulo" className="scroll-mt-20 py-24 sm:py-32">
+    <section id="planos" aria-labelledby="planos-titulo" className="landing-anchor py-24 [--anchor-pad:6rem] sm:py-32 sm:[--anchor-pad:8rem]">
       <div className={container}>
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className={cn(eyebrowCls)}>{t("landing.pricing.eyebrow")}</p>
@@ -343,7 +343,7 @@ function Pricing() {
 function Faq() {
   const { t } = useLanguage();
   return (
-    <section id="duvidas" aria-labelledby="duvidas-titulo" className="scroll-mt-20 border-t border-border py-24 sm:py-32">
+    <section id="duvidas" aria-labelledby="duvidas-titulo" className="landing-anchor border-t border-border py-24 [--anchor-pad:6rem] sm:py-32 sm:[--anchor-pad:8rem]">
       <div className={cn(container, "grid gap-12 lg:grid-cols-12")}>
         <Reveal className="lg:col-span-4">
           <Eyebrow>{t("landing.faq.eyebrow")}</Eyebrow>
