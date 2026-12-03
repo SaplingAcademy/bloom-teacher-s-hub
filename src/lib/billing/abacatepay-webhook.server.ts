@@ -5,8 +5,9 @@
  * Order (docs.abacatepay.com → Webhooks / Segurança):
  * 1. Not configured → 503 (inert until the environment variables exist).
  * 2. Secret (header or query) and HMAC signature over the raw body → otherwise 401, nothing processed.
- * 3. Production events (devMode false) are refused unless ABACATEPAY_ALLOW_PRODUCTION=true, and the
- *    event environment must match the API key (abc_dev_ ↔ Modo Teste, abc_prod_ ↔ produção).
+ * 3. Production events (devMode false) are refused unless ABACATEPAY_ALLOW_PRODUCTION=true on Vercel's
+ *    Production environment, and the event environment must match the API key (abc_dev_ ↔ Modo
+ *    Teste, abc_prod_ ↔ produção).
  * 4. The paid cycle comes from GET /v2/subscriptions/get (webhooks carry no period), and the
  *    subscription must belong to the same checkout as the event.
  * 5. public.billing_apply_event applies the event atomically; a repeated id returns "duplicate".
@@ -51,7 +52,7 @@ export function readBillingServerConfig(env: Env = process.env): BillingServerCo
     apiKey,
     supabaseUrl,
     serviceRoleKey,
-    allowProduction: env.ABACATEPAY_ALLOW_PRODUCTION === "true",
+    allowProduction: env.ABACATEPAY_ALLOW_PRODUCTION === "true" && env.VERCEL_ENV === "production",
   };
 }
 

@@ -37,9 +37,18 @@ export async function authorizeAcademy(authorization: string | undefined): Promi
   let plan: SubscriptionPlan | null = null;
   if (ACADEMY_PUBLISHED && !isSuperAdmin) {
     const { data: subscription, error } = await client.from("teacher_subscriptions")
-      .select("plan").eq("teacher_id", identity.user.id).maybeSingle();
+      .select("plan, access_source").eq("teacher_id", identity.user.id).maybeSingle();
     if (error) throw new Error("ACADEMY_ACCESS_UNAVAILABLE");
     plan = subscription?.plan === "free" || subscription?.plan === "pro" ? subscription.plan : null;
+    // Paid Pro counts only while the subscription grants access (public.teacher_has_pro_access).
+    if (plan === "pro" && subscription?.access_source === "paid") {
+      const { data: access, error: accessError } = await client.rpc("my_billing_access");
+      if (accessError) throw new Error("ACADEMY_ACCESS_UNAVAILABLE");
+      const row = (Array.isArray(access) ? access[0] : access) as
+        | { has_access?: boolean | null }
+        | undefined;
+      if (row?.has_access !== true) plan = "free";
+    }
   }
 
   return {

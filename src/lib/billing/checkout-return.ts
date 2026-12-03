@@ -41,6 +41,8 @@ const CHECKOUT_ERROR_KEYS: Record<string, string> = {
   CHECKOUT_ALREADY_SUBSCRIBED: "billingCheckout.errors.alreadySubscribed",
   CHECKOUT_PRICE_MISMATCH: "billingCheckout.errors.unavailable",
   CHECKOUT_NOT_PENDING: "billingCheckout.errors.retryLater",
+  CANCEL_NOT_ALLOWED: "billingCheckout.errors.cancelNotAllowed",
+  CANCEL_PROVIDER_ERROR: "billingCheckout.errors.cancelFailed",
 };
 
 /** Server errors arrive as stable codes; anything else becomes a generic message. */

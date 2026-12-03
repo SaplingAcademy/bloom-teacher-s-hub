@@ -9,20 +9,35 @@ const billingBearer = createMiddleware({ type: "function" }).client(async ({ nex
   return next({ headers: { Authorization: `Bearer ${data.session.access_token}` } });
 });
 
-/** Whether this teacher may open the sandbox checkout (and why not). */
-export const getProCheckoutAvailability = createServerFn({ method: "POST" })
+/** The teacher's current subscription and whether the checkout is open for them (and why not). */
+export const getBillingOverview = createServerFn({ method: "POST" })
   .middleware([billingBearer])
   .handler(async () => {
     setResponseHeader("Cache-Control", "no-store");
-    const { getCheckoutAvailability, CheckoutError } = await import("./abacatepay-checkout.server");
+    const { getBillingOverview: overview, CheckoutError } =
+      await import("./abacatepay-checkout.server");
     try {
-      return await getCheckoutAvailability(getRequestHeader("Authorization"));
+      return await overview(getRequestHeader("Authorization"));
     } catch (error) {
       throw new Error(error instanceof CheckoutError ? error.code : "CHECKOUT_UNAVAILABLE");
     }
   });
 
-/** Creates the AbacatePay sandbox checkout for the authenticated teacher and returns its URL. */
+/** Cancels the teacher's subscription at AbacatePay; access stays until the end of the paid period. */
+export const cancelProSubscription = createServerFn({ method: "POST" })
+  .middleware([billingBearer])
+  .handler(async () => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { cancelProSubscription: cancel, CheckoutError } =
+      await import("./abacatepay-checkout.server");
+    try {
+      return await cancel(getRequestHeader("Authorization"));
+    } catch (error) {
+      throw new Error(error instanceof CheckoutError ? error.code : "CANCEL_PROVIDER_ERROR");
+    }
+  });
+
+/** Creates the AbacatePay checkout for the authenticated teacher and returns its URL. */
 export const startProCheckout = createServerFn({ method: "POST" })
   .middleware([billingBearer])
   .inputValidator((input: unknown) => {

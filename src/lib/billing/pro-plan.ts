@@ -14,3 +14,13 @@ export type BloomProPaymentMethod = keyof typeof BLOOM_PRO_MONTHLY_PRICE_CENTS;
 
 /** Days of access kept after an unpaid due date before paid features are suspended. */
 export const BILLING_GRACE_DAYS = 5;
+
+/**
+ * Bloom Pro products in AbacatePay PRODUCTION (already created in the dashboard; never recreated).
+ * Product ids are not secrets. Sandbox (Modo Teste) products come from environment variables and
+ * can never be one of these, so the two environments are never mixed.
+ */
+export const BLOOM_PRO_PRODUCTION_PRODUCT_IDS: Record<BloomProPaymentMethod, string> = {
+  PIX: "prod_erFbrxwRQZGZSuAS1hFWFCuE",
+  CARD: "prod_q3fKhHufFURQ1STWTgbGsq0G",
+};

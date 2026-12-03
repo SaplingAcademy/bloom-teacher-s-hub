@@ -1,20 +1,29 @@
 /**
- * Bloom Pro recurring checkout (AbacatePay API v2) — SANDBOX ONLY. SERVER ONLY.
+ * Bloom Pro recurring checkout and teacher cancellation (AbacatePay API v2). SERVER ONLY.
  *
  * - The teacher comes from the authenticated Supabase session (bearer revalidated with getUser),
  *   never from the request body.
- * - Only an `abc_dev_` key is accepted: production keys are refused, and the checkout must come back
- *   with devMode true.
- * - Not public: BILLING_CHECKOUT_ENABLED=true plus super_admin or an id listed in
- *   BILLING_CHECKOUT_TESTER_IDS.
+ * - The API key decides the environment and nothing mixes: `abc_dev_` = Modo Teste with sandbox
+ *   products from env vars (never the production ids); `abc_prod_` = production with the fixed
+ *   production products, only with ABACATEPAY_ALLOW_PRODUCTION=true on Vercel's Production
+ *   environment. Checkouts must come back in the same environment and are registered with it.
+ * - Not public by default: BILLING_CHECKOUT_ENABLED=true plus super_admin or an id listed in
+ *   BILLING_CHECKOUT_TESTER_IDS; BILLING_CHECKOUT_PUBLIC=true opens it to every teacher.
  * - The checkout is registered in Supabase (service role) BEFORE the teacher is redirected, so the
  *   webhook can tie the payment to this teacher. The success URL grants nothing: access only changes
  *   when the verified webhook confirms the payment.
+ * - Cancellation: AbacatePay only cancels immediately (no future charges). The request is marked in
+ *   the database first, so the webhook keeps access until the end of the paid period.
  * - Secrets are never logged or returned; errors carry stable codes only.
  */
 import { createClient } from "@supabase/supabase-js";
 import { ABACATEPAY_API_BASE } from "./abacatepay-webhook.server";
-import { BLOOM_PRO_MONTHLY_PRICE_CENTS, type BloomProPaymentMethod } from "./pro-plan";
+import {
+  BILLING_GRACE_DAYS,
+  BLOOM_PRO_MONTHLY_PRICE_CENTS,
+  BLOOM_PRO_PRODUCTION_PRODUCT_IDS,
+  type BloomProPaymentMethod,
+} from "./pro-plan";
 import { normalizeSupabaseUrl, readPublicSupabaseEnv } from "../supabase-public-env";
 
 type Env = Record<string, string | undefined>;
@@ -28,7 +37,9 @@ export type CheckoutErrorCode =
   | "CHECKOUT_PROVIDER_ERROR"
   | "CHECKOUT_PRICE_MISMATCH"
   | "CHECKOUT_NOT_PENDING"
-  | "CHECKOUT_REGISTER_FAILED";
+  | "CHECKOUT_REGISTER_FAILED"
+  | "CANCEL_NOT_ALLOWED"
+  | "CANCEL_PROVIDER_ERROR";
 
 export class CheckoutError extends Error {
   constructor(public readonly code: CheckoutErrorCode) {
@@ -38,6 +49,10 @@ export class CheckoutError extends Error {
 
 export interface CheckoutConfig {
   apiKey: string;
+  /** true = Modo Teste (abc_dev_), false = production (abc_prod_). */
+  devMode: boolean;
+  checkoutEnabled: boolean;
+  publicCheckout: boolean;
   productIds: Record<BloomProPaymentMethod, string>;
   supabaseUrl: string;
   publishableKey: string;
@@ -55,17 +70,33 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function readCheckoutConfig(env: Env = process.env): CheckoutConfigResult {
   const problems: string[] = [];
-  if (env.BILLING_CHECKOUT_ENABLED !== "true") problems.push("BILLING_CHECKOUT_ENABLED");
 
   const apiKey = env.ABACATEPAY_API_KEY?.trim() ?? "";
+  const devMode = apiKey.startsWith("abc_dev_");
   if (!apiKey) problems.push("ABACATEPAY_API_KEY");
-  else if (!apiKey.startsWith("abc_dev_"))
-    problems.push("ABACATEPAY_API_KEY (precisa ser de Modo Teste: abc_dev_)");
+  else if (!devMode && !apiKey.startsWith("abc_prod_"))
+    problems.push("ABACATEPAY_API_KEY (abc_dev_ ou abc_prod_)");
 
-  const pix = env.ABACATEPAY_PIX_PRODUCT_ID?.trim() ?? "";
-  const card = env.ABACATEPAY_CARD_PRODUCT_ID?.trim() ?? "";
-  if (!pix.startsWith("prod_")) problems.push("ABACATEPAY_PIX_PRODUCT_ID");
-  if (!card.startsWith("prod_")) problems.push("ABACATEPAY_CARD_PRODUCT_ID");
+  const productionIds = Object.values(BLOOM_PRO_PRODUCTION_PRODUCT_IDS);
+  let pix = env.ABACATEPAY_PIX_PRODUCT_ID?.trim() ?? "";
+  let card = env.ABACATEPAY_CARD_PRODUCT_ID?.trim() ?? "";
+  if (apiKey && !devMode) {
+    // production: only Vercel Production, explicitly allowed, with the fixed production products
+    if (env.ABACATEPAY_ALLOW_PRODUCTION !== "true") problems.push("ABACATEPAY_ALLOW_PRODUCTION");
+    if (env.VERCEL_ENV !== "production")
+      problems.push("VERCEL_ENV (chave de produção só no ambiente Production)");
+    if (pix && pix !== BLOOM_PRO_PRODUCTION_PRODUCT_IDS.PIX)
+      problems.push("ABACATEPAY_PIX_PRODUCT_ID (difere do produto de produção)");
+    if (card && card !== BLOOM_PRO_PRODUCTION_PRODUCT_IDS.CARD)
+      problems.push("ABACATEPAY_CARD_PRODUCT_ID (difere do produto de produção)");
+    pix = BLOOM_PRO_PRODUCTION_PRODUCT_IDS.PIX;
+    card = BLOOM_PRO_PRODUCTION_PRODUCT_IDS.CARD;
+  } else {
+    if (!pix.startsWith("prod_")) problems.push("ABACATEPAY_PIX_PRODUCT_ID");
+    if (!card.startsWith("prod_")) problems.push("ABACATEPAY_CARD_PRODUCT_ID");
+    if (productionIds.includes(pix) || productionIds.includes(card))
+      problems.push("ABACATEPAY_*_PRODUCT_ID (produto de produção com chave de Modo Teste)");
+  }
   if (pix && pix === card)
     problems.push(
       "ABACATEPAY_PIX_PRODUCT_ID/ABACATEPAY_CARD_PRODUCT_ID (devem ser produtos diferentes)",
@@ -93,6 +124,9 @@ export function readCheckoutConfig(env: Env = process.env): CheckoutConfigResult
     ok: true,
     config: {
       apiKey,
+      devMode,
+      checkoutEnabled: env.BILLING_CHECKOUT_ENABLED === "true",
+      publicCheckout: env.BILLING_CHECKOUT_PUBLIC === "true",
       productIds: { PIX: pix, CARD: card },
       supabaseUrl: supabaseUrl!,
       publishableKey: publicEnv.publishableKey!,
@@ -142,6 +176,7 @@ export interface CreatedCheckout {
 export function parseCreatedCheckout(
   response: unknown,
   method: BloomProPaymentMethod,
+  devMode: boolean,
 ): CreatedCheckout {
   const data =
     typeof response === "object" && response !== null && "data" in response
@@ -165,8 +200,8 @@ export function parseCreatedCheckout(
   ) {
     throw new CheckoutError("CHECKOUT_PROVIDER_ERROR");
   }
-  // sandbox only: a production checkout is never registered nor shown
-  if (d.devMode !== true) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+  // same environment as the key: a checkout from the other environment is never registered nor shown
+  if (d.devMode !== devMode) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
   if (d.amount !== BLOOM_PRO_MONTHLY_PRICE_CENTS[method])
     throw new CheckoutError("CHECKOUT_PRICE_MISMATCH");
   if (typeof d.status === "string" && d.status !== "PENDING")
@@ -185,6 +220,62 @@ export interface TeacherAccess {
   hasAccess: boolean;
 }
 
+/** The teacher's latest subscription in the configured environment (never the other one). */
+export interface CurrentSubscription {
+  id: string;
+  providerSubscriptionId: string | null;
+  status: "active" | "grace" | "cancelled";
+  method: BloomProPaymentMethod;
+  currentPeriodEnd: string | null;
+  graceUntil: string | null;
+  cancelRequestedAt: string | null;
+}
+
+export interface SubscriptionSummary {
+  /** Mirrors public.billing_effective_status. */
+  status: "active" | "grace" | "suspended" | "cancelled";
+  method: BloomProPaymentMethod;
+  hasAccess: boolean;
+  accessUntil: string | null;
+  cancelRequested: boolean;
+  canCancel: boolean;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Display-only mirror of billing_effective_status/billing_has_access; the database decides access. */
+export function summarizeSubscription(sub: CurrentSubscription, now: Date): SubscriptionSummary {
+  const t = now.getTime();
+  const end = sub.currentPeriodEnd ? Date.parse(sub.currentPeriodEnd) : null;
+  const graceMs = (sub.method === "PIX" ? BILLING_GRACE_DAYS : 0) * DAY_MS;
+  let status: SubscriptionSummary["status"] = sub.status;
+  let accessUntil: number | null = end;
+  if (sub.status === "grace") {
+    const until = sub.graceUntil ? Date.parse(sub.graceUntil) : 0;
+    status = sub.method === "PIX" && t < until ? "grace" : "suspended";
+    accessUntil = until || null;
+  } else if (sub.status === "active" && end !== null && t >= end) {
+    status = t < end + graceMs ? "grace" : "suspended";
+    accessUntil = end + graceMs;
+  }
+  const hasAccess =
+    status === "active" ||
+    status === "grace" ||
+    (status === "cancelled" && end !== null && t < end);
+  const cancelRequested = sub.cancelRequestedAt !== null || sub.status === "cancelled";
+  return {
+    status,
+    method: sub.method,
+    hasAccess,
+    accessUntil: accessUntil === null ? null : new Date(accessUntil).toISOString(),
+    cancelRequested,
+    canCancel:
+      (sub.status === "active" || sub.status === "grace") &&
+      sub.providerSubscriptionId !== null &&
+      hasAccess,
+  };
+}
+
 export interface CheckoutDeps {
   config: CheckoutConfigResult;
   now: () => Date;
@@ -201,6 +292,19 @@ export interface CheckoutDeps {
     input: { teacherId: string; checkout: CreatedCheckout; method: BloomProPaymentMethod },
     config: CheckoutConfig,
   ) => Promise<void>;
+  currentSubscription: (
+    teacherId: string,
+    config: CheckoutConfig,
+  ) => Promise<CurrentSubscription | null>;
+  setCancelRequest: (
+    input: { teacherId: string; subscriptionId: string; requested: boolean },
+    config: CheckoutConfig,
+  ) => Promise<boolean>;
+  /** POST /subscriptions/cancel. `definite` = the provider refused (4xx), so nothing was cancelled. */
+  cancelAtProvider: (
+    providerSubscriptionId: string,
+    config: CheckoutConfig,
+  ) => Promise<{ ok: true } | { ok: false; definite: boolean; alreadyInactive: boolean }>;
 }
 
 const sessionOptions = {
@@ -268,12 +372,85 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       p_customer_id: checkout.customerId,
       p_method: method,
       p_amount_cents: checkout.amountCents,
-      p_dev_mode: true,
+      p_dev_mode: config.devMode,
     });
     if (error) {
       console.error("[billing] checkout registration failed", error.code ?? "");
       throw new CheckoutError("CHECKOUT_REGISTER_FAILED");
     }
+  },
+  async currentSubscription(teacherId, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const { data, error } = await admin
+      .from("billing_subscriptions")
+      .select(
+        "id, provider_subscription_id, status, method, current_period_end, grace_until, cancel_requested_at",
+      )
+      .eq("teacher_id", teacherId)
+      .eq("dev_mode", config.devMode)
+      .neq("status", "pending")
+      .order("activated_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    if (!data) return null;
+    const row = data as Record<string, unknown>;
+    const status = row.status;
+    const method = row.method;
+    if (status !== "active" && status !== "grace" && status !== "cancelled") return null;
+    if (!isPaymentMethod(method)) return null;
+    const text = (value: unknown) => (typeof value === "string" ? value : null);
+    return {
+      id: String(row.id),
+      providerSubscriptionId: text(row.provider_subscription_id),
+      status,
+      method,
+      currentPeriodEnd: text(row.current_period_end),
+      graceUntil: text(row.grace_until),
+      cancelRequestedAt: text(row.cancel_requested_at),
+    };
+  },
+  async setCancelRequest({ teacherId, subscriptionId, requested }, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const { data, error } = await admin.rpc("billing_set_cancel_request", {
+      p_teacher_id: teacherId,
+      p_subscription_id: subscriptionId,
+      p_requested: requested,
+    });
+    if (error) {
+      console.error("[billing] cancel request update failed", error.code ?? "");
+      throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    }
+    return data === true;
+  },
+  async cancelAtProvider(providerSubscriptionId, config) {
+    let response: Response;
+    try {
+      response = await fetch(`${ABACATEPAY_API_BASE}/subscriptions/cancel`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ id: providerSubscriptionId }),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      return { ok: false, definite: false, alreadyInactive: false };
+    }
+    if (response.ok) return { ok: true };
+    const json: unknown = await response.json().catch(() => null);
+    const providerError =
+      typeof json === "object" && json !== null && "error" in json
+        ? String((json as { error: unknown }).error)
+        : "";
+    console.error("[billing] cancel failed", response.status, providerError.slice(0, 200));
+    return {
+      ok: false,
+      definite: response.status >= 400 && response.status < 500,
+      alreadyInactive: /not active/i.test(providerError),
+    };
   },
 };
 
@@ -291,22 +468,32 @@ function bearerOf(authorization: string | undefined): string {
   return bearer;
 }
 
-async function authorizeTester(authorization: string | undefined, deps: CheckoutDeps) {
+async function identifyTeacher(authorization: string | undefined, deps: CheckoutDeps) {
   const bearer = bearerOf(authorization);
   if (!deps.config.ok) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
   const config = deps.config.config;
   const identity = await deps.identify(bearer, config);
   if (!identity) throw new CheckoutError("CHECKOUT_AUTH_REQUIRED");
-  // sandbox phase: not public
-  if (!identity.isSuperAdmin && !config.testerIds.has(identity.userId))
-    throw new CheckoutError("CHECKOUT_UNAVAILABLE");
-  return { config, teacherId: identity.userId };
+  return { config, teacherId: identity.userId, isSuperAdmin: identity.isSuperAdmin };
+}
+
+function checkoutAllowed(config: CheckoutConfig, teacherId: string, isSuperAdmin: boolean) {
+  if (!config.checkoutEnabled) return false;
+  return config.publicCheckout || isSuperAdmin || config.testerIds.has(teacherId);
 }
 
 async function assertCanSubscribe(teacherId: string, config: CheckoutConfig, deps: CheckoutDeps) {
-  const access = await deps.teacherAccess(teacherId, config);
-  if (access.source === "manual") throw new CheckoutError("CHECKOUT_ALREADY_PRO");
-  if (access.source === "paid" && access.hasAccess)
+  if (!config.devMode) {
+    // production: the database is the authority (manual Pro is never sold a subscription)
+    const access = await deps.teacherAccess(teacherId, config);
+    if (access.source === "manual") throw new CheckoutError("CHECKOUT_ALREADY_PRO");
+    if (access.source === "paid" && access.hasAccess)
+      throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
+    return;
+  }
+  // Modo Teste never touches commercial access (manual Pro testers may test); only avoid duplicates
+  const current = await deps.currentSubscription(teacherId, config);
+  if (current && summarizeSubscription(current, deps.now()).hasAccess)
     throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
 }
 
@@ -314,25 +501,91 @@ export type CheckoutAvailability =
   | { available: true; prices: typeof BLOOM_PRO_MONTHLY_PRICE_CENTS }
   | { available: false; reason: "unavailable" | "already_pro" | "already_subscribed" };
 
-export async function getCheckoutAvailability(
+export interface BillingOverview {
+  mode: "sandbox" | "production" | null;
+  subscription: SubscriptionSummary | null;
+  checkout: CheckoutAvailability;
+}
+
+/** What the subscription page shows: the current subscription (any teacher) and the checkout gate. */
+export async function getBillingOverview(
   authorization: string | undefined,
   overrides: Partial<CheckoutDeps> = {},
-): Promise<CheckoutAvailability> {
+): Promise<BillingOverview> {
   const deps = resolveDeps(overrides);
+  const unavailable: BillingOverview = {
+    mode: null,
+    subscription: null,
+    checkout: { available: false, reason: "unavailable" },
+  };
+  let identity: Awaited<ReturnType<typeof identifyTeacher>>;
   try {
-    const { config, teacherId } = await authorizeTester(authorization, deps);
-    await assertCanSubscribe(teacherId, config, deps);
-    return { available: true, prices: BLOOM_PRO_MONTHLY_PRICE_CENTS };
+    identity = await identifyTeacher(authorization, deps);
   } catch (error) {
-    if (error instanceof CheckoutError) {
-      if (error.code === "CHECKOUT_AUTH_REQUIRED") throw error;
-      if (error.code === "CHECKOUT_ALREADY_PRO") return { available: false, reason: "already_pro" };
-      if (error.code === "CHECKOUT_ALREADY_SUBSCRIBED")
-        return { available: false, reason: "already_subscribed" };
-      return { available: false, reason: "unavailable" };
-    }
+    if (error instanceof CheckoutError && error.code !== "CHECKOUT_AUTH_REQUIRED")
+      return unavailable;
     throw error;
   }
+  const { config, teacherId, isSuperAdmin } = identity;
+  const mode = config.devMode ? "sandbox" : "production";
+  const current = await deps.currentSubscription(teacherId, config).catch(() => null);
+  const subscription = current ? summarizeSubscription(current, deps.now()) : null;
+
+  if (!checkoutAllowed(config, teacherId, isSuperAdmin))
+    return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
+  try {
+    await assertCanSubscribe(teacherId, config, deps);
+    return {
+      mode,
+      subscription,
+      checkout: { available: true, prices: BLOOM_PRO_MONTHLY_PRICE_CENTS },
+    };
+  } catch (error) {
+    if (!(error instanceof CheckoutError)) throw error;
+    const reason =
+      error.code === "CHECKOUT_ALREADY_PRO"
+        ? "already_pro"
+        : error.code === "CHECKOUT_ALREADY_SUBSCRIBED"
+          ? "already_subscribed"
+          : "unavailable";
+    return { mode, subscription, checkout: { available: false, reason } };
+  }
+}
+
+/**
+ * Teacher cancellation, effective at the end of the paid period. Available to every paying teacher
+ * (even while the checkout is closed). The database is marked first; the webhook records the
+ * cancellation and keeps access until current_period_end.
+ */
+export async function cancelProSubscription(
+  authorization: string | undefined,
+  overrides: Partial<CheckoutDeps> = {},
+): Promise<{ accessUntil: string | null }> {
+  const deps = resolveDeps(overrides);
+  const { config, teacherId } = await identifyTeacher(authorization, deps);
+  const current = await deps.currentSubscription(teacherId, config);
+  if (!current || !current.providerSubscriptionId) throw new CheckoutError("CANCEL_NOT_ALLOWED");
+  const summary = summarizeSubscription(current, deps.now());
+  if (current.status === "cancelled") return { accessUntil: summary.accessUntil };
+  if (!summary.canCancel) throw new CheckoutError("CANCEL_NOT_ALLOWED");
+
+  const marked = await deps.setCancelRequest(
+    { teacherId, subscriptionId: current.id, requested: true },
+    config,
+  );
+  if (!marked) throw new CheckoutError("CANCEL_NOT_ALLOWED");
+
+  const result = await deps.cancelAtProvider(current.providerSubscriptionId, config);
+  if (!result.ok && !result.alreadyInactive) {
+    // undo only when AbacatePay certainly refused; on timeouts the mark stays (safe to retry)
+    if (result.definite)
+      await deps.setCancelRequest(
+        { teacherId, subscriptionId: current.id, requested: false },
+        config,
+      );
+    throw new CheckoutError("CANCEL_PROVIDER_ERROR");
+  }
+  return { accessUntil: current.currentPeriodEnd };
 }
 
 export async function startProCheckout(
@@ -343,7 +596,9 @@ export async function startProCheckout(
 ): Promise<{ url: string }> {
   if (!isPaymentMethod(method)) throw new CheckoutError("CHECKOUT_INVALID_METHOD");
   const deps = resolveDeps(overrides);
-  const { config, teacherId } = await authorizeTester(authorization, deps);
+  const { config, teacherId, isSuperAdmin } = await identifyTeacher(authorization, deps);
+  if (!checkoutAllowed(config, teacherId, isSuperAdmin))
+    throw new CheckoutError("CHECKOUT_UNAVAILABLE");
   await assertCanSubscribe(teacherId, config, deps);
 
   const appUrl = config.appUrl ?? requestOrigin;
@@ -356,7 +611,11 @@ export async function startProCheckout(
     appUrl,
     now: deps.now(),
   });
-  const checkout = parseCreatedCheckout(await deps.createCheckout(body, config), method);
+  const checkout = parseCreatedCheckout(
+    await deps.createCheckout(body, config),
+    method,
+    config.devMode,
+  );
   // registered before redirecting: the webhook resolves the teacher from this row
   await deps.registerCheckout({ teacherId, checkout, method }, config);
   return { url: checkout.url };
