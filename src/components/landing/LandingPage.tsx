@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowRight,
   Check,
   Menu,
   Plus,
@@ -368,39 +367,11 @@ function Faq() {
   );
 }
 
-/* ── Final CTA ──────────────────────────────────────────────────────────── */
-function FinalCta() {
-  const { t } = useLanguage();
-  return (
-    <section aria-labelledby="cta-titulo" className="px-3 pb-3 sm:px-5 sm:pb-5">
-      <div className="relative mx-auto max-w-[1360px] overflow-hidden rounded-[2rem] bg-sidebar sm:rounded-[2.75rem]">
-        <BloomMark className="pointer-events-none absolute -right-32 -top-24 h-[520px] w-[520px] text-sidebar-foreground opacity-[0.07] sm:-right-16" />
-        <Reveal className={cn(container, "relative py-24 sm:py-32")}>
-          <h2 id="cta-titulo" className="max-w-3xl font-display text-[2.4rem] font-bold leading-[1.04] tracking-[-0.03em] text-sidebar-foreground sm:text-6xl">
-            <span className="block">{t("landing.cta.titleA")}</span>
-            <span className="block text-[oklch(0.82_0.08_150)]">{t("landing.cta.titleB")}</span>
-          </h2>
-          <p className="mt-7 max-w-xl text-lg leading-relaxed text-sidebar-foreground/75">{t("landing.cta.text")}</p>
-          <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-[#F4EBE1] px-7 text-base font-semibold text-sidebar transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary">
-              {t("landing.cta.button")}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link to="/auth" search={{ mode: "login" }} className="inline-flex h-[52px] items-center justify-center rounded-full px-5 text-base font-semibold text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary">
-              {t("landing.cta.secondary")}
-            </Link>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
 /* ── Footer ─────────────────────────────────────────────────────────────── */
 function Footer() {
   const { t } = useLanguage();
   return (
-    <footer className="py-16">
+    <footer className="border-t border-border py-16">
       <div className={cn(container, "grid gap-12 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]")}>
         <div className="max-w-sm">
           <Wordmark />
@@ -468,7 +439,6 @@ export function LandingPage() {
         <AudienceMosaic />
         <Pricing />
         <Faq />
-        <FinalCta />
       </main>
       <Footer />
     </div>
