@@ -707,18 +707,24 @@ main::-webkit-scrollbar-thumb:hover {
   --pq-line: rgb(225 230 214 / .95); --pq-ease: cubic-bezier(.22,1,.36,1);
   padding: 112px 0 0; overflow: clip; background: var(--background); color: var(--foreground); }
 .pq-wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
-.pq-head { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 40px; align-items: end; }
-.pq-eyebrow { margin: 0; font: 600 13px/1 var(--font-sans); letter-spacing: .16em; text-transform: uppercase; color: var(--pq-accent); }
-.pq h2 { margin: 16px 0 0; font: 800 clamp(36px, 4.2vw, 56px)/1.02 var(--font-display); letter-spacing: -.035em; text-wrap: balance; }
+.pq-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 48px; align-items: end; }
+/* wide, airy title: two balanced lines instead of a tight block */
+.pq h2 { margin: 0; max-width: 17em; font: 800 clamp(34px, 3.9vw, 52px)/1.1 var(--font-display); letter-spacing: -.03em; text-wrap: balance; }
 .pq h2 span { color: var(--pq-fg45); }
-.pq-lead { margin: 0; font-size: 17px; line-height: 1.6; color: var(--pq-fg62); max-width: 30rem; justify-self: end; }
+/* supporting line as a floating speech bubble, its tail towards the title */
+.pq-callout { position: relative; margin: 0 0 6px; padding: 16px 18px 16px; border-radius: 22px 22px 22px 6px; background: #fff; border: 1px solid var(--pq-line);
+  box-shadow: 0 1px 2px rgb(36 49 26 / .04), 0 22px 40px -28px rgb(36 49 26 / .5); font-size: 15px; line-height: 1.5; color: color-mix(in oklch, var(--foreground) 74%, transparent);
+  rotate: 1.5deg; animation: pq-float 7s var(--pq-ease) -1s infinite; }
+.pq-callout::before { content: ""; position: absolute; left: -9px; bottom: 10px; width: 18px; height: 18px; background: #fff; border-left: 1px solid var(--pq-line); border-bottom: 1px solid var(--pq-line);
+  transform: rotate(45deg) skew(8deg, 8deg); border-bottom-left-radius: 4px; }
+.pq-callout-faces { display: flex; margin-bottom: 10px; }
+.pq-callout-faces i { width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; border: 2px solid #fff; }
+.pq-callout-faces i:first-child { margin-left: 0; }
 .pq-mosaic { margin: 52px 0 0; padding: 0; list-style: none; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .92fr);
   grid-template-rows: 330px 420px; grid-template-areas: "solo solo comm" "tabs grow comm"; }
 .pq-card { position: relative; overflow: hidden; border-radius: 28px; padding: 28px 30px; isolation: isolate; box-shadow: 0 1px 2px rgb(36 49 26 / .04), 0 30px 60px -48px rgb(36 49 26 / .5); }
 .pq-card h3 { margin: 0; font: 700 25px/1.12 var(--font-display); letter-spacing: -.02em; max-width: 17ch; text-wrap: balance; }
 .pq-card p { margin: 12px 0 0; font-size: 15px; line-height: 1.55; color: var(--pq-fg62); max-width: 30ch; }
-.pq-tag { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 14px; font: 600 11.5px/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--pq-fg45); }
-.pq-tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--pq-accent); }
 /* card 1 · alone creating */
 .pq-solo { grid-area: solo; background: radial-gradient(90% 120% at 100% 100%, #e2ead0 0%, transparent 60%), linear-gradient(135deg, #eef1df, #e6ecd3); }
 .pq-copy { position: relative; z-index: 2; max-width: 44%; }
@@ -760,7 +766,6 @@ main::-webkit-scrollbar-thumb:hover {
 /* card 4 · grow */
 .pq-grow { grid-area: grow; background: radial-gradient(90% 80% at 20% 0%, #6d8f2c 0%, transparent 70%), linear-gradient(160deg, #557a1f, #3c5418); color: #f4f7ea; }
 .pq-grow p { color: rgb(244 247 234 / .78); }
-.pq-grow .pq-tag { color: rgb(244 247 234 / .6); } .pq-grow .pq-tag i { background: var(--pq-lime); }
 .pq-tablet { position: absolute; left: 50%; bottom: -62px; width: 76%; transform: translateX(-50%) rotate(-4deg); border-radius: 18px; background: #1e2812; padding: 8px; box-shadow: 0 30px 50px -20px rgb(0 0 0 / .55); }
 .pq-screen { border-radius: 12px; background: #fff; padding: 12px 12px 10px; color: var(--foreground); }
 .pq-screen-top { display: flex; justify-content: space-between; align-items: baseline; font: 700 12px/1 var(--font-display); }
@@ -788,12 +793,15 @@ main::-webkit-scrollbar-thumb:hover {
 @keyframes pq-sway { 0%,100% { rotate: -5deg; } 50% { rotate: 5deg; } }
 @media (max-width: 960px) {
   .pq { padding-top: 76px; } .pq-wrap { padding: 0 20px; }
-  .pq-head { grid-template-columns: 1fr; gap: 16px; } .pq-lead { justify-self: start; }
+  .pq-head { grid-template-columns: 1fr; gap: 22px; }
+  .pq-callout { max-width: 320px; margin-left: 12px; rotate: -1deg; }
+  .pq-callout::before { left: 22px; bottom: auto; top: -9px; transform: rotate(135deg) skew(8deg, 8deg); }
   .pq-mosaic { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "solo" "tabs" "comm" "grow"; }
   .pq-card { min-height: 300px; padding: 24px; }
   .pq-solo { min-height: 470px; } .pq-copy { max-width: none; } .pq-scene { width: 86%; height: 52%; }
   .pq-doubt-1 { right: 50%; top: auto; bottom: 30%; } .pq-doubt-2 { right: 6%; top: auto; bottom: 40%; } .pq-doubt-3 { display: none; }
-  .pq-comm { min-height: 560px; } .pq-valley { margin-left: -24px; margin-right: -24px; }
+  .pq-comm { min-height: 650px; }
+  .pq-chat-1 { top: 12%; } .pq-chat-2 { top: 40%; } .pq-chat-3 { top: 68%; } .pq-valley { margin-left: -24px; margin-right: -24px; }
   .pq-tabs { min-height: 420px; } .pq-grow { min-height: 440px; }
   .pq-closing .pq-wrap { padding-top: 70px; padding-bottom: 70px; }
 }
