@@ -22,6 +22,8 @@ const authSearchSchema = z.object({
   code: z.string().optional(),
   type: z.string().optional(),
   token_hash: z.string().optional(),
+  // Shareable entry point: /auth?mode=login (default) or /auth?mode=signup opens the create-account view.
+  mode: z.string().optional(),
 });
 
 export const Route = createFileRoute("/auth")({
@@ -179,6 +181,7 @@ function AuthPage() {
     code: urlCode,
     type: urlType,
     token_hash: urlTokenHash,
+    mode: urlMode,
   } = searchParams;
   const callbackProcessedRef = useRef<boolean>(false);
 
@@ -187,7 +190,7 @@ function AuthPage() {
       const savedView = sessionStorage.getItem("bloom.auth.view");
       if (savedView === "unconfirmed") return "unconfirmed";
     }
-    return "signin";
+    return urlMode === "signup" ? "signup" : "signin";
   });
   const [confirmationErrorMsg, setConfirmationErrorMsg] = useState("");
   const [email, setEmail] = useState("");
@@ -222,6 +225,15 @@ function AuthPage() {
   });
   const [resendStatus, setResendStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
   const [resendErrorMessage, setResendErrorMessage] = useState("");
+
+  // Keep the URL in step with the login / create-account view (?mode=login|signup), so the address is
+  // shareable and a refresh reopens the same form. Callback URLs (code, token, error) are left alone.
+  useEffect(() => {
+    if (view !== "signin" && view !== "signup") return;
+    if (urlCode || urlTokenHash || urlError || urlType) return;
+    const mode = view === "signup" ? "signup" : "login";
+    if (urlMode !== mode) navigate({ to: "/auth", search: { mode }, replace: true });
+  }, [view, urlMode, urlCode, urlTokenHash, urlError, urlType, navigate]);
 
   // Persist view to sessionStorage
   useEffect(() => {

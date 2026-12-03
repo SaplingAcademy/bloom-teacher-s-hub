@@ -189,10 +189,10 @@ function Header() {
           </ul>
         </nav>
         <div className="hidden items-center gap-2 lg:flex">
-          <Link to="/auth" className={cn("inline-flex h-10 items-center rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", onDark ? "text-[#eef2e4] hover:bg-white/10" : "text-foreground hover:bg-secondary")}>
+          <Link to="/auth" search={{ mode: "login" }} className={cn("inline-flex h-10 items-center rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", onDark ? "text-[#eef2e4] hover:bg-white/10" : "text-foreground hover:bg-secondary")}>
             {t("landing.nav.signIn")}
           </Link>
-          <Link to="/auth" className={onDark ? "inline-flex h-10 items-center justify-center rounded-full bg-[#f4f7ea] px-5 text-sm font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]" : cn(btnPrimary, "h-10 px-5 text-sm")}>
+          <Link to="/auth" search={{ mode: "signup" }} className={onDark ? "inline-flex h-10 items-center justify-center rounded-full bg-[#f4f7ea] px-5 text-sm font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]" : cn(btnPrimary, "h-10 px-5 text-sm")}>
             {t("landing.nav.start")}
           </Link>
         </div>
@@ -225,8 +225,8 @@ function Header() {
               </ul>
             </nav>
             <div className="grid gap-3">
-              <Link to="/auth" className={cn(btnPrimary, "w-full")}>{t("landing.nav.start")}</Link>
-              <Link to="/auth" className="inline-flex h-12 items-center justify-center rounded-full border border-border text-[15px] font-semibold text-foreground hover:bg-secondary">
+              <Link to="/auth" search={{ mode: "signup" }} className={cn(btnPrimary, "w-full")}>{t("landing.nav.start")}</Link>
+              <Link to="/auth" search={{ mode: "login" }} className="inline-flex h-12 items-center justify-center rounded-full border border-border text-[15px] font-semibold text-foreground hover:bg-secondary">
                 {t("landing.nav.signIn")}
               </Link>
             </div>
@@ -329,7 +329,7 @@ function Plan({ plan, dark = false }: { plan: "free" | "premium"; dark?: boolean
       </ul>
       {note && <p className={cn("mt-8 text-sm", dark ? "text-sidebar-foreground/60" : "text-foreground/55")}>{note}</p>}
       <Link
-        to="/auth"
+        to="/auth" search={{ mode: "signup" }}
         className={cn(
           "mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition-[transform,background-color] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2",
           dark ? "bg-[#F4EBE1] text-sidebar hover:bg-white focus-visible:ring-sidebar-primary" : "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring",
@@ -405,11 +405,11 @@ function FinalCta() {
           </h2>
           <p className="mt-7 max-w-xl text-lg leading-relaxed text-sidebar-foreground/75">{t("landing.cta.text")}</p>
           <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link to="/auth" className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-[#F4EBE1] px-7 text-base font-semibold text-sidebar transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary">
+            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-[#F4EBE1] px-7 text-base font-semibold text-sidebar transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary">
               {t("landing.cta.button")}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
-            <Link to="/auth" className="inline-flex h-[52px] items-center justify-center rounded-full px-5 text-base font-semibold text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary">
+            <Link to="/auth" search={{ mode: "login" }} className="inline-flex h-[52px] items-center justify-center rounded-full px-5 text-base font-semibold text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-primary">
               {t("landing.cta.secondary")}
             </Link>
           </div>
@@ -451,8 +451,8 @@ function Footer() {
         <div>
           <p className="text-sm font-semibold text-foreground">{t("landing.footer.account")}</p>
           <ul className="mt-4 space-y-3">
-            <li><Link to="/auth" className="text-[15px] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.signIn")}</Link></li>
-            <li><Link to="/auth" className="text-[15px] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.createAccount")}</Link></li>
+            <li><Link to="/auth" search={{ mode: "login" }} className="text-[15px] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.signIn")}</Link></li>
+            <li><Link to="/auth" search={{ mode: "signup" }} className="text-[15px] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.createAccount")}</Link></li>
           </ul>
         </div>
       </div>
