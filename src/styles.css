@@ -701,6 +701,107 @@ main::-webkit-scrollbar-thumb:hover {
   .ab-chips { margin-top: 10px; }
 }
 
+/* ── Landing "Para quem" (approved prototype, version A "mosaico de rotinas") ───────────────────── */
+.pq { --pq-fg45: color-mix(in oklch, var(--foreground) 45%, transparent); --pq-fg62: color-mix(in oklch, var(--foreground) 62%, transparent);
+  --pq-ink: #2f4114; --pq-mist: #eef2e4; --pq-cream: #f8f5ec; --pq-lime: #c9dd6a; --pq-accent: oklch(0.66 0.14 45); --pq-salmon: #f2b58f;
+  --pq-line: rgb(225 230 214 / .95); --pq-ease: cubic-bezier(.22,1,.36,1);
+  padding: 112px 0 0; overflow: clip; background: var(--background); color: var(--foreground); }
+.pq-wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+.pq-head { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 40px; align-items: end; }
+.pq-eyebrow { margin: 0; font: 600 13px/1 var(--font-sans); letter-spacing: .16em; text-transform: uppercase; color: var(--pq-accent); }
+.pq h2 { margin: 16px 0 0; font: 800 clamp(36px, 4.2vw, 56px)/1.02 var(--font-display); letter-spacing: -.035em; text-wrap: balance; }
+.pq h2 span { color: var(--pq-fg45); }
+.pq-lead { margin: 0; font-size: 17px; line-height: 1.6; color: var(--pq-fg62); max-width: 30rem; justify-self: end; }
+.pq-mosaic { margin: 52px 0 0; padding: 0; list-style: none; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .92fr);
+  grid-template-rows: 330px 420px; grid-template-areas: "solo solo comm" "tabs grow comm"; }
+.pq-card { position: relative; overflow: hidden; border-radius: 28px; padding: 28px 30px; isolation: isolate; box-shadow: 0 1px 2px rgb(36 49 26 / .04), 0 30px 60px -48px rgb(36 49 26 / .5); }
+.pq-card h3 { margin: 0; font: 700 25px/1.12 var(--font-display); letter-spacing: -.02em; max-width: 17ch; text-wrap: balance; }
+.pq-card p { margin: 12px 0 0; font-size: 15px; line-height: 1.55; color: var(--pq-fg62); max-width: 30ch; }
+.pq-tag { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 14px; font: 600 11.5px/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--pq-fg45); }
+.pq-tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--pq-accent); }
+/* card 1 · alone creating */
+.pq-solo { grid-area: solo; background: radial-gradient(90% 120% at 100% 100%, #e2ead0 0%, transparent 60%), linear-gradient(135deg, #eef1df, #e6ecd3); }
+.pq-copy { position: relative; z-index: 2; max-width: 44%; }
+.pq-scene { position: absolute; right: -10px; bottom: -6px; width: 58%; height: 100%; z-index: 1; }
+.pq-scene svg { position: absolute; right: 0; bottom: 0; width: 100%; height: auto; overflow: visible; }
+.pq-doubt { position: absolute; z-index: 3; font: 700 13px/1 var(--font-display); color: var(--pq-ink); background: #fff; border-radius: 14px 14px 14px 4px; padding: 9px 12px; box-shadow: 0 12px 24px -16px rgb(36 49 26 / .5); }
+.pq-doubt-1 { right: 31%; top: 30%; animation: pq-float 6s var(--pq-ease) infinite; }
+.pq-doubt-2 { right: 5%; top: 9%; animation: pq-float 7s var(--pq-ease) -2s infinite; }
+.pq-doubt-3 { right: 30%; top: 8%; animation: pq-float 6.5s var(--pq-ease) -4s infinite; opacity: .85; }
+/* card 2 · five tabs */
+.pq-tabs { grid-area: tabs; background: #fff; border: 1px solid var(--pq-line); }
+.pq-stack { position: absolute; left: 24px; right: 24px; bottom: -40px; height: 150px; }
+.pq-tabwin { position: absolute; left: 0; right: 0; height: 120px; border-radius: 14px; background: #fff; border: 1px solid var(--pq-line); box-shadow: 0 -8px 20px -14px rgb(36 49 26 / .35);
+  display: flex; flex-direction: column; overflow: hidden; transition: transform .9s var(--pq-ease), opacity .9s var(--pq-ease); }
+.pq-bar { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--pq-cream); border-bottom: 1px solid var(--pq-line); font: 600 11px/1 var(--font-sans); color: var(--pq-fg62); white-space: nowrap; }
+.pq-bar b { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.pq-body { flex: 1; padding: 10px 12px; display: grid; gap: 6px; }
+.pq-body i { display: block; height: 7px; border-radius: 4px; background: var(--pq-mist); }
+.pq-notif { position: absolute; z-index: 4; right: 18px; top: 18px; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; display: grid; place-items: center; background: var(--pq-accent); color: #fff;
+  font: 700 12.5px/1 var(--font-display); box-shadow: 0 8px 18px -8px oklch(0.66 0.14 45 / .8); animation: pq-pulse 2.6s var(--pq-ease) infinite; }
+/* card 3 · community */
+.pq-comm { grid-area: comm; background: #fff; border: 1px solid var(--pq-line); padding-bottom: 0; display: flex; flex-direction: column; }
+.pq-avatars { margin-top: 18px; display: flex; align-items: center; }
+.pq-avatars span { width: 38px; height: 38px; margin-left: -9px; border-radius: 50%; border: 3px solid #fff; display: grid; place-items: center; font: 700 12px/1 var(--font-display); color: var(--pq-ink); animation: pq-float 6s var(--pq-ease) infinite; }
+.pq-avatars span:first-child { margin-left: 0; }
+.pq-avatars span:nth-child(2) { animation-delay: -1.2s; } .pq-avatars span:nth-child(3) { animation-delay: -2.4s; }
+.pq-avatars span:nth-child(4) { animation-delay: -3.6s; } .pq-avatars span:nth-child(5) { animation-delay: -4.8s; }
+.pq-avatars em { margin-left: 10px; max-width: 10ch; font: 600 12.5px/1.2 var(--font-sans); font-style: normal; color: var(--pq-fg62); }
+.pq-valley { position: relative; flex: 1; margin: 22px -30px 0; min-height: 240px; overflow: hidden; }
+.pq-pattern { position: absolute; inset: 0; background: url("/landing/padrao-tile.webp") 0 0 / 520px auto repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / .35) 18%, #000 55%); mask-image: linear-gradient(180deg, transparent 0%, rgb(0 0 0 / .35) 18%, #000 55%); }
+.pq-path { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pq-chat { position: absolute; z-index: 2; max-width: 78%; font-size: 13px; line-height: 1.4; padding: 10px 12px; border-radius: 14px; background: rgb(255 255 255 / .96); color: var(--foreground);
+  box-shadow: 0 16px 30px -18px rgb(0 0 0 / .5); opacity: 0; transform: translateY(10px); animation: pq-chat 9s var(--pq-ease) infinite; }
+.pq-chat b { display: block; font: 700 12px/1.2 var(--font-display); color: var(--pq-ink); margin-bottom: 3px; }
+.pq-chat-1 { left: 18px; top: 26%; border-bottom-left-radius: 4px; }
+.pq-chat-2 { right: 18px; top: 48%; border-bottom-right-radius: 4px; background: #f9dcc8; animation-delay: 1.4s; }
+.pq-chat-3 { left: 30px; top: 70%; border-bottom-left-radius: 4px; animation-delay: 2.8s; }
+/* card 4 · grow */
+.pq-grow { grid-area: grow; background: radial-gradient(90% 80% at 20% 0%, #6d8f2c 0%, transparent 70%), linear-gradient(160deg, #557a1f, #3c5418); color: #f4f7ea; }
+.pq-grow p { color: rgb(244 247 234 / .78); }
+.pq-grow .pq-tag { color: rgb(244 247 234 / .6); } .pq-grow .pq-tag i { background: var(--pq-lime); }
+.pq-tablet { position: absolute; left: 50%; bottom: -62px; width: 76%; transform: translateX(-50%) rotate(-4deg); border-radius: 18px; background: #1e2812; padding: 8px; box-shadow: 0 30px 50px -20px rgb(0 0 0 / .55); }
+.pq-screen { border-radius: 12px; background: #fff; padding: 12px 12px 10px; color: var(--foreground); }
+.pq-screen-top { display: flex; justify-content: space-between; align-items: baseline; font: 700 12px/1 var(--font-display); }
+.pq-screen-top span { font: 600 10px/1 var(--font-sans); color: #5d7a1e; background: var(--pq-mist); padding: 4px 6px; border-radius: 999px; }
+.pq-kpis { margin-top: 8px; display: flex; gap: 14px; font: 800 17px/1 var(--font-display); color: var(--pq-ink); }
+.pq-kpis small { display: block; margin-top: 3px; font: 500 9.5px/1 var(--font-sans); color: var(--pq-fg45); }
+.pq-screen svg { display: block; width: 100%; height: 64px; margin-top: 8px; }
+.pq-line { stroke-dasharray: 400; stroke-dashoffset: 400; animation: pq-draw 3.2s var(--pq-ease) .4s forwards; }
+/* closing band, separate from the mosaic */
+.pq-closing { position: relative; margin-top: 64px; background: var(--pq-ink); color: #f4f7ea; overflow: hidden; isolation: isolate; }
+.pq-closing::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("/landing/padrao-tile.webp") 0 0 / 640px auto repeat; opacity: .16; }
+.pq-closing::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 120% at 50% 50%, rgb(47 65 20 / .2), rgb(47 65 20 / .96) 75%); }
+.pq-closing .pq-wrap { padding-top: 92px; padding-bottom: 92px; text-align: center; }
+.pq-quote { margin: 0 auto; max-width: 21ch; font: 800 clamp(34px, 4.6vw, 64px)/1.04 var(--font-display); letter-spacing: -.035em; text-wrap: balance; }
+.pq-quote em { font-style: normal; color: var(--pq-salmon); }
+.pq-flower { display: block; width: 46px; height: auto; margin: 0 auto 26px; animation: pq-sway 9s ease-in-out infinite; }
+.pq-cta { margin-top: 34px; display: inline-flex; gap: 10px; align-items: center; height: 52px; padding: 0 24px; border-radius: 999px; background: #f4f7ea; color: var(--pq-ink);
+  font: 700 15.5px/1 var(--font-sans); text-decoration: none; box-shadow: 0 14px 28px -14px rgb(0 0 0 / .6); transition: transform .2s var(--pq-ease), background-color .2s; }
+.pq-cta:hover { transform: translateY(-1px); background: #fff; }
+.pq-cta:focus-visible { outline: 2px solid var(--pq-salmon); outline-offset: 3px; }
+@keyframes pq-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes pq-pulse { 0%,100% { box-shadow: 0 0 0 0 oklch(0.66 0.14 45 / .45); } 60% { box-shadow: 0 0 0 9px oklch(0.66 0.14 45 / 0); } }
+@keyframes pq-chat { 0%,4% { opacity: 0; transform: translateY(10px); } 12%,82% { opacity: 1; transform: none; } 92%,100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes pq-draw { to { stroke-dashoffset: 0; } }
+@keyframes pq-sway { 0%,100% { rotate: -5deg; } 50% { rotate: 5deg; } }
+@media (max-width: 960px) {
+  .pq { padding-top: 76px; } .pq-wrap { padding: 0 20px; }
+  .pq-head { grid-template-columns: 1fr; gap: 16px; } .pq-lead { justify-self: start; }
+  .pq-mosaic { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "solo" "tabs" "comm" "grow"; }
+  .pq-card { min-height: 300px; padding: 24px; }
+  .pq-solo { min-height: 470px; } .pq-copy { max-width: none; } .pq-scene { width: 86%; height: 52%; }
+  .pq-doubt-1 { right: 50%; top: auto; bottom: 30%; } .pq-doubt-2 { right: 6%; top: auto; bottom: 40%; } .pq-doubt-3 { display: none; }
+  .pq-comm { min-height: 560px; } .pq-valley { margin-left: -24px; margin-right: -24px; }
+  .pq-tabs { min-height: 420px; } .pq-grow { min-height: 440px; }
+  .pq-closing .pq-wrap { padding-top: 70px; padding-bottom: 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pq *, .pq *::before, .pq *::after { animation: none !important; transition: none !important; }
+  .pq-chat { opacity: 1; transform: none; } .pq-line { stroke-dashoffset: 0; }
+}
+
 /* ── /auth "Imersivo" (approved prototype option 4) ─────────────────────────────────────────────
    Bloom pattern over the whole screen under a green veil, the form in a plain cream card. Uses the landing
    typography scope (.landing-type); the existing form classes keep their behaviour. */
