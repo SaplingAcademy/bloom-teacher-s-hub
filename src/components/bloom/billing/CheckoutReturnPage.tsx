@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import {
   RETURN_POLL_INTERVAL_MS,
   resolveCheckoutReturnState,
+  type LatestOwnSubscription,
   type MyBillingAccess,
 } from "@/lib/billing/checkout-return";
 
@@ -35,16 +36,36 @@ export function CheckoutReturnPage() {
     },
   });
 
-  const state = resolveCheckoutReturnState(access.data ?? null, attempts);
+  // Sandbox payments never grant commercial access; their result shows only on the own row (RLS).
+  const latest = useQuery({
+    queryKey: ["my-latest-billing-subscription", user?.id],
+    enabled: Boolean(user?.id),
+    staleTime: 0,
+    queryFn: async (): Promise<LatestOwnSubscription | null> => {
+      const { data, error } = await supabase
+        .from("billing_subscriptions")
+        .select("status, dev_mode")
+        .eq("teacher_id", user!.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data as LatestOwnSubscription | null) ?? null;
+    },
+  });
+
+  const state = resolveCheckoutReturnState(access.data ?? null, attempts, latest.data ?? null);
+  const fetching = access.isFetching || latest.isFetching;
 
   useEffect(() => {
-    if (state !== "processing" || access.isFetching) return;
+    if (state !== "processing" || fetching) return;
     const timer = window.setTimeout(() => {
       setAttempts((n) => n + 1);
       void access.refetch();
+      void latest.refetch();
     }, RETURN_POLL_INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [state, access.isFetching, access]);
+  }, [state, fetching, access, latest]);
 
   useEffect(() => {
     // refresh the plan (and its upgrade celebration) once the payment is confirmed
@@ -55,6 +76,7 @@ export function CheckoutReturnPage() {
   const retry = () => {
     setAttempts(0);
     void access.refetch();
+    void latest.refetch();
   };
 
   return (
@@ -62,7 +84,18 @@ export function CheckoutReturnPage() {
       className="mx-auto flex w-full max-w-lg flex-col items-center px-4 py-16 text-center"
       aria-live="polite"
     >
-      {state === "confirmed" ? (
+      {state === "sandbox_confirmed" ? (
+        <>
+          <CheckCircle2 className="h-12 w-12 text-primary" aria-hidden />
+          <h1 className="mt-4 text-2xl font-semibold text-foreground">
+            {t("billingCheckout.return.sandboxTitle")}
+          </h1>
+          <p className="mt-2 text-muted-foreground">{t("billingCheckout.return.sandboxBody")}</p>
+          <Button asChild className="mt-6">
+            <Link to="/">{t("billingCheckout.return.goHome")}</Link>
+          </Button>
+        </>
+      ) : state === "confirmed" ? (
         <>
           <CheckCircle2 className="h-12 w-12 text-primary" aria-hidden />
           <h1 className="mt-4 text-2xl font-semibold text-foreground">
@@ -93,7 +126,7 @@ export function CheckoutReturnPage() {
           <p className="mt-2 text-muted-foreground">{t("billingCheckout.return.processingBody")}</p>
         </>
       )}
-      {access.isError && state !== "confirmed" && (
+      {(access.isError || latest.isError) && state === "processing" && (
         <p role="alert" className="mt-4 text-sm text-destructive">
           {t("billingCheckout.return.error")}
         </p>

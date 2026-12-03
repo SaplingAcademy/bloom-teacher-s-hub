@@ -2,13 +2,17 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CheckoutError,
   buildSubscriptionCheckoutRequest,
-  getCheckoutAvailability,
+  cancelProSubscription,
+  getBillingOverview,
   parseCreatedCheckout,
   readCheckoutConfig,
   startProCheckout,
+  summarizeSubscription,
   type CheckoutConfig,
   type CheckoutDeps,
+  type CurrentSubscription,
 } from "@/lib/billing/abacatepay-checkout.server";
+import { BLOOM_PRO_PRODUCTION_PRODUCT_IDS } from "@/lib/billing/pro-plan";
 import {
   checkoutErrorKey,
   resolveCheckoutReturnState,
@@ -27,6 +31,15 @@ const env = {
   BILLING_CHECKOUT_TESTER_IDS: TEACHER,
 };
 const config = (readCheckoutConfig(env) as { ok: true; config: CheckoutConfig }).config;
+const prodEnv = {
+  ...env,
+  ABACATEPAY_API_KEY: "abc_prod_chave_real",
+  ABACATEPAY_PIX_PRODUCT_ID: undefined,
+  ABACATEPAY_CARD_PRODUCT_ID: undefined,
+  ABACATEPAY_ALLOW_PRODUCTION: "true",
+  VERCEL_ENV: "production",
+};
+const prodConfig = (readCheckoutConfig(prodEnv) as { ok: true; config: CheckoutConfig }).config;
 
 /** Shape of the documented POST /v2/subscriptions/create response, in Modo Teste. */
 const created = (overrides: Record<string, unknown> = {}) => ({
@@ -52,9 +65,32 @@ function deps(overrides: Partial<CheckoutDeps> = {}) {
     teacherAccess: vi.fn(async () => ({ source: "none" as const, hasAccess: false })),
     createCheckout: vi.fn(async () => created()),
     registerCheckout: vi.fn(async () => undefined),
+    currentSubscription: vi.fn(async (): Promise<CurrentSubscription | null> => null),
+    setCancelRequest: vi.fn(async () => true),
+    cancelAtProvider: vi.fn(
+      async (): Promise<
+        { ok: true } | { ok: false; definite: boolean; alreadyInactive: boolean }
+      > => ({ ok: true }),
+    ),
     ...overrides,
   };
 }
+const prodDeps = (overrides: Partial<CheckoutDeps> = {}) =>
+  deps({
+    config: { ok: true, config: prodConfig },
+    createCheckout: vi.fn(async () => created({ devMode: false })),
+    ...overrides,
+  });
+const activeSub = (overrides: Partial<CurrentSubscription> = {}): CurrentSubscription => ({
+  id: "44444444-4444-4444-8444-444444444444",
+  providerSubscriptionId: "subs_abc",
+  status: "active",
+  method: "PIX",
+  currentPeriodEnd: "2027-01-20T00:00:00.000Z",
+  graceUntil: null,
+  cancelRequestedAt: null,
+  ...overrides,
+});
 const AUTH = "Bearer sessao-do-professor";
 const code = async (promise: Promise<unknown>) =>
   promise.then(
@@ -63,15 +99,11 @@ const code = async (promise: Promise<unknown>) =>
   );
 
 describe("readCheckoutConfig", () => {
-  it("accepts only a sandbox key and reports names of missing settings, never values", () => {
+  it("reports names of missing settings, never values", () => {
     expect(readCheckoutConfig(env).ok).toBe(true);
-    const prod = readCheckoutConfig({ ...env, ABACATEPAY_API_KEY: "abc_prod_secreta" });
-    expect(prod.ok).toBe(false);
-    expect(JSON.stringify(prod)).not.toContain("abc_prod_secreta");
     const empty = readCheckoutConfig({});
     expect(empty.ok ? [] : empty.problems).toEqual(
       expect.arrayContaining([
-        "BILLING_CHECKOUT_ENABLED",
         "ABACATEPAY_API_KEY",
         "ABACATEPAY_PIX_PRODUCT_ID",
         "ABACATEPAY_CARD_PRODUCT_ID",
@@ -79,6 +111,30 @@ describe("readCheckoutConfig", () => {
       ]),
     );
     expect(readCheckoutConfig({ ...env, ABACATEPAY_CARD_PRODUCT_ID: "prod_pix" }).ok).toBe(false);
+    expect(readCheckoutConfig({ ...env, ABACATEPAY_API_KEY: "sk_outra" }).ok).toBe(false);
+  });
+
+  it("never mixes sandbox and production keys, products or environments", () => {
+    expect(config.devMode).toBe(true);
+    // sandbox key with a production product
+    const mixed = readCheckoutConfig({
+      ...env,
+      ABACATEPAY_PIX_PRODUCT_ID: BLOOM_PRO_PRODUCTION_PRODUCT_IDS.PIX,
+    });
+    expect(mixed.ok).toBe(false);
+    // production uses the fixed production products, only when allowed on Vercel Production
+    expect(prodConfig.devMode).toBe(false);
+    expect(prodConfig.productIds).toEqual(BLOOM_PRO_PRODUCTION_PRODUCT_IDS);
+    const preview = readCheckoutConfig({ ...prodEnv, VERCEL_ENV: "preview" });
+    expect(preview.ok).toBe(false);
+    expect(JSON.stringify(preview)).not.toContain("abc_prod_chave_real");
+    expect(readCheckoutConfig({ ...prodEnv, ABACATEPAY_ALLOW_PRODUCTION: undefined }).ok).toBe(
+      false,
+    );
+    // production key with a sandbox product id
+    expect(readCheckoutConfig({ ...prodEnv, ABACATEPAY_PIX_PRODUCT_ID: "prod_pix" }).ok).toBe(
+      false,
+    );
   });
 });
 
@@ -124,24 +180,26 @@ describe("buildSubscriptionCheckoutRequest", () => {
 
 describe("parseCreatedCheckout", () => {
   it("accepts a sandbox checkout with the Bloom price", () => {
-    expect(parseCreatedCheckout(created(), "PIX")).toEqual({
+    expect(parseCreatedCheckout(created(), "PIX", true)).toEqual({
       checkoutId: "bill_abc123xyz",
       url: "https://app.abacatepay.com/pay/bill_abc123xyz",
       amountCents: 7880,
       customerId: null,
     });
-    expect(parseCreatedCheckout(created({ amount: 8900 }), "CARD").amountCents).toBe(8900);
+    expect(parseCreatedCheckout(created({ amount: 8900 }), "CARD", true).amountCents).toBe(8900);
+    expect(parseCreatedCheckout(created({ devMode: false }), "PIX", false).amountCents).toBe(7880);
   });
-  it("refuses production, wrong price, foreign URLs and non-pending checkouts", () => {
-    const fail = (body: unknown, m: "PIX" | "CARD" = "PIX") => {
+  it("refuses the other environment, wrong price, foreign URLs and non-pending checkouts", () => {
+    const fail = (body: unknown, m: "PIX" | "CARD" = "PIX", devMode = true) => {
       try {
-        parseCreatedCheckout(body, m);
+        parseCreatedCheckout(body, m, devMode);
         return "ok";
       } catch (e) {
         return (e as CheckoutError).code;
       }
     };
     expect(fail(created({ devMode: false }))).toBe("CHECKOUT_UNAVAILABLE");
+    expect(fail(created(), "PIX", false)).toBe("CHECKOUT_UNAVAILABLE");
     expect(fail(created({ amount: 2990 }))).toBe("CHECKOUT_PRICE_MISMATCH");
     expect(fail(created(), "CARD")).toBe("CHECKOUT_PRICE_MISMATCH");
     expect(fail(created({ url: "https://evil.example/pay" }))).toBe("CHECKOUT_PROVIDER_ERROR");
@@ -206,29 +264,67 @@ describe("startProCheckout", () => {
     ).toBe("ok");
   });
 
-  it("stays off without configuration", async () => {
+  it("stays off unless enabled, and public only with BILLING_CHECKOUT_PUBLIC", async () => {
     const off = deps({ config: readCheckoutConfig({ ...env, BILLING_CHECKOUT_ENABLED: "false" }) });
     expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", off))).toBe(
       "CHECKOUT_UNAVAILABLE",
     );
-    expect(off.identify).not.toHaveBeenCalled();
+    expect(off.createCheckout).not.toHaveBeenCalled();
+    const broken = deps({ config: { ok: false, problems: ["x"] } });
+    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", broken))).toBe(
+      "CHECKOUT_UNAVAILABLE",
+    );
+    expect(broken.identify).not.toHaveBeenCalled();
+    const stranger = vi.fn(async () => ({
+      userId: "22222222-2222-4222-8222-222222222222",
+      isSuperAdmin: false,
+    }));
+    const open = deps({
+      config: readCheckoutConfig({ ...env, BILLING_CHECKOUT_PUBLIC: "true" }),
+      identify: stranger,
+    });
+    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", open))).toBe("ok");
   });
 
-  it("preserves manual Pro and blocks a second paid subscription", async () => {
+  it("registers production checkouts as production, with the production product", async () => {
+    const d = prodDeps();
+    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", d))).toBe("ok");
+    expect(d.createCheckout.mock.calls[0][0]).toMatchObject({
+      items: [{ id: BLOOM_PRO_PRODUCTION_PRODUCT_IDS.PIX, quantity: 1 }],
+    });
+    const sandboxReply = prodDeps({ createCheckout: vi.fn(async () => created()) });
+    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", sandboxReply))).toBe(
+      "CHECKOUT_UNAVAILABLE",
+    );
+    expect(sandboxReply.registerCheckout).not.toHaveBeenCalled();
+  });
+
+  it("sandbox: manual Pro testers may test, but no duplicate active test subscription", async () => {
     const manual = deps({
+      teacherAccess: vi.fn(async () => ({ source: "manual" as const, hasAccess: true })),
+    });
+    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", manual))).toBe("ok");
+    const dup = deps({ currentSubscription: vi.fn(async () => activeSub()) });
+    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", dup))).toBe(
+      "CHECKOUT_ALREADY_SUBSCRIBED",
+    );
+  });
+
+  it("production: preserves manual Pro and blocks a second paid subscription", async () => {
+    const manual = prodDeps({
       teacherAccess: vi.fn(async () => ({ source: "manual" as const, hasAccess: true })),
     });
     expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", manual))).toBe(
       "CHECKOUT_ALREADY_PRO",
     );
-    const paid = deps({
+    const paid = prodDeps({
       teacherAccess: vi.fn(async () => ({ source: "paid" as const, hasAccess: true })),
     });
     expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", paid))).toBe(
       "CHECKOUT_ALREADY_SUBSCRIBED",
     );
     expect(manual.createCheckout).not.toHaveBeenCalled();
-    const lapsed = deps({
+    const lapsed = prodDeps({
       teacherAccess: vi.fn(async () => ({ source: "paid" as const, hasAccess: false })),
     });
     expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", lapsed))).toBe("ok");
@@ -251,25 +347,128 @@ describe("startProCheckout", () => {
   });
 });
 
-describe("availability and return page rules", () => {
-  it("explains why the checkout is not offered", async () => {
-    await expect(getCheckoutAvailability(AUTH, deps())).resolves.toMatchObject({
-      available: true,
-      prices: { PIX: 7880, CARD: 8900 },
+describe("subscription overview and cancellation", () => {
+  it("explains why the checkout is not offered and shows the current subscription", async () => {
+    await expect(getBillingOverview(AUTH, deps())).resolves.toMatchObject({
+      mode: "sandbox",
+      subscription: null,
+      checkout: { available: true, prices: { PIX: 7880, CARD: 8900 } },
     });
     await expect(
-      getCheckoutAvailability(
+      getBillingOverview(
         AUTH,
-        deps({
+        prodDeps({
           teacherAccess: vi.fn(async () => ({ source: "manual" as const, hasAccess: true })),
         }),
       ),
-    ).resolves.toEqual({ available: false, reason: "already_pro" });
+    ).resolves.toMatchObject({
+      mode: "production",
+      checkout: { available: false, reason: "already_pro" },
+    });
     await expect(
-      getCheckoutAvailability(AUTH, deps({ config: { ok: false, problems: ["x"] } })),
-    ).resolves.toEqual({ available: false, reason: "unavailable" });
+      getBillingOverview(AUTH, deps({ config: { ok: false, problems: ["x"] } })),
+    ).resolves.toMatchObject({ checkout: { available: false, reason: "unavailable" } });
+    // a paying teacher sees the subscription even while the checkout is closed
+    const closed = await getBillingOverview(
+      AUTH,
+      prodDeps({
+        config: readCheckoutConfig({ ...prodEnv, BILLING_CHECKOUT_ENABLED: "false" }),
+        currentSubscription: vi.fn(async () => activeSub()),
+      }),
+    );
+    expect(closed.subscription).toMatchObject({ status: "active", canCancel: true });
+    expect(closed.checkout).toEqual({ available: false, reason: "unavailable" });
   });
 
+  it("summarizes access like the database (grace only for Pix, cancelled until period end)", () => {
+    const now = new Date("2027-01-01T12:00:00Z");
+    expect(summarizeSubscription(activeSub(), now)).toMatchObject({
+      status: "active",
+      hasAccess: true,
+    });
+    const expired = { currentPeriodEnd: "2026-12-30T00:00:00.000Z" };
+    expect(summarizeSubscription(activeSub(expired), now)).toMatchObject({
+      status: "grace",
+      hasAccess: true,
+    });
+    expect(summarizeSubscription(activeSub({ ...expired, method: "CARD" }), now)).toMatchObject({
+      status: "suspended",
+      hasAccess: false,
+      canCancel: false,
+    });
+    expect(summarizeSubscription(activeSub({ status: "cancelled" }), now)).toMatchObject({
+      status: "cancelled",
+      hasAccess: true,
+      cancelRequested: true,
+      canCancel: false,
+    });
+  });
+
+  it("marks the request before cancelling at AbacatePay and keeps the paid period", async () => {
+    const order: string[] = [];
+    const d = deps({
+      currentSubscription: vi.fn(async () => activeSub()),
+      setCancelRequest: vi.fn(async (input: { requested: boolean }) => {
+        order.push(input.requested ? "mark" : "unmark");
+        return true;
+      }),
+      cancelAtProvider: vi.fn(async () => (order.push("cancel"), { ok: true as const })),
+    });
+    await expect(cancelProSubscription(AUTH, d)).resolves.toEqual({
+      accessUntil: "2027-01-20T00:00:00.000Z",
+    });
+    expect(order).toEqual(["mark", "cancel"]);
+    expect(d.cancelAtProvider.mock.calls[0][0]).toBe("subs_abc");
+  });
+
+  it("refuses without a cancellable subscription and never calls AbacatePay", async () => {
+    const none = deps();
+    expect(await code(cancelProSubscription(AUTH, none))).toBe("CANCEL_NOT_ALLOWED");
+    expect(await code(cancelProSubscription(undefined, none))).toBe("CHECKOUT_AUTH_REQUIRED");
+    const suspended = deps({
+      currentSubscription: vi.fn(async () =>
+        activeSub({ method: "CARD", currentPeriodEnd: "2026-12-01T00:00:00.000Z" }),
+      ),
+    });
+    expect(await code(cancelProSubscription(AUTH, suspended))).toBe("CANCEL_NOT_ALLOWED");
+    expect(none.cancelAtProvider).not.toHaveBeenCalled();
+    expect(suspended.cancelAtProvider).not.toHaveBeenCalled();
+  });
+
+  it("undoes the mark only when AbacatePay certainly refused", async () => {
+    const refused = deps({
+      currentSubscription: vi.fn(async () => activeSub()),
+      cancelAtProvider: vi.fn(async () => ({
+        ok: false as const,
+        definite: true,
+        alreadyInactive: false,
+      })),
+    });
+    expect(await code(cancelProSubscription(AUTH, refused))).toBe("CANCEL_PROVIDER_ERROR");
+    expect(refused.setCancelRequest.mock.calls.map((c) => c[0].requested)).toEqual([true, false]);
+    const timeout = deps({
+      currentSubscription: vi.fn(async () => activeSub()),
+      cancelAtProvider: vi.fn(async () => ({
+        ok: false as const,
+        definite: false,
+        alreadyInactive: false,
+      })),
+    });
+    expect(await code(cancelProSubscription(AUTH, timeout))).toBe("CANCEL_PROVIDER_ERROR");
+    expect(timeout.setCancelRequest.mock.calls.map((c) => c[0].requested)).toEqual([true]);
+    const already = deps({
+      currentSubscription: vi.fn(async () => activeSub()),
+      cancelAtProvider: vi.fn(async () => ({
+        ok: false as const,
+        definite: true,
+        alreadyInactive: true,
+      })),
+    });
+    expect(await code(cancelProSubscription(AUTH, already))).toBe("ok");
+  });
+});
+
+describe("return page rules", () => {
   it("confirms only a paid access read from the database, never the arrival on the page", () => {
     expect(resolveCheckoutReturnState(null, 0)).toBe("processing");
     expect(resolveCheckoutReturnState({ source: "none", has_access: false }, 3)).toBe("processing");
@@ -278,6 +477,29 @@ describe("availability and return page rules", () => {
       "processing",
     );
     expect(resolveCheckoutReturnState(null, RETURN_POLL_MAX_ATTEMPTS)).toBe("timeout");
+  });
+
+  it("reports a sandbox payment as a test confirmation, without commercial access", () => {
+    const none = { source: "none", has_access: false };
+    expect(resolveCheckoutReturnState(none, 1, { status: "active", dev_mode: true })).toBe(
+      "sandbox_confirmed",
+    );
+    expect(resolveCheckoutReturnState(none, 1, { status: "pending", dev_mode: true })).toBe(
+      "processing",
+    );
+    // a production row only confirms through commercial access (source paid)
+    expect(resolveCheckoutReturnState(none, 1, { status: "active", dev_mode: false })).toBe(
+      "processing",
+    );
+    expect(
+      resolveCheckoutReturnState({ source: "paid", has_access: true }, 1, {
+        status: "active",
+        dev_mode: false,
+      }),
+    ).toBe("confirmed");
+  });
+
+  it("maps checkout errors to stable translation keys", () => {
     expect(checkoutErrorKey(new Error("CHECKOUT_ALREADY_PRO"))).toBe(
       "billingCheckout.errors.alreadyPro",
     );
