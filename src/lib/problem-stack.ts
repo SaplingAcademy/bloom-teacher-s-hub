@@ -3,7 +3,7 @@
  *
  * Each problem owns one equal step of the section's scroll. The stack holds still for the first and
  * last 28% of a step (time to read; small movements never switch cards) and moves in the middle with
- * an ease-in-out. A light spring smooths the motion between frames.
+ * an ease-in-out. A light ease-out (never past the goal) smooths the motion between frames.
  */
 
 /**
@@ -32,15 +32,20 @@ export function problemStackTarget(progress: number, count: number): number {
   return Math.min(count - 1, i + t);
 }
 
-/** One frame of the smoothing spring (clamped just past both ends). */
-export function problemStackSpring(pos: number, vel: number, goal: number, count: number) {
-  let v = (vel + (goal - pos) * 0.16) * 0.72;
-  let next = Math.min(count - 1 + 0.1, Math.max(-0.1, pos + v));
-  if (Math.abs(goal - next) < 0.0005 && Math.abs(v) < 0.0005) {
-    next = goal;
-    v = 0;
-  }
-  return { pos: next, vel: v };
+/** Time constant (ms) of the easing: about 95% of the way to the goal after 3× this. */
+export const PROBLEM_STACK_EASE_MS = 120;
+
+/**
+ * One frame of the smoothing: an exponential ease-out towards the goal (frame-rate independent).
+ * Each frame covers the same fraction of the remaining distance, so the stack decelerates smoothly
+ * and can never overshoot or oscillate — the previous spring was underdamped and bounced past each
+ * resting card. Following the scroll, the snap and a reversal all use this one motion.
+ */
+export function problemStackEase(pos: number, goal: number, count: number, dt = 1000 / 60) {
+  const k = 1 - Math.exp(-Math.min(Math.max(dt, 0), 64) / PROBLEM_STACK_EASE_MS);
+  let next = pos + (goal - pos) * k;
+  if (Math.abs(goal - next) < 0.0005) next = goal;
+  return Math.min(count - 1, Math.max(0, next));
 }
 
 /** Index of the front card (never outside the list). */

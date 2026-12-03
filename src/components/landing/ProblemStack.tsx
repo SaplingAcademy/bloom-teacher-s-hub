@@ -20,7 +20,7 @@ import {
   problemStackSnap,
   PROBLEM_STACK_SNAP_DELAY,
   problemStackRestY,
-  problemStackSpring,
+  problemStackEase,
   problemStackTarget,
   PROBLEM_STACK_MOBILE_MAX,
 } from "@/lib/problem-stack";
@@ -50,8 +50,8 @@ export function ProblemStack() {
     let H = 0;
     let mobile = false;
     let pos = 0;
-    let vel = 0;
     let raf = 0;
+    let lastFrame = 0;
     let shown = -1;
     // visual snap: nearest problem held after scrolling stops (see problemStackGoal)
     let snapped: number | null = null;
@@ -110,12 +110,17 @@ export function ProblemStack() {
         setActive(now);
       }
     };
-    const frame = () => {
+    const frame = (now: number) => {
       raf = 0;
       const g = goal();
-      ({ pos, vel } = problemStackSpring(pos, vel, g, N));
+      // first frame after a pause counts as one 60 Hz frame
+      const dt = lastFrame ? now - lastFrame : 1000 / 60;
+      pos = problemStackEase(pos, g, N, dt);
       paint();
-      if (pos !== g) raf = requestAnimationFrame(frame);
+      if (pos !== g) {
+        lastFrame = now;
+        raf = requestAnimationFrame(frame);
+      } else lastFrame = 0;
     };
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(frame);
