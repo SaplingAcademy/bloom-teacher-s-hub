@@ -16,6 +16,8 @@ import { onboardingGate, postLoginDestination } from "@/lib/onboarding-status";
 import { rememberReturnTo } from "@/lib/post-auth-redirect";
 import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey, oauthRedirectUrl } from "@/lib/oauth-callback";
 import { clearInitialPasswordLink, initialPasswordLink, isExpiredLinkError, type PasswordLinkType } from "@/lib/auth-link";
+import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
+import { useTurnstile, type TurnstileController } from "@/hooks/use-turnstile";
 
 const authSearchSchema = z.object({
   error: z.string().optional(),
@@ -160,6 +162,8 @@ const STAY_ON_AUTH_VIEWS: readonly AuthView[] = [
 function mapSupabaseAuthError(err: any, lang: "pt" | "en"): string {
   const tr = (key: string) => i18nT(key, lang);
   if (!err) return "";
+  // Before the other checks: a rejected CAPTCHA token is never a credentials problem.
+  if (isCaptchaError(err)) return tr("authCaptcha.failed");
   const msg = err.message?.toLowerCase() || "";
   const status = err.status;
 
@@ -230,6 +234,13 @@ function AuthPage() {
   // Onboarding status only from the profile loaded from Supabase (see onboarding-status.ts).
   const gate = onboardingGate({ loading: authLoading, error: authError, profile });
   const { lang, t: tr } = useLanguage();
+  // Bot protection (Cloudflare Turnstile, Managed, invisible when possible) for e-mail/password sign-in,
+  // password recovery and confirmation resend. Inert without VITE_TURNSTILE_SITE_KEY; Supabase
+  // validates the token server-side once CAPTCHA is enabled in its dashboard.
+  const turnstile = useTurnstile(readTurnstileSiteKey(), {
+    action: "auth",
+    language: lang === "pt" ? "pt-br" : "en",
+  });
   const navigate = useNavigate();
   const searchParams = Route.useSearch();
   const {
@@ -380,12 +391,11 @@ function AuthPage() {
     setLoading(true);
 
     try {
+      const captchaToken = await turnstile.getToken();
       const { error } = await supabase.auth.resend({
         type: "signup",
         email: targetEmail,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth`,
-        },
+        options: withCaptcha({ emailRedirectTo: `${window.location.origin}/auth` }, captchaToken),
       });
 
       if (error) {
@@ -402,7 +412,9 @@ function AuthPage() {
 
       // Handle and distinguish errors
       let errMsg = "";
-      if (err.status === 429 || err.message?.toLowerCase().includes("rate limit") || err.message?.toLowerCase().includes("too many")) {
+      if (isCaptchaError(err)) {
+        errMsg = tr("authCaptcha.failed");
+      } else if (err.status === 429 || err.message?.toLowerCase().includes("rate limit") || err.message?.toLowerCase().includes("too many")) {
         errMsg = tr("auditUi.tooManyRequestsPleaseWaitBeforeTrying");
       } else if (err.message?.toLowerCase().includes("already confirmed") || err.message?.toLowerCase().includes("verified")) {
         errMsg = tr("auditUi.thisEmailIsAlreadyConfirmedPleaseTry");
@@ -415,6 +427,8 @@ function AuthPage() {
       setResendErrorMessage(errMsg);
       toast.error(errMsg);
     } finally {
+      // Tokens are single-use: always start a fresh challenge for the next attempt.
+      turnstile.reset();
       setLoading(false);
     }
   };
@@ -740,13 +754,18 @@ function AuthPage() {
     setLoading(true);
 
     try {
+      // Waits for the (usually invisible) Turnstile challenge; without a site key this is undefined
+      // and the call is sent exactly as before.
+      const captchaToken = await turnstile.getToken();
       if (view === "signin") {
         const { data, error } = await supabase.auth.signInWithPassword({
           email,
           password,
+          options: withCaptcha({}, captchaToken),
         });
 
         if (error) {
+          if (isCaptchaError(error)) throw error;
           if (
             error.code === "email_not_confirmed" ||
             error.message?.toLowerCase().includes("confirm")
@@ -770,9 +789,10 @@ function AuthPage() {
         // Navigation happens in the effect above once the AuthProvider has loaded this teacher's
         // profile (onboarding status from Supabase), never from a partial read or browser storage.
       } else if (view === "reset") {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/auth`,
-        });
+        const { error } = await supabase.auth.resetPasswordForEmail(
+          email,
+          withCaptcha({ redirectTo: `${window.location.origin}/auth` }, captchaToken),
+        );
         if (error) throw error;
         toast.success(t.resetSuccess);
         setView("signin");
@@ -781,6 +801,8 @@ function AuthPage() {
       const userMsg = mapSupabaseAuthError(err, lang);
       toast.error(userMsg);
     } finally {
+      // Tokens are single-use: always start a fresh challenge for the next attempt.
+      turnstile.reset();
       setLoading(false);
     }
   };
@@ -1262,6 +1284,8 @@ function AuthPage() {
                 </div>
               )}
 
+              <TurnstileSlot controller={turnstile} />
+
               <button
                 type="submit"
                 disabled={loading}
@@ -1396,6 +1420,8 @@ function AuthPage() {
                       </div>
                     )}
 
+                    <TurnstileSlot controller={turnstile} />
+
                     {/* Action buttons list */}
                     <div className="space-y-3">
                       <button
@@ -1481,6 +1507,28 @@ function AuthPage() {
         </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Hosts the Turnstile widget (invisible unless Cloudflare asks for an interaction) and explains a
+ * failure with a retry. Renders nothing when Turnstile is not configured.
+ */
+function TurnstileSlot({ controller }: { controller: TurnstileController }) {
+  const { t: tr } = useLanguage();
+  if (!controller.enabled) return null;
+  return (
+    <div className="space-y-2">
+      <div ref={controller.containerRef} data-testid="turnstile-widget" className="flex justify-center empty:hidden" />
+      {controller.status === "error" && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-2 rounded-xl bg-rose-50 p-2.5 text-center text-xs font-semibold text-rose-800">
+          <span>{tr("authCaptcha.error")}</span>
+          <button type="button" onClick={controller.reset} className="underline underline-offset-2 cursor-pointer">
+            {tr("authCaptcha.retry")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
