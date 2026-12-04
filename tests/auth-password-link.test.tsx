@@ -189,9 +189,8 @@ describe("AuthPage password links", () => {
     );
     await click("Solicitar novo link");
     expect(text()).toContain("Recuperar senha");
-    const field = host.querySelector<HTMLInputElement>("#email")!;
-    expect(field.value).toBe("teacher@example.com");
-    expect(field.readOnly).toBe(true);
+    expect(host.querySelector('[data-testid="reset-email"]')!.textContent).toBe("teacher@example.com");
+    expect(host.querySelector("#email")).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
     await flush();
     expect(m.resetPassword).toHaveBeenCalledWith("teacher@example.com", { redirectTo: `${window.location.origin}/auth` });
