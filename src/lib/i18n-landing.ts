@@ -60,8 +60,7 @@ export const landingTranslations = {
       },
       features: {
         title: "e a gente te ajuda a resolver:",
-        premium: "Premium",
-        partial: "Parte no Premium",
+        pro: "Incluído no Bloom Pro",
         soon: "Em breve",
         groups: [
           {
@@ -77,8 +76,8 @@ export const landingTranslations = {
           {
             title: "Para crescer",
             items: [
-              { title: "Crescimento e Escala", text: "Meta mensal, capacidade de aulas, métricas e potencial de receita.", status: "partial" },
-              { title: "Biblioteca", text: "Materiais didáticos organizados: gratuitos para todos, completa no Premium.", status: "partial" },
+              { title: "Crescimento e Escala", text: "Meta mensal, capacidade de aulas, métricas e potencial de receita.", status: "pro" },
+              { title: "Biblioteca", text: "Materiais didáticos organizados para preparar suas aulas.", status: "pro" },
             ],
           },
           {
@@ -201,7 +200,8 @@ export const landingTranslations = {
           { q: "Posso usar com aulas particulares e turmas?", a: "Sim. Você cadastra alunos individuais, duplas e turmas, cada um com seus horários recorrentes, e vê tudo na mesma agenda." },
           { q: "O Bloom funciona no celular?", a: "Sim. A interface se adapta ao celular, ao tablet e ao computador." },
           { q: "Preciso instalar algum programa?", a: "Não. O Bloom funciona direto no navegador, sem instalação." },
-          { q: "Como começo a usar?", a: "Crie sua conta, siga a configuração inicial e comece no plano gratuito, com até 5 alunos ativos." },
+          { q: "Como funciona a assinatura?", a: "A Bloom funciona por assinatura mensal do Bloom Pro, paga no Pix Automático ou no cartão de crédito." },
+          { q: "Como começo a usar?", a: "Crie sua conta, siga a configuração inicial e assine o Bloom Pro escolhendo Pix Automático ou cartão." },
           { q: "Em quais idiomas a plataforma está disponível?", a: "A interface do Bloom está disponível em português e em inglês." },
         ],
       },
@@ -275,8 +275,7 @@ export const landingTranslations = {
       },
       features: {
         title: "and we help you solve:",
-        premium: "Premium",
-        partial: "Partly Premium",
+        pro: "Included in Bloom Pro",
         soon: "Coming soon",
         groups: [
           {
@@ -292,8 +291,8 @@ export const landingTranslations = {
           {
             title: "To grow",
             items: [
-              { title: "Growth and Scale", text: "Monthly goal, teaching capacity, metrics and revenue potential.", status: "partial" },
-              { title: "Library", text: "Organized teaching materials: free ones for everyone, the full library on Premium.", status: "partial" },
+              { title: "Growth and Scale", text: "Monthly goal, teaching capacity, metrics and revenue potential.", status: "pro" },
+              { title: "Library", text: "Organized teaching materials to prepare your lessons.", status: "pro" },
             ],
           },
           {
@@ -416,7 +415,8 @@ export const landingTranslations = {
           { q: "Can I use it for one-to-one lessons and groups?", a: "Yes. You add one-to-one students, pairs and groups, each with its recurring schedule, and see everything in one calendar." },
           { q: "Does Bloom work on my phone?", a: "Yes. The interface adapts to phones, tablets and computers." },
           { q: "Do I need to install anything?", a: "No. Bloom runs in your browser, with nothing to install." },
-          { q: "How do I get started?", a: "Create your account, follow the initial setup and start on the free plan, with up to 5 active students." },
+          { q: "How does the subscription work?", a: "Bloom works with a monthly Bloom Pro subscription, paid with Pix Automático or credit card." },
+          { q: "How do I get started?", a: "Create your account, follow the initial setup and subscribe to Bloom Pro with Pix Automático or card." },
           { q: "Which languages is the platform available in?", a: "Bloom's interface is available in Portuguese and English." },
         ],
       },

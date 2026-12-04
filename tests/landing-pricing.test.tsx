@@ -78,10 +78,17 @@ describe("landing plans", () => {
     expect(a.getAttribute("rel")).toContain("noopener");
   });
 
-  it("no longer offers the Gratuito and Premium plans in the Plans section", () => {
+  it("has no commercial reference to a free plan or the old Premium anywhere on the landing", () => {
     for (const lang of ["pt", "en"] as const) {
-      const pricing = JSON.stringify(landingTranslations[lang].landing.pricing);
-      expect(pricing).not.toMatch(/Gratuito|Premium|grátis|Free plan|free plan/);
+      const landing = JSON.stringify(landingTranslations[lang].landing);
+      expect(landing).not.toMatch(/Premium|gratuit|grátis|free plan|for free|5 alunos|5 active/i);
     }
+  });
+
+  it("explains the monthly subscription with Pix Automático or card in the FAQ", () => {
+    const faq = JSON.stringify(landingTranslations.pt.landing.faq);
+    expect(faq).toContain("assinatura mensal");
+    expect(faq).toContain("Pix Automático");
+    expect(faq).toMatch(/cartão/);
   });
 });

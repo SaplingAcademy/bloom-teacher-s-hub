@@ -106,8 +106,8 @@ export function FeatureWheel() {
           title: t(`${base}.title`),
           text: t(`${base}.text`),
           // t() returns the key itself when a feature has no status
-          status: (status === "partial" || status === "soon" ? status : undefined) as
-            | "partial"
+          status: (status === "pro" || status === "soon" ? status : undefined) as
+            | "pro"
             | "soon"
             | undefined,
         };
@@ -115,8 +115,8 @@ export function FeatureWheel() {
     [t],
   );
   const title = t("landing.features.title");
-  const tagLabel = (status: "partial" | "soon") =>
-    t(status === "soon" ? "landing.features.soon" : "landing.features.partial");
+  const tagLabel = (status: "pro" | "soon") =>
+    t(status === "soon" ? "landing.features.soon" : "landing.features.pro");
 
   useIsoLayoutEffect(() => {
     const track = trackRef.current;
