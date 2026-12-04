@@ -8,6 +8,7 @@ import { visitorRedirectTarget } from "@/lib/public-landing";
 import { onboardingGate } from "@/lib/onboarding-status";
 import { consumeReturnTo, formatReturnTo, parseReturnTo } from "@/lib/post-auth-redirect";
 import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebration";
+import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal";
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
 import { isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
@@ -151,6 +152,8 @@ function AppLayout() {
       </main>
       {/* Celebrates a confirmed plan upgrade once per event (database-recorded). */}
       <PlanUpgradeCelebration teacherId={user.id} />
+      {/* Welcomes a free trial confirmed by the AbacatePay webhook, once per trial. */}
+      <TrialWelcomeModal teacherId={user.id} />
     </div>
   );
 }
