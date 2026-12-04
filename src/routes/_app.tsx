@@ -12,6 +12,7 @@ import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal"
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
 import { isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
+import { isStudentUser } from "@/lib/student-portal/activation";
 
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
@@ -21,14 +22,17 @@ function AppLayout() {
   const { user, loading, profile, error, retryProfileSync, signOut } = useAuth();
   const { t } = useLanguage();
   // Card free trial model: blocks expired trials / new accounts without a subscription (data kept).
-  const accessGate = useAccessGate(user?.id);
+  // Bloom Student: contas de aluno nunca usam o app do professor (nem as leituras/RPCs dele).
+  const isStudent = isStudentUser(user);
+  const teacherId = isStudent ? undefined : user?.id;
+  const accessGate = useAccessGate(teacherId);
   // Subscribe only to "is this a subscription page" (a boolean), never to the whole location: a full
   // location subscription re-renders this layout on every router update, and while it renders a
   // <Navigate> (visitor → /conheca, pending onboarding) each re-render navigates again → infinite
   // synchronous render loop (production stuck on the loading screen).
   const onSubscriptionRoute = useLocation({ select: (location) => isSubscriptionRoute(location.pathname) });
   // Scheduled contract renewals: activation fallback when the app opens (same RPC as the schedule).
-  useScheduledContractActivation(user?.id);
+  useScheduledContractActivation(teacherId);
 
   const loadingScreen = (
       <div className="flex h-screen w-full flex-col items-center justify-center bg-[#163020] font-figtree">
@@ -45,6 +49,10 @@ function AppLayout() {
         </div>
       </div>
     );
+
+  if (isStudent) {
+    return <Navigate to="/aluno" replace />;
+  }
 
   if (loading) {
     return loadingScreen;
