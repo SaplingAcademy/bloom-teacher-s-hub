@@ -500,9 +500,11 @@ function AuthPage() {
 
   // Clear inputs, dismiss previous error toasts, and focus the primary field on view change
   useEffect(() => {
-    // A saved new password pre-fills the login e-mail; every other view starts empty.
-    setEmail(view === "signin" ? prefillEmailRef.current : "");
-    if (view === "signin") prefillEmailRef.current = "";
+    // Login and password recovery carry the e-mail between them (and a saved new password pre-fills
+    // the login); every other view starts empty.
+    const carriesEmail = view === "signin" || view === "reset";
+    setEmail(carriesEmail ? prefillEmailRef.current : "");
+    if (carriesEmail) prefillEmailRef.current = "";
     setPassword("");
     setConfirmPassword("");
     toast.dismiss();
@@ -923,7 +925,7 @@ function AuthPage() {
             {/* login has no subtitle: the element is not rendered, so no empty gap below the title */}
             {view !== "signin" && <p className="text-sm text-muted-foreground font-medium">
               {view === "signup" && t.subtitleSignUp}
-              {view === "reset" && t.subtitleReset}
+              {view === "reset" && (email.trim() ? tr("forgotPassword.subtitle") : tr("forgotPassword.missingSubtitle"))}
               {view === "unconfirmed" &&
                 (tr("auditUi.almostThereWeNeedYouToConfirm"))}
               {view === "confirmed_success" &&
@@ -1236,6 +1238,20 @@ function AuthPage() {
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
+          ) : view === "reset" && !email.trim() ? (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <div role="alert" className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-6 text-center shadow-sm">
+                <p className="text-sm font-medium leading-relaxed text-foreground">{tr("forgotPassword.missingEmail")}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setView("signin")}
+                className="w-full flex h-11 items-center justify-center gap-2 rounded-xl bg-[#163020] text-white hover:bg-emerald-950 font-bold text-sm shadow-md transition-all cursor-pointer"
+              >
+                <span>{t.backToLogin}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           ) : view !== "unconfirmed" ? (
             <form onSubmit={handleSubmit} className="space-y-5 lg:space-y-[clamp(10px,2vh,20px)]">
               <div className="space-y-1.5">
@@ -1248,9 +1264,16 @@ function AuthPage() {
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    // Recovery: the e-mail comes from the login form and cannot be edited here.
+                    readOnly={view === "reset"}
+                    aria-readonly={view === "reset" || undefined}
+                    onChange={(e) => {
+                      if (view !== "reset") setEmail(e.target.value);
+                    }}
                     placeholder={t.emailPlaceholder}
-                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                    className={`pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20${
+                      view === "reset" ? " cursor-default bg-muted/60 text-muted-foreground" : ""
+                    }`}
                   />
                 </div>
               </div>
@@ -1274,7 +1297,11 @@ function AuthPage() {
                     <div className="flex justify-end pt-1">
                       <button
                         type="button"
-                        onClick={() => setView("reset")}
+                        onClick={() => {
+                          // Recovery uses exactly the e-mail typed on the login form (read-only there).
+                          prefillEmailRef.current = email.trim();
+                          setView("reset");
+                        }}
                         className="text-xs font-semibold text-primary hover:underline cursor-pointer"
                       >
                         {t.forgotPassword}
@@ -1494,9 +1521,12 @@ function AuthPage() {
                   {t.haveAccount}
                 </button>
               )}
-              {view === "reset" && (
+              {view === "reset" && email.trim() && (
                 <button
-                  onClick={() => setView("signin")}
+                  onClick={() => {
+                    prefillEmailRef.current = email.trim();
+                    setView("signin");
+                  }}
                   className="text-sm font-semibold text-[#163020] hover:underline cursor-pointer"
                 >
                   {t.backToLogin}
