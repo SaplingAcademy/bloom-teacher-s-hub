@@ -22,7 +22,11 @@ function AppLayout() {
   const { t } = useLanguage();
   // Card free trial model: blocks expired trials / new accounts without a subscription (data kept).
   const accessGate = useAccessGate(user?.id);
-  const { pathname } = useLocation();
+  // Subscribe only to "is this a subscription page" (a boolean), never to the whole location: a full
+  // location subscription re-renders this layout on every router update, and while it renders a
+  // <Navigate> (visitor → /conheca, pending onboarding) each re-render navigates again → infinite
+  // synchronous render loop (production stuck on the loading screen).
+  const onSubscriptionRoute = useLocation({ select: (location) => isSubscriptionRoute(location.pathname) });
   // Scheduled contract renewals: activation fallback when the app opens (same RPC as the schedule).
   useScheduledContractActivation(user?.id);
 
@@ -104,7 +108,6 @@ function AppLayout() {
     return <Navigate to="/onboarding" replace />;
   }
 
-  const onSubscriptionRoute = isSubscriptionRoute(pathname);
   if (!onSubscriptionRoute) {
     if (accessGate.isPending) return loadingScreen;
     // read failure: never treated as access, never as a block of saved data — retry or sign out
