@@ -1,13 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { DiagnosticFlow } from "@/components/bloom/diagnostic/DiagnosticFlow";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+/**
+ * The Diagnóstico Inicial was removed from the teacher flow. Old links (bookmarks, e-mails) go to
+ * the app, which applies the usual onboarding, subscription and trial rules. Answers already
+ * collected stay in the database and in the admin panel (read-only).
+ */
 export const Route = createFileRoute("/diagnostico")({
-  head: () => ({
-    meta: [
-      { title: "Diagnóstico Inicial · Bloom" },
-      { name: "description", content: "Diagnóstico inicial para conhecer a rotina das teachers." },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
-  component: DiagnosticFlow,
+  beforeLoad: () => {
+    throw redirect({ to: "/", replace: true });
+  },
 });
