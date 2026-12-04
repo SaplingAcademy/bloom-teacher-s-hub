@@ -72,6 +72,42 @@ begin
 end $$;
 grant execute on function public.test_definer_add_student(uuid, text) to authenticated;
 
+-- RPC SECURITY DEFINER executável por anon (caminho anônimo que poderia ser usado para contornar)
+create function public.test_anon_definer_add_student(p_teacher uuid, p_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.students (teacher_id, name) values (p_teacher, p_name);
+end $$;
+grant execute on function public.test_anon_definer_add_student(uuid, text) to anon;
+
+-- RPC que grava numa tabela isenta e numa protegida no mesmo comando (reversão integral)
+create function public.test_definer_profile_and_student(p_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.profiles set full_name = p_name where id = auth.uid();
+  insert into public.students (teacher_id, name) values (auth.uid(), p_name);
+end $$;
+grant execute on function public.test_definer_profile_and_student(text) to authenticated;
+
+-- cascatas: aluno → anotações (protegida) e perfil (isento) → itens do perfil (protegida)
+create table public.zz_student_notes (id bigserial primary key,
+  student_id bigint not null references public.students(id) on delete cascade, note text);
+-- pai que será marcado como isento no teste, com filho protegido
+create table public.zz_exempt_parent (id bigserial primary key, teacher_id uuid not null);
+create table public.zz_exempt_child (id bigserial primary key,
+  parent_id bigint not null references public.zz_exempt_parent(id) on delete cascade);
+alter table public.zz_exempt_parent enable row level security;
+grant select, delete on public.zz_exempt_parent to authenticated;
+create policy own_parent on public.zz_exempt_parent for all to authenticated using (teacher_id = auth.uid());
+insert into public.zz_student_notes (student_id, note)
+  select id, 'nota' from public.students where name in ('Aluno A', 'Aluno X');
+insert into public.zz_exempt_parent (id, teacher_id) values (1, '00000000-0000-0000-0000-0000000000e1');
+insert into public.zz_exempt_child (parent_id) values (1);
+
+-- tabela pertencente a uma extensão: deve ser ignorada pela instalação e pela classificação
+create table public.zz_extension_table (id int);
+alter extension plpgsql add table public.zz_extension_table;
+
 -- fotografia dos dados de professores antes da migration (para provar que ela não altera nada)
 create table public.zz_test_snapshot as
   select 'teacher_subscriptions' as tabela, md5(string_agg(t::text, '|' order by t.teacher_id)) as hash from public.teacher_subscriptions t
