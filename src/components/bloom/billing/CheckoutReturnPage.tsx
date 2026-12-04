@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { PLAN_QUERY_KEY } from "@/hooks/use-plan";
 import { ACCESS_GATE_QUERY_KEY } from "@/lib/billing/access-gate";
+import { TRIAL_WELCOME_QUERY_KEY } from "@/lib/billing/trial-welcome";
 import { BLOOM_PRO_TRIAL_DAYS } from "@/lib/billing/pro-plan";
 import { supabase } from "@/lib/supabase";
 import {
@@ -76,6 +77,9 @@ export function CheckoutReturnPage() {
     // the app gate leaves "subscription required" once the trial or the payment is recorded
     if (state === "confirmed" || state === "trial_confirmed")
       void queryClient.invalidateQueries({ queryKey: ACCESS_GATE_QUERY_KEY(user?.id) });
+    // the welcome pop-up reads the webhook-confirmed trial again (shown once back in the app)
+    if (state === "trial_confirmed")
+      void queryClient.invalidateQueries({ queryKey: TRIAL_WELCOME_QUERY_KEY(user?.id) });
   }, [state, queryClient, user?.id]);
 
   const retry = () => {
