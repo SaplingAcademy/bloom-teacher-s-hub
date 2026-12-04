@@ -12,6 +12,8 @@ const m = vi.hoisted(() => ({
   updateUser: vi.fn(),
   signUp: vi.fn(),
   verifyOtp: vi.fn(),
+  getUser: vi.fn(),
+  resetPassword: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -36,7 +38,8 @@ vi.mock("@/lib/supabase", () => ({
       verifyOtp: m.verifyOtp,
       exchangeCodeForSession: vi.fn(),
       signInWithPassword: vi.fn(),
-      resetPasswordForEmail: vi.fn(),
+      resetPasswordForEmail: m.resetPassword,
+      getUser: m.getUser,
       signInWithOAuth: vi.fn(),
       resend: vi.fn(),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
@@ -108,6 +111,8 @@ describe("AuthPage password links", () => {
     m.updateUser.mockReset().mockResolvedValue({ data: { user: { email: "teacher@example.com" } }, error: null });
     m.signUp.mockReset();
     m.verifyOtp.mockReset();
+    m.getUser.mockReset().mockResolvedValue({ data: { user: null }, error: { name: "AuthSessionMissingError", message: "Auth session missing!" } });
+    m.resetPassword.mockReset().mockResolvedValue({ error: null });
     m.signOut.mockClear();
     m.navigate.mockClear();
     sessionStorage.clear();
@@ -168,7 +173,47 @@ describe("AuthPage password links", () => {
     expect(text()).toContain("Link inválido ou expirado");
     expect(m.updateUser).not.toHaveBeenCalled();
     await click("Solicitar novo link");
+    // No trusted account e-mail: back to the login form, asking for the e-mail first.
+    const { t } = await import("../src/lib/i18n");
+    expect(text()).toContain(t("forgotPassword.enterEmailForNewLink", "pt"));
+    expect(host.querySelector<HTMLInputElement>("#email")!.value).toBe("");
+    expect(host.querySelector<HTMLInputElement>("#email")!.readOnly).toBe(false);
+    expect(host.querySelector("#password")).not.toBeNull();
+    expect(m.resetPassword).not.toHaveBeenCalled();
+  });
+
+  it("a new link reuses the e-mail of a session validated by Supabase, read-only", async () => {
+    m.getUser.mockResolvedValue({ data: { user: { email: "teacher@example.com" } }, error: null });
+    await renderAt(
+      "/auth#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired",
+    );
+    await click("Solicitar novo link");
     expect(text()).toContain("Recuperar senha");
+    const field = host.querySelector<HTMLInputElement>("#email")!;
+    expect(field.value).toBe("teacher@example.com");
+    expect(field.readOnly).toBe(true);
+    await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    await flush();
+    expect(m.resetPassword).toHaveBeenCalledWith("teacher@example.com", { redirectTo: `${window.location.origin}/auth` });
+  });
+
+  it("never takes the e-mail from URL parameters", async () => {
+    await renderAt(
+      "/auth?email=attacker%40evil.test#error=access_denied&error_code=otp_expired&email=attacker%40evil.test",
+      { email: "attacker@evil.test" },
+    );
+    await click("Solicitar novo link");
+    expect(host.querySelector<HTMLInputElement>("#email")!.value).toBe("");
+    expect(text()).not.toContain("attacker@evil.test");
+    expect(m.resetPassword).not.toHaveBeenCalled();
+  });
+
+  it("ignores an account e-mail that is not a valid address", async () => {
+    m.getUser.mockResolvedValue({ data: { user: { email: "not-an-email" } }, error: null });
+    await renderAt("/auth#error=access_denied&error_code=otp_expired");
+    await click("Solicitar novo link");
+    expect(host.querySelector<HTMLInputElement>("#email")!.value).toBe("");
+    expect(host.querySelector<HTMLInputElement>("#email")!.readOnly).toBe(false);
   });
 
   it("an expired-link error redirect shows the link error screen", async () => {

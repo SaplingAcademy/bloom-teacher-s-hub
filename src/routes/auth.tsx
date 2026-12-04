@@ -157,7 +157,14 @@ const STAY_ON_AUTH_VIEWS: readonly AuthView[] = [
   "set_password",
   "password_updated",
   "link_error",
+  // Recovery opened with the signed-in account's own e-mail (see handleRequestNewLink).
+  "reset",
 ];
+
+/** Minimal shape check for an e-mail taken from a verified account (never from URL parameters). */
+function isPlausibleEmail(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
 
 function mapSupabaseAuthError(err: any, lang: "pt" | "en"): string {
   const tr = (key: string) => i18nT(key, lang);
@@ -267,6 +274,8 @@ function AuthPage() {
   // The set-password form is enabled only after the link has been validated (session from the link).
   const [passwordLinkReady, setPasswordLinkReady] = useState(false);
   const [linkErrorMsg, setLinkErrorMsg] = useState("");
+  // Shown on the login form when a new recovery link needs the teacher to type their e-mail first.
+  const [askEmailForNewLink, setAskEmailForNewLink] = useState(false);
   // E-mail pre-filled on the login form after a new password is saved (local state only).
   const prefillEmailRef = useRef("");
 
@@ -813,6 +822,31 @@ function AuthPage() {
    * Saves the new password chosen from a recovery / invite link, then ends the link session so the
    * teacher signs in with the new password through the normal login (which stays unchanged).
    */
+  /**
+   * "Request a new link" after an expired/invalid recovery link. The e-mail is reused only when it
+   * comes from the account itself — a session the Supabase Auth server validates (getUser) — never
+   * from link/URL parameters. Otherwise the teacher goes back to the login form to type it; the
+   * recovery request itself (Turnstile, Supabase rate limits) is unchanged.
+   */
+  const handleRequestNewLink = async () => {
+    setPasswordLinkType(null);
+    let accountEmail: string | null = null;
+    try {
+      const { data, error } = await supabase.auth.getUser();
+      if (!error && isPlausibleEmail(data.user?.email)) accountEmail = data.user!.email!.trim();
+    } catch {
+      accountEmail = null;
+    }
+    if (accountEmail) {
+      prefillEmailRef.current = accountEmail;
+      setAskEmailForNewLink(false);
+      setView("reset");
+    } else {
+      setAskEmailForNewLink(true);
+      setView("signin");
+    }
+  };
+
   const handleSetPassword = async () => {
     if (!passwordLinkReady) return;
     if (!isNewPasswordValid) {
@@ -1183,10 +1217,7 @@ function AuthPage() {
               <div className="space-y-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setPasswordLinkType(null);
-                    setView("reset");
-                  }}
+                  onClick={() => void handleRequestNewLink()}
                   className="w-full flex h-11 items-center justify-center gap-2 rounded-xl bg-[#163020] text-white hover:bg-emerald-950 font-bold text-sm shadow-md transition-colors cursor-pointer"
                 >
                   <span>{tr("passwordSetup.requestNewLink")}</span>
@@ -1254,6 +1285,11 @@ function AuthPage() {
             </div>
           ) : view !== "unconfirmed" ? (
             <form onSubmit={handleSubmit} className="space-y-5 lg:space-y-[clamp(10px,2vh,20px)]">
+              {view === "signin" && askEmailForNewLink && (
+                <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-center text-xs font-semibold text-foreground">
+                  {tr("forgotPassword.enterEmailForNewLink")}
+                </p>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="email">{t.emailLabel}</Label>
                 <div className="relative">
@@ -1300,6 +1336,7 @@ function AuthPage() {
                         onClick={() => {
                           // Recovery uses exactly the e-mail typed on the login form (read-only there).
                           prefillEmailRef.current = email.trim();
+                          setAskEmailForNewLink(false);
                           setView("reset");
                         }}
                         className="text-xs font-semibold text-primary hover:underline cursor-pointer"
