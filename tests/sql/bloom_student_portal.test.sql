@@ -12,17 +12,32 @@ create function pg_temp.expect(p_ok boolean, p_label text) returns text language
   select case when coalesce(p_ok, false) then 'OK    ' else 'FAIL  ' end || p_label $$;
 create function pg_temp.u(p text) returns text language sql as $$
   select '00000000-0000-0000-0000-0000000000' || p $$;
+-- JWT simulado: professor → role authenticated; aluno → role bloom_student + app_metadata.
 create function pg_temp.claims(p_uid text, p_student boolean) returns text language sql as $$
-  select json_build_object('sub', pg_temp.u(p_uid), 'role', 'authenticated',
+  select json_build_object('sub', pg_temp.u(p_uid), 'role', case when p_student then 'bloom_student' else 'authenticated' end,
     'app_metadata', case when p_student then json_build_object('provider', 'email', 'bloom_account', 'student')
                          else json_build_object('provider', 'email') end)::text $$;
--- Executa como usuário autenticado (JWT simulado). Devolve o 1º valor, 'ok' ou 'SQLSTATE:mensagem'.
+-- Executa como o PostgREST faria (SET ROLE para o claim role do JWT simulado).
+-- Devolve o 1º valor, 'ok' ou 'SQLSTATE:mensagem'.
 create function pg_temp.val(p_uid text, p_student boolean, p_sql text) returns text language plpgsql as $$
 declare v text;
 begin
   perform set_config('request.jwt.claims', pg_temp.claims(p_uid, p_student), true);
   perform set_config('request.jwt.claim.sub', pg_temp.u(p_uid), true);
-  perform set_config('role', 'authenticated', true);
+  perform set_config('role', case when p_student then 'bloom_student' else 'authenticated' end, true);
+  if p_sql ~* '^\s*(insert|update|delete)' and p_sql !~* '\mreturning\M' then execute p_sql; else execute p_sql into v; end if;
+  perform set_config('role', 'none', true);
+  return coalesce(v, 'ok');
+exception when others then
+  return sqlstate || ':' || sqlerrm;
+end $$;
+-- Execução com papel e JWT arbitrários (cenários de configuração errada ou JWT incompleto).
+create function pg_temp.raw(p_role text, p_claims jsonb, p_sql text) returns text language plpgsql as $$
+declare v text;
+begin
+  perform set_config('request.jwt.claims', p_claims::text, true);
+  perform set_config('request.jwt.claim.sub', coalesce(p_claims ->> 'sub', ''), true);
+  perform set_config('role', p_role, true);
   if p_sql ~* '^\s*(insert|update|delete)' and p_sql !~* '\mreturning\M' then execute p_sql; else execute p_sql into v; end if;
   perform set_config('role', 'none', true);
   return coalesce(v, 'ok');
@@ -42,14 +57,16 @@ begin
 exception when others then
   return sqlstate || ':' || sqlerrm;
 end $$;
--- Simula o GoTrue (admin createUser): INSERT em auth.users e depois grava app_metadata.
+-- Simula o GoTrue (admin createUser): INSERT em auth.users e só depois grava app_metadata e role
+-- (pior caso para as guardas de identidade).
 create function pg_temp.gotrue_create(p_id text, p_email text, p_account text) returns text language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', '', true);
   perform set_config('request.jwt.claim.sub', '', true);
   insert into auth.users (id, email, raw_app_meta_data) values (pg_temp.u(p_id)::uuid, p_email, '{"provider":"email","providers":["email"]}');
   update auth.users set raw_app_meta_data = raw_app_meta_data
-         || jsonb_build_object('bloom_account', 'student', 'student_portal_account_id', p_account)
+         || jsonb_build_object('bloom_account', 'student', 'student_portal_account_id', p_account),
+         role = 'bloom_student'
    where id = pg_temp.u(p_id)::uuid;
   return 'ok';
 exception when others then
@@ -76,7 +93,7 @@ select pg_temp.expect(not exists (select 1 from public.bloom_student_isolation_s
 select pg_temp.expect((select count(*) = 4 from pg_trigger where tgname = 'aaa_bloom_student_identity_guard'
     and tgrelid in ('public.profiles'::regclass, 'public.settings'::regclass, 'public.teacher_subscriptions'::regclass, 'public.user_roles'::regclass)),
   'Guardas de identidade em profiles, teacher_subscriptions, user_roles e na tabela gravada pelo cadastro (settings)');
-select pg_temp.expect(not exists (select 1 from public.bloom_write_gate_unclassified() where table_name like 'student%'), 'Bloqueio por assinatura: tabelas novas classificadas');
+select pg_temp.expect(not exists (select 1 from public.bloom_write_gate_unclassified() where table_name like 'student%' or table_name like 'bloom_student%'), 'Bloqueio por assinatura: tabelas novas classificadas');
 select pg_temp.expect(exists (select 1 from pg_policy where polname = 'bloom_student_deny' and polrelid = 'public.students'::regclass)
   and not exists (select 1 from pg_policy where polname = 'bloom_student_deny' and polrelid = 'public.workspace_notes'::regclass)
   and exists (select 1 from pg_trigger where tgname = 'bloom_student_write_block' and tgrelid = 'public.workspace_notes'::regclass),
@@ -126,6 +143,10 @@ select pg_temp.expect(not pg_temp.has_trace('f1'),
   'Usuário do aluno NÃO ganha perfil, configurações, plano (teacher_subscriptions) nem papel de professor');
 select pg_temp.expect(pg_temp.svc(format('select public.student_portal_finish_activation(%L, %L)::text', pg_temp.h(:'code_s1'), pg_temp.u('a1'))) like '42501:activation_mismatch%',
   'Conclusão com outro usuário recusada');
+update auth.users set role = 'authenticated' where id = pg_temp.u('f1')::uuid;
+select pg_temp.expect(pg_temp.svc(format('select public.student_portal_finish_activation(%L, %L)::text', pg_temp.h(:'code_s1'), pg_temp.u('f1'))) like '42501:activation_mismatch%',
+  'Usuário criado sem o papel bloom_student (role do JWT) não é ativado');
+update auth.users set role = 'bloom_student' where id = pg_temp.u('f1')::uuid;
 select pg_temp.expect(pg_temp.svc(format('select public.student_portal_finish_activation(%L, %L)::text', pg_temp.h(:'code_s1'), pg_temp.u('f1'))) = :'acc_s1',
   'Ativação concluída para o usuário esperado');
 select pg_temp.expect((select status = 'active' and user_id = pg_temp.u('f1')::uuid and code_hash is null and provisioning_until is null
@@ -156,32 +177,96 @@ insert into auth.users (id, email) values (pg_temp.u('99')::uuid, 'nova@prof.tes
 select pg_temp.expect(pg_temp.has_trace('99') and exists (select 1 from public.teacher_subscriptions where teacher_id = pg_temp.u('99')::uuid),
   'Cadastro de professora continua criando perfil, configurações e plano');
 
-\echo '--- Isolamento do aluno'
-select pg_temp.expect(pg_temp.val('f1', true, $$select (
-    (select count(*) from public.students) + (select count(*) from public.calendar_events) + (select count(*) from public.lesson_plans)
-  + (select count(*) from public.profiles) + (select count(*) from public.teacher_subscriptions) + (select count(*) from public.student_activities)
-  + (select count(*) from public.student_portal_accounts) + (select count(*) from public.student_lesson_publications) + (select count(*) from storage.objects))::text$$) = '0',
-  'Aluno não lê nenhuma tabela diretamente (alunos, agenda, planos, perfis, planos de assinatura, conteúdo, Storage)');
+\echo '--- 1. Professor acessa os próprios dados (nada mudou para professores)'
+select pg_temp.expect(pg_temp.val('a1', false, $$select count(*)::text from public.invoices$$) = '2'
+  and pg_temp.val('b1', false, $$select count(*)::text from public.invoices$$) = '0'
+  and pg_temp.val('a1', false, $$select public.finance_summary_demo()::text$$) = '33000',
+  'Financeiro: professora lê as próprias faturas e o resumo; outra professora não vê');
+select pg_temp.expect(pg_temp.val('a1', false, $$select count(*)::text from public.students$$) = '2'
+  and pg_temp.val('a1', false, $$select count(*)::text from public.calendar_events$$) = '4'
+  and pg_temp.val('a1', false, $$select count(*)::text from public.workspace_projects$$) = '1',
+  'Alunos, agenda e Workspace da professora continuam legíveis');
+select pg_temp.expect(pg_temp.val('b1', false, $$select string_agg(x, ',') from public.search_teachers_demo('a') x$$) like '%ana%'
+  and pg_temp.val('b1', false, $$select string_agg(x, '|') from public.community_feed_demo() x$$) = 'Post da Ana|Post da Bia'
+  and pg_temp.val('b1', false, $$select count(*)::text from public.teacher_directory_demo$$) <> '0'
+  and pg_temp.val('a1', false, $$select gate from public.my_access_gate()$$) not like '42501%',
+  'Diretório, comunidade, view e portão de acesso seguem funcionando para professoras');
+select pg_temp.expect(pg_temp.raw('anon', '{"role":"anon"}', $$select public.public_waitlist_demo()$$) = 'ok'
+  and pg_temp.raw('anon', '{"role":"anon"}', $$select count(*)::text from public.search_teachers_demo('zzz')$$) = '0',
+  'anon mantém o que já executava (RPC pública e as que eram de PUBLIC)');
+select pg_temp.expect((select count(*) from public.bloom_student_public_execute_backup where function_signature like '%search_teachers_demo%') = 1
+  and has_function_privilege('authenticated', 'public.search_teachers_demo(text)', 'EXECUTE')
+  and has_function_privilege('service_role', 'public.search_teachers_demo(text)', 'EXECUTE'),
+  'RPC que era de PUBLIC: registrada para rollback e concedida explicitamente aos papéis existentes');
+
+\echo '--- 4. Aluno tenta acessar comunidade, Workspace, Financeiro e dados internos'
+select pg_temp.expect(bool_and(pg_temp.val('f1', true, format('select count(*)::text from %s', t)) like '42501:permission denied%'),
+  'Aluno não lê NENHUMA tabela/view do Teacher''s Hub (permission denied): ' || string_agg(t, ', '))
+  from unnest(array['public.students', 'public.classes', 'public.class_members', 'public.calendar_events', 'public.lesson_plans',
+    'public.profiles', 'public.settings', 'public.teacher_subscriptions', 'public.user_roles', 'public.billing_subscriptions',
+    'public.billing_settings', 'public.community_posts', 'public.workspace_projects', 'public.workspace_notes', 'public.invoices',
+    'public.teacher_directory_demo', 'public.student_portal_accounts', 'public.student_activities', 'public.student_activity_questions',
+    'public.student_activity_submissions', 'public.student_lesson_publications', 'public.student_library_items', 'storage.objects']) t;
 select pg_temp.expect(pg_temp.val('f1', true, $$insert into public.students (teacher_id, full_name) values (auth.uid(), 'x')$$) like '42501:%'
   and pg_temp.val('f1', true, $$insert into public.profiles (id) values (auth.uid())$$) like '42501:%'
+  and pg_temp.val('f1', true, $$insert into public.workspace_notes (body) values ('x')$$) like '42501:%'
+  and pg_temp.val('f1', true, $$insert into public.community_posts (body) values ('x')$$) like '42501:%'
   and pg_temp.val('f1', true, $$insert into storage.objects (bucket_id, name, owner) values ('resources', 'x', auth.uid())$$) like '42501:%',
-  'Aluno não grava em tabelas nem no Storage');
-select pg_temp.expect(pg_temp.val('f1', true, $$select public.test_definer_add_student('x')::text$$) like '42501:STUDENT_WRITE_DENIED%',
-  'Aluno não grava nem por RPC SECURITY DEFINER antiga');
-select pg_temp.expect(pg_temp.val('f1', true, $$insert into public.workspace_notes (body) values ('x')$$) like '42501:STUDENT_WRITE_DENIED%',
-  'Aluno não grava no Workspace');
-select pg_temp.expect(pg_temp.val('f1', true, $$select code from public.student_portal_issue_code('00000000-0000-0000-0000-00000000005a', 'a@b.co')$$) like '42501:not_allowed%'
-  and pg_temp.val('f1', true, $$select public.student_portal_set_access('00000000-0000-0000-0000-00000000005a', true)$$) like '42501:not_allowed%',
-  'Aluno não usa RPCs de professor');
-select pg_temp.expect(pg_temp.val('f1', false, $$select public.student_portal_me()::text$$) like '42501:student_access_denied%',
-  'Sem app_metadata de aluno no JWT, as RPCs do aluno recusam');
+  'Aluno não grava em tabelas, comunidade, Workspace nem Storage');
+select pg_temp.expect(pg_temp.val('f1', true, $$select string_agg(x, ',') from public.search_teachers_demo('a') x$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select string_agg(x, ',') from public.community_feed_demo() x$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select string_agg(x, ',') from public.workspace_projects_demo() x$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select public.finance_summary_demo()::text$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select public.public_waitlist_demo()$$) like '42501:permission denied%',
+  'Aluno não executa RPCs de diretório, comunidade, Workspace, financeiro nem as públicas de anon');
+
+\echo '--- 5. Aluno tenta executar RPCs exclusivas de professores, cobrança e admin'
+select pg_temp.expect(pg_temp.val('f1', true, $$select count(*)::text from public.list_admin_teachers()$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select gate from public.my_access_gate()$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select public.set_teacher_plan(auth.uid(), 'pro')::text$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select public.test_definer_add_student('x')::text$$) like '42501:permission denied%',
+  'Admin, portão de cobrança, troca de plano e RPC antiga que grava: permission denied');
+select pg_temp.expect(pg_temp.val('f1', true, $$select code from public.student_portal_issue_code('00000000-0000-0000-0000-00000000005a', 'a@b.co')$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select public.student_portal_set_access('00000000-0000-0000-0000-00000000005a', true)$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select public.student_portal_available()::text$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select public.student_portal_grade_submission(gen_random_uuid(), '{}', 'x', true)::text$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select email from public.student_portal_claim_code('x')$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select count(*)::text from public.bloom_student_footprint(auth.uid())$$) like '42501:permission denied%',
+  'RPCs do professor e do backend do portal: permission denied para o aluno');
+select pg_temp.expect(not exists (select 1 from public.bloom_student_exposure()), 'Catálogo: o papel do aluno não alcança nenhuma tabela, view, sequência ou RPC SECURITY DEFINER fora do permitido');
+select pg_temp.expect((select string_agg(p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef and has_function_privilege('bloom_student', p.oid, 'EXECUTE')
+      and p.prorettype <> 'trigger'::regtype)
+  = 'student_portal_activities,student_portal_activity,student_portal_lessons,student_portal_library,student_portal_me,student_portal_progress,student_portal_save_answers,student_portal_submit',
+  'O aluno executa exatamente as 8 RPCs do portal');
+select pg_temp.expect(not has_function_privilege('authenticated', 'public.student_portal_me()', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.student_portal_me()', 'EXECUTE')
+  and pg_has_role('authenticator', 'bloom_student', 'MEMBER')
+  and not exists (select 1 from pg_auth_members m where m.member = 'bloom_student'::regrole)
+  and (select not (rolcanlogin or rolsuper or rolbypassrls or rolcreaterole) from pg_roles where rolname = 'bloom_student'),
+  'Papel bloom_student: sem login, sem atributos, sem herança; só o PostgREST (authenticator) assume; RPCs do aluno fora de authenticated/anon');
+select pg_temp.expect(pg_temp.val('a1', false, $$select public.student_portal_me()::text$$) like '42501:permission denied%',
+  'Professora não executa RPCs do aluno');
+-- Defesa em profundidade: JWT de aluno que chegasse com o papel authenticated
+select pg_temp.expect(pg_temp.raw('authenticated', jsonb_build_object('sub', pg_temp.u('f1'), 'role', 'authenticated', 'app_metadata', jsonb_build_object('bloom_account', 'student')),
+    $$select ((select count(*) from public.students) + (select count(*) from public.invoices) + (select count(*) from public.community_posts) + (select count(*) from storage.objects))::text$$) = '0'
+  and pg_temp.raw('authenticated', jsonb_build_object('sub', pg_temp.u('f1'), 'role', 'authenticated', 'app_metadata', jsonb_build_object('bloom_account', 'student')),
+    $$select public.test_definer_add_student('x')::text$$) like '42501:STUDENT_WRITE_DENIED%'
+  and pg_temp.raw('authenticated', jsonb_build_object('sub', pg_temp.u('f1'), 'role', 'authenticated', 'app_metadata', jsonb_build_object('bloom_account', 'student')),
+    $$select code from public.student_portal_issue_code('00000000-0000-0000-0000-00000000005a', 'a@b.co')$$) like '42501:not_allowed%',
+  '2ª barreira: JWT de aluno com papel authenticated não lê tabelas (RESTRICTIVE), não grava nem usa RPCs do portal do professor');
+select pg_temp.expect(pg_temp.raw('bloom_student', jsonb_build_object('sub', pg_temp.u('f1'), 'role', 'bloom_student'), $$select public.student_portal_me()::text$$) like '42501:student_access_denied%'
+  and pg_temp.raw('bloom_student', jsonb_build_object('sub', pg_temp.u('f1'), 'role', 'authenticated', 'app_metadata', jsonb_build_object('bloom_account', 'student')), $$select public.student_portal_me()::text$$) like '42501:student_access_denied%',
+  'RPCs do aluno exigem os dois sinais do JWT (role bloom_student e app_metadata de aluno)');
+select pg_temp.expect(pg_temp.val('f1', false, $$select public.student_portal_me()::text$$) like '42501:%',
+  'Mesmo usuário com JWT de professor (papel authenticated) não executa as RPCs do aluno');
 select pg_temp.expect(pg_temp.val('a1', true, $$select public.student_portal_me()::text$$) like '42501:student_access_denied%',
   'JWT de aluno sem conta ativa ligada é recusado');
 select pg_temp.expect(pg_temp.val('f1', true, $$select public.student_portal_me() ->> 'student_name'$$) = 'Sofia Um'
   and pg_temp.val('f1', true, $$select public.student_portal_me() ->> 'teacher_name'$$) = 'ana',
   'Aluno vê o próprio nome e o da professora');
 
-\echo '--- Aulas publicadas'
+\echo '--- 2. Aluno acessa os conteúdos publicados para ele (aulas)'
 select pg_temp.expect(pg_temp.val('a1', false, $$insert into public.student_lesson_publications (event_id, title, objectives, materials, published, origin)
     values ('00000000-0000-0000-0000-0000000000e1', 'Past simple', 'Falar do fim de semana', '[{"title":"Ficha","url":"https://docs.test/ficha"}]', true, 'lesson_plan')$$) = 'ok'
   and pg_temp.val('a1', false, $$insert into public.student_lesson_publications (event_id, title, published) values ('00000000-0000-0000-0000-0000000000e2', 'Aula do Saulo', true)$$) = 'ok'
@@ -236,7 +321,7 @@ select pg_temp.expect(pg_temp.val('a1', false, format('update public.student_act
 select pg_temp.expect(pg_temp.val('a1', false, format('update public.student_activities set due_at = now() + interval %L where id = %L', '5 days', :'act1')) = 'ok',
   'Prazo pode ser ajustado depois de publicar');
 
-\echo '--- Atividades (aluno)'
+\echo '--- 2/3. Atividades: o aluno vê as atribuídas a ele, nunca as de outro aluno'
 select pg_temp.expect(pg_temp.val('f1', true, $$select string_agg(title || ':' || submission_status, ',') from public.student_portal_activities()$$) = 'Past simple quiz:not_started',
   'Aluno da turma vê a atividade publicada');
 select pg_temp.expect(pg_temp.val('f2', true, format('select public.student_portal_activity(%L)::text', :'act1')) like '42501:activity_not_found%',
@@ -268,7 +353,7 @@ select pg_temp.expect(pg_temp.val('f1', true, format($q$select (public.student_p
 select id as sub1 from public.student_activity_submissions where activity_id = :'act1' \gset
 select pg_temp.expect(pg_temp.val('b1', false, format('select public.student_portal_grade_submission(%L, %L, %L, true)::text', :'sub1', '{}', 'x')) like '42501:submission_not_found%',
   'Outra professora não corrige o envio');
-select pg_temp.expect(pg_temp.val('f1', true, format('select public.student_portal_grade_submission(%L, %L, %L, true)::text', :'sub1', '{}', 'x')) like '42501:not_allowed%',
+select pg_temp.expect(pg_temp.val('f1', true, format('select public.student_portal_grade_submission(%L, %L, %L, true)::text', :'sub1', '{}', 'x')) like '42501:permission denied%',
   'Aluno não corrige a própria nota');
 select pg_temp.expect(pg_temp.val('a1', false, format('select public.student_portal_grade_submission(%L, %L, %L, true)::text', :'sub1', '{}', 'x')) like '22023:grading_incomplete%',
   'Não libera antes de corrigir a questão aberta');
@@ -311,10 +396,19 @@ select pg_temp.expect(pg_temp.val('f1', true, $$select string_agg(title, ',' ord
   and pg_temp.val('f2', true, $$select string_agg(title, ',' order by title) from public.student_portal_library()$$) = 'Podcast,Texto do Saulo',
   'Aluno vê itens para todos e os atribuídos a ele; nunca rascunhos');
 
-\echo '--- Acesso desligado, nova senha'
+\echo '--- 6. Aluno desativado tenta continuar acessando o portal; nova senha'
 select pg_temp.expect(pg_temp.val('a1', false, $$select public.student_portal_set_access('00000000-0000-0000-0000-00000000005a', false)$$) = 'disabled'
   and pg_temp.val('f1', true, $$select public.student_portal_me()::text$$) like '42501:student_access_denied%',
   'Acesso desligado: o aluno perde acesso na hora');
+select pg_temp.expect(bool_and(pg_temp.val('f1', true, q) like '42501:student_access_denied%'),
+  'Desativado, com o mesmo JWT ainda válido: todas as 8 RPCs do aluno recusam')
+  from unnest(array['select public.student_portal_me()::text', 'select count(*)::text from public.student_portal_lessons()',
+    'select count(*)::text from public.student_portal_activities()', format('select public.student_portal_activity(%L)::text', :'act2'),
+    format('select public.student_portal_save_answers(%L, %L)::text', :'act2', '{}'), format('select public.student_portal_submit(%L, %L)::text', :'act2', '{}'),
+    'select count(*)::text from public.student_portal_library()', 'select public.student_portal_progress()::text']) q;
+select pg_temp.expect(pg_temp.val('f1', true, $$select count(*)::text from public.students$$) like '42501:permission denied%'
+  and pg_temp.val('f1', true, $$select string_agg(x, ',') from public.search_teachers_demo('a') x$$) like '42501:permission denied%',
+  'Desativado: continua sem nenhum acesso ao Teacher''s Hub');
 select pg_temp.expect(pg_temp.val('b1', false, $$select public.student_portal_set_access('00000000-0000-0000-0000-00000000005a', true)$$) like '42501:account_not_found%',
   'Outra professora não religa o acesso');
 select pg_temp.expect(pg_temp.val('a1', false, $$select public.student_portal_set_access('00000000-0000-0000-0000-00000000005a', true)$$) = 'active', 'Religado');
@@ -338,6 +432,11 @@ select pg_temp.expect(pg_temp.val('f1', true, format('select public.student_port
   'Aluno (sem plano próprio) continua respondendo com o bloqueio ligado');
 select pg_temp.expect(pg_temp.val('b1', false, $$insert into public.student_activities (title) values ('Vencida')$$) like '42501:ACCESS_SUBSCRIPTION_REQUIRED%',
   'Professora sem assinatura (com o bloqueio ligado) não cria conteúdo do portal');
+select pg_temp.expect(pg_temp.val('b1', false, $$select public.student_portal_grade_submission(gen_random_uuid(), '{}', 'x', true)::text$$) like '42501:ACCESS_SUBSCRIPTION_REQUIRED%',
+  'Professora sem assinatura não corrige envios (envios isentos, mas a RPC confere o portão)');
+select pg_temp.expect(exists (select 1 from public.bloom_write_gate_exemptions where table_name = 'student_activity_submissions')
+  and not exists (select 1 from pg_trigger where tgrelid = 'public.student_activity_submissions'::regclass and tgname like 'bloom_write_gate%'),
+  'Envios do aluno isentos do bloqueio por assinatura (com motivo registrado)');
 select pg_temp.expect(pg_temp.val('f2', true, format('select public.student_portal_save_answers(%L, %L) ->> %L', :'act2', '{}', 'status')) like '42501:activity_not_found%',
   'Aluno continua limitado ao que foi atribuído a ele');
 update public.billing_settings set enforce_write_block = false;

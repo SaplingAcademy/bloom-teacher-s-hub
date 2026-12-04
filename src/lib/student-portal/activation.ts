@@ -56,10 +56,18 @@ export function validateStudentPassword(password: unknown): password is string {
 }
 
 /** Sessão de aluno: o papel vem de app_metadata (só o service role grava). */
+/**
+ * Papel Postgres do aluno (claim "role" do JWT). O PostgREST executa as chamadas do aluno com
+ * este papel, que só alcança as RPCs student_portal_* do aluno — nunca o papel "authenticated"
+ * dos professores. Gravado apenas pelo backend (auth.admin) na criação da conta.
+ */
+export const STUDENT_DB_ROLE = "bloom_student";
+
+/** Conta de aluno: app_metadata.bloom_account = "student" ou papel bloom_student (qualquer sinal). */
 export function isStudentUser(
-  user: { app_metadata?: Record<string, unknown> | null } | null | undefined,
+  user: { app_metadata?: Record<string, unknown> | null; role?: string | null } | null | undefined,
 ): boolean {
-  return user?.app_metadata?.bloom_account === "student";
+  return user?.app_metadata?.bloom_account === "student" || user?.role === STUDENT_DB_ROLE;
 }
 
 /** Converte qualquer erro em um código estável (nada de mensagens internas no navegador). */

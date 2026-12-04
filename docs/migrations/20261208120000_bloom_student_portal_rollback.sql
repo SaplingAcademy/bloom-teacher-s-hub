@@ -7,6 +7,9 @@
 -- atividades, envios, biblioteca e contas de aluno). Nenhuma tabela pré-existente perde dados.
 -- Os usuários de Auth dos alunos já ativados NÃO são apagados por SQL: remova-os em
 -- Authentication → Users (marcados com app_metadata.bloom_account = "student") se quiser.
+-- Funções SECURITY DEFINER antigas voltam a ser executáveis por PUBLIC (como antes); as
+-- concessões explícitas feitas pela migration ficam (equivalentes, inofensivas). O papel
+-- bloom_student é removido (ou só esvaziado, se o Postgres recusar a remoção).
 -- Idempotente: pode ser executado mais de uma vez.
 -- =========================================================================================
 begin;
@@ -28,9 +31,19 @@ begin
     execute format('drop trigger if exists %I on %s', r.tgname, r.tbl);
   end loop;
   if to_regclass('public.bloom_write_gate_exemptions') is not null then
-    delete from public.bloom_write_gate_exemptions where table_name = 'student_portal_settings';
+    delete from public.bloom_write_gate_exemptions
+     where table_name in ('student_portal_settings', 'student_activity_submissions', 'bloom_student_public_execute_backup');
+  end if;
+  if to_regclass('public.bloom_student_public_execute_backup') is not null then
+    for r in select b.function_signature from public.bloom_student_public_execute_backup b loop
+      if to_regprocedure(r.function_signature) is not null then
+        execute format('grant execute on function %s to public', to_regprocedure(r.function_signature));
+      end if;
+    end loop;
   end if;
 end $$;
+
+drop table if exists public.bloom_student_public_execute_backup;
 
 drop table if exists public.student_library_assignments, public.student_library_items,
   public.student_activity_submissions, public.student_activity_assignments, public.student_activity_questions,
@@ -77,6 +90,25 @@ drop function if exists public.bloom_student_touch();
 drop function if exists public.bloom_student_valid_question(text, jsonb, jsonb, text);
 drop function if exists public.bloom_student_valid_materials(jsonb);
 drop function if exists public.bloom_student_safe_url(text);
+drop function if exists public.bloom_student_exposure();
+drop function if exists public.bloom_student_lock_functions();
+drop function if exists public.bloom_student_regrant_roles();
+drop function if exists public.bloom_student_rpcs();
 drop function if exists public.bloom_is_student();
+
+do $$
+begin
+  if to_regrole('bloom_student') is not null then
+    execute 'revoke usage on schema public from bloom_student';
+    if to_regrole('authenticator') is not null then
+      execute 'revoke bloom_student from authenticator';
+    end if;
+    begin
+      execute 'drop role bloom_student';
+    exception when others then
+      raise notice 'Papel bloom_student mantido sem privilégios (%). Remova manualmente se quiser.', sqlerrm;
+    end;
+  end if;
+end $$;
 
 commit;

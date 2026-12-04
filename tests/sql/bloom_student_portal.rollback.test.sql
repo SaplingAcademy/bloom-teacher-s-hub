@@ -19,3 +19,9 @@ insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000098
 select pg_temp.expect(exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-000000000098')
   and exists (select 1 from public.teacher_subscriptions where teacher_id = '00000000-0000-0000-0000-000000000098'),
   'Cadastro de professora funciona depois do rollback');
+select pg_temp.expect(to_regrole('bloom_student') is null
+  and to_regclass('public.bloom_student_public_execute_backup') is null
+  and exists (select 1 from pg_proc p, aclexplode(p.proacl) a where p.oid = 'public.search_teachers_demo(text)'::regprocedure
+                and a.grantee = 0 and a.privilege_type = 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.search_teachers_demo(text)', 'EXECUTE'),
+  'Papel bloom_student removido e RPCs antigas voltam a ser de PUBLIC como antes');

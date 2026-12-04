@@ -39,6 +39,51 @@ begin
 end $$;
 grant execute on function public.test_definer_add_student(text) to authenticated;
 
+-- Superfícies do Teacher's Hub que o aluno nunca pode alcançar (réplicas mínimas de produção):
+-- comunidade, Workspace, financeiro; RPCs SECURITY DEFINER com o EXECUTE padrão do Postgres
+-- (PUBLIC) e com concessão explícita a authenticated; RPC só de anon; view de diretório.
+create table public.community_posts (id bigserial primary key, teacher_id uuid not null default auth.uid(), body text);
+create table public.workspace_projects (id uuid primary key default gen_random_uuid(), teacher_id uuid not null default auth.uid(), name text);
+create table public.invoices (id uuid primary key default gen_random_uuid(), teacher_id uuid not null default auth.uid(),
+  student_id uuid, amount_cents int not null);
+do $$
+declare t text;
+begin
+  foreach t in array array['community_posts', 'workspace_projects', 'invoices'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+    execute format('create policy own_rows on public.%I for all to authenticated using (teacher_id = auth.uid()) with check (teacher_id = auth.uid())', t);
+  end loop;
+end $$;
+grant usage on sequence public.community_posts_id_seq to authenticated;
+create policy community_read on public.community_posts for select to authenticated using (true);
+insert into public.community_posts (teacher_id, body) values ('00000000-0000-0000-0000-0000000000a1', 'Post da Ana'), ('00000000-0000-0000-0000-0000000000b1', 'Post da Bia');
+insert into public.workspace_projects (teacher_id, name) values ('00000000-0000-0000-0000-0000000000a1', 'Projeto da Ana');
+insert into public.invoices (teacher_id, student_id, amount_cents) values
+  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000005a', 15000),
+  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000005b', 18000);
+
+create function public.search_teachers_demo(p text) returns setof text
+language sql stable security definer set search_path = '' as $$
+  select full_name from public.profiles where full_name ilike '%' || p || '%' $$;  -- EXECUTE padrão (PUBLIC)
+create function public.finance_summary_demo() returns bigint
+language sql stable security definer set search_path = '' as $$
+  select coalesce(sum(amount_cents), 0) from public.invoices where teacher_id = auth.uid() $$;  -- EXECUTE padrão (PUBLIC)
+create function public.community_feed_demo() returns setof text
+language sql stable security definer set search_path = '' as $$ select body from public.community_posts order by id $$;
+revoke all on function public.community_feed_demo() from public, anon;
+grant execute on function public.community_feed_demo() to authenticated;
+create function public.workspace_projects_demo() returns setof text
+language sql stable security definer set search_path = '' as $$ select name from public.workspace_projects $$;
+revoke all on function public.workspace_projects_demo() from public, anon;
+grant execute on function public.workspace_projects_demo() to authenticated;
+create function public.public_waitlist_demo() returns text
+language sql stable security definer set search_path = '' as $$ select 'ok'::text $$;
+revoke all on function public.public_waitlist_demo() from public, authenticated;
+grant execute on function public.public_waitlist_demo() to anon;
+create view public.teacher_directory_demo as select id, full_name from public.profiles;
+grant select on public.teacher_directory_demo to authenticated;
+
 create table public.zz_snapshot as
   select 'profiles' as t, md5(string_agg(x::text, '|' order by x.id)) as h from public.profiles x
   union all select 'teacher_subscriptions', md5(string_agg(x::text, '|' order by x.teacher_id)) from public.teacher_subscriptions x

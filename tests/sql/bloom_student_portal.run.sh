@@ -43,7 +43,7 @@ done
 OUT="$WORK/out"
 {
   psql_file "${TEST_FILE:-$T/bloom_student_portal.test.sql}"
-  psql_file "$M/20261208120000_bloom_student_portal_verify.sql" | sed 's/^/VERIFY /' | grep -E 'resumo|auth_trigger|guarda' || true
+  psql_file "$M/20261208120000_bloom_student_portal_verify.sql" | sed 's/^/VERIFY /' | grep -E 'resumo|auth_trigger|guarda|papel_aluno|schemas_api' || true
   psql_file "$M/20261208120000_bloom_student_portal_rollback.sql" >/dev/null 2>&1
   psql_file "$M/20261208120000_bloom_student_portal_rollback.sql" >/dev/null 2>&1
   psql_file "$T/bloom_student_portal.rollback.test.sql"

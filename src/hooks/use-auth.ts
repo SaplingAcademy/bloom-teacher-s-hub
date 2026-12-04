@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { sanitizeTeacherName, getMetadataName } from "@/lib/teacher-name";
+import { isStudentUser } from "@/lib/student-portal/activation";
 import { ensureStorageOwner, getUserItem, setUserItem, purgeBloomLocalData } from "@/lib/user-storage";
 
 interface AuthContextType {
@@ -54,12 +55,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const syncProfile = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    async (userId: string, userEmail?: string, userMetadata?: any) => {
+    async (userId: string, userEmail?: string, userMetadata?: any, isStudent = false) => {
       if (syncedUserRef.current === userId) {
         return;
       }
       syncedUserRef.current = userId;
       ensureStorageOwner(userId);
+      if (isStudent) {
+        // Bloom Student: a conta do aluno não tem perfil de professor e o papel dela no banco
+        // (bloom_student) não lê public.profiles. Nada a carregar aqui; o portal usa suas RPCs.
+        syncCompletedRef.current = userId;
+        setProfile(null);
+        setAuthError(null);
+        return;
+      }
       try {
         const [{ data: profileRow, error: profileError }, { data: onboardingRecord, error: onboardingError }] =
           await Promise.all([
@@ -173,13 +182,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }, 8000);
     }
 
+    const syncUser = (u: User) => syncProfile(u.id, u.email, u.user_metadata, isStudentUser(u));
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
         ensureStorageOwner(session.user.id);
         setSession(session);
         setUser(session.user);
         if (callbackTimeout) clearTimeout(callbackTimeout);
-        syncProfile(session.user.id, session.user.email, session.user.user_metadata).catch(() => {
+        syncUser(session.user).catch(() => {
           /* The error is kept in authError and shown with "Try again". */
         }).finally(() => {
           setLoading(false);
@@ -213,7 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         setLoading(true);
-        syncProfile(session.user.id, session.user.email, session.user.user_metadata).catch(() => {
+        syncUser(session.user).catch(() => {
           /* The error is kept in authError and shown with "Try again". */
         }).finally(() => {
           setLoading(false);
@@ -261,7 +272,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     setAuthError(null);
     try {
-      await syncProfile(currentUser.id, currentUser.email, currentUser.user_metadata);
+      await syncProfile(
+        currentUser.id,
+        currentUser.email,
+        currentUser.user_metadata,
+        isStudentUser(currentUser),
+      );
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err : new Error(String(err)));
     } finally {

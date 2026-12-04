@@ -14,9 +14,10 @@
 --   * Cada aluno ativado é um usuário do Supabase Auth criado SOMENTE pelo backend (service
 --     role), depois de apresentar um código individual de uso único emitido pelo professor.
 --     Não existe cadastro público. O código tem ~244 bits aleatórios; só o sha256 fica salvo.
---   * O papel "aluno" vem de app_metadata.bloom_account = 'student' (só o service role grava
---     app_metadata; o aluno não consegue alterá-lo). Ele vai no JWT e é lido por
---     bloom_is_student().
+--   * O aluno é marcado por DOIS sinais gravados só pelo backend (service role): o papel do Auth
+--     role = 'bloom_student' (claim "role" do JWT → papel Postgres usado pelo PostgREST) e
+--     app_metadata.bloom_account = 'student'. O aluno não altera nenhum dos dois. A ativação só
+--     conclui se auth.users.role = 'bloom_student' (senão o backend apaga o usuário).
 --   * Cobrança/papéis: um auth.users novo dispararia a criação de perfil de professor,
 --     teacher_subscriptions (plano free) e user_roles 'teacher'. O GoTrue grava app_metadata
 --     depois do INSERT em auth.users, então o sinal usado na criação é uma RESERVA de curta
@@ -29,14 +30,28 @@
 --     tabelas de public ligada ao seu id (bloom_student_footprint). Senão o backend apaga o
 --     usuário criado e a ativação falha.
 --
--- ISOLAMENTO
---   * Política RESTRICTIVE "bloom_student_deny" (não é aluno) em todas as tabelas de public
---     (exceto as do Workspace, que têm pré-checagem própria de RESTRICTIVE) e em storage.objects.
---   * Gatilho BEFORE … FOR EACH STATEMENT "bloom_student_write_block" em todas as tabelas de
---     public, exceto student_activity_submissions: bloqueia gravação de aluno inclusive por
---     funções SECURITY DEFINER antigas.
---   * O aluno só lê pelas RPCs student_portal_* (SECURITY DEFINER), que projetam apenas campos
---     publicados para ele e nunca devolvem gabarito antes da liberação do feedback.
+-- ISOLAMENTO (camadas, todas no banco)
+--   1. PAPEL PRÓPRIO: o aluno não usa o papel "authenticated" dos professores. O backend cria a
+--      conta com role = 'bloom_student' (claim "role" do JWT); o PostgREST executa as chamadas
+--      do aluno como o papel Postgres bloom_student (NOLOGIN, sem herança, sem atributos), que
+--      não tem NENHUM privilégio em tabelas, views ou sequências e só executa as 8 RPCs
+--      student_portal_* do aluno. Tudo que o Teacher's Hub concede a "authenticated" (tabelas,
+--      RPCs de diretório, comunidade, Workspace, financeiro, cobrança, admin) fica fora do alcance.
+--      Storage e Realtime também recusam o papel (não têm permissão nele).
+--   2. RPCs SECURITY DEFINER de public executáveis por PUBLIC (o padrão do Postgres) são
+--      convertidas em concessões explícitas aos papéis já existentes (anon, authenticated,
+--      service_role e papéis internos do Supabase): para eles nada muda, mas bloom_student deixa
+--      de executá-las. A lista original fica em bloom_student_public_execute_backup (rollback).
+--      Novas funções: public.bloom_student_lock_functions() aplica a mesma regra.
+--   3. Política RESTRICTIVE "bloom_student_deny" em todas as tabelas de public (exceto as do
+--      Workspace, que têm pré-checagem própria) e em storage.objects, e gatilho BEFORE … FOR EACH
+--      STATEMENT "bloom_student_write_block" (exceto student_activity_submissions): segunda
+--      barreira caso um JWT de aluno chegue com o papel authenticated.
+--   4. O aluno só lê pelas RPCs student_portal_* (SECURITY DEFINER), que exigem JWT de aluno
+--      (role e app_metadata) e conta ATIVA a cada chamada, projetam só campos publicados para ele
+--      e nunca devolvem gabarito antes da liberação do feedback.
+--   Conferência final: a migration ABORTA se bloom_student puder ler qualquer tabela/view de
+--   public ou storage, ou executar qualquer função SECURITY DEFINER de public fora das 8 RPCs.
 -- =========================================================================================
 begin;
 
@@ -56,6 +71,18 @@ begin
      or not exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'email')
      or not exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'created_at') then
     raise exception 'Bloom Student: auth.users sem raw_app_meta_data/email/created_at';
+  end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'role') then
+    raise exception 'Bloom Student: auth.users sem a coluna role (claim role do JWT)';
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticator') then
+    raise exception 'Bloom Student: papel authenticator (PostgREST) ausente';
+  end if;
+  -- Se o papel já existir, precisa ser exatamente o esperado: sem atributos e sem herdar outro papel.
+  if exists (select 1 from pg_roles r where r.rolname = 'bloom_student'
+               and (r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolcanlogin or r.rolreplication or r.rolbypassrls
+                    or exists (select 1 from pg_auth_members m where m.member = r.oid))) then
+    raise exception 'Bloom Student: o papel bloom_student já existe com atributos ou herança; revisar antes de aplicar';
   end if;
 end $$;
 
@@ -81,16 +108,38 @@ begin
   end loop;
 end $$;
 
--- 1. Funções base ---------------------------------------------------------------------------
--- Papel do JWT: aluno = app_metadata.bloom_account = 'student' (só o service role grava).
+-- 1. Papel do aluno e funções base ---------------------------------------------------------
+-- Papel Postgres do aluno: NOLOGIN (só o PostgREST troca para ele, a partir do claim "role"),
+-- sem atributos, sem herdar outro papel e sem privilégios além dos concedidos abaixo.
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'bloom_student') then
+    create role bloom_student nologin noinherit;
+  end if;
+end $$;
+grant bloom_student to authenticator;
+grant usage on schema public to bloom_student;
+
+-- Aluno = claim role 'bloom_student', app_metadata.bloom_account = 'student' (só o service role
+-- grava os dois) ou sessão no papel bloom_student. Qualquer um dos sinais basta para negar.
 create or replace function public.bloom_is_student()
 returns boolean language sql stable set search_path = '' as $$
-  select coalesce(
-    nullif(current_setting('request.jwt.claims', true), '')::jsonb -> 'app_metadata' ->> 'bloom_account',
-    '') = 'student'
+  select coalesce(c ->> 'role', '') = 'bloom_student'
+      or coalesce(c -> 'app_metadata' ->> 'bloom_account', '') = 'student'
+      or coalesce(current_setting('role', true), '') = 'bloom_student'
+    from (select nullif(current_setting('request.jwt.claims', true), '')::jsonb as c) x
 $$;
 revoke all on function public.bloom_is_student() from public;
 grant execute on function public.bloom_is_student() to anon, authenticated, service_role;
+
+-- Funções SECURITY DEFINER cuja execução por PUBLIC foi trocada por concessões explícitas
+-- (bloom_student_lock_functions). O rollback devolve o EXECUTE a PUBLIC a partir desta lista.
+create table if not exists public.bloom_student_public_execute_backup (
+  function_signature text primary key,
+  revoked_at timestamptz not null default now()
+);
+alter table public.bloom_student_public_execute_backup enable row level security;
+revoke all on public.bloom_student_public_execute_backup from public, anon, authenticated;
 
 -- 2. Tabelas ---------------------------------------------------------------------------------
 create table if not exists public.student_portal_settings (
@@ -503,6 +552,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
     select 1 from auth.users u
      where u.id = any(p_ids)
        and (coalesce(u.raw_app_meta_data ->> 'bloom_account', '') = 'student'
+            or coalesce(u.role, '') = 'bloom_student'
             or exists (select 1 from public.student_portal_accounts a
                         where a.email = lower(u.email) and a.user_id is null
                           and a.provisioning_until is not null and a.provisioning_until > now()
@@ -689,8 +739,11 @@ $$;
 -- Contexto do aluno autenticado: conta ativa ligada ao usuário do JWT de aluno.
 create or replace function public.bloom_student_context(out account_id uuid, out student_id uuid, out teacher_id uuid)
 language plpgsql stable security definer set search_path = '' as $$
+declare v_claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 begin
-  if auth.uid() is null or not public.bloom_is_student() then
+  -- Exige os dois sinais do JWT de aluno (papel e app_metadata) e conta ativa a cada chamada.
+  if auth.uid() is null or coalesce(v_claims ->> 'role', '') <> 'bloom_student'
+     or coalesce(v_claims -> 'app_metadata' ->> 'bloom_account', '') <> 'student' then
     raise exception 'student_access_denied' using errcode = '42501';
   end if;
   select a.id, a.student_id, a.teacher_id into account_id, student_id, teacher_id
@@ -1045,9 +1098,17 @@ end $$;
 -- Corrige questões abertas/curtas, escreve o feedback e (opcionalmente) libera ao aluno.
 create or replace function public.student_portal_grade_submission(p_submission uuid, p_manual_scores jsonb, p_feedback text, p_release boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare v_me uuid := auth.uid(); s record; v_grade jsonb; v_manual jsonb := coalesce(p_manual_scores, '{}'::jsonb); v_status text;
+declare v_me uuid := auth.uid(); s record; v_grade jsonb; v_manual jsonb := coalesce(p_manual_scores, '{}'::jsonb); v_status text; v_allowed boolean;
 begin
   if v_me is null or public.bloom_is_student() then raise exception 'not_allowed' using errcode = '42501'; end if;
+  -- Envios são isentos do bloqueio por assinatura (o aluno grava neles); a correção do
+  -- professor segue o portão normal (20261207120000), quando ele existir.
+  if to_regprocedure('public.app_write_allowed()') is not null then
+    execute 'select public.app_write_allowed()' into v_allowed;
+    if not v_allowed then
+      raise exception 'ACCESS_SUBSCRIPTION_REQUIRED' using errcode = '42501', hint = 'subscription_required';
+    end if;
+  end if;
   select * into s from public.student_activity_submissions where id = p_submission and teacher_id = v_me for update;
   if s.id is null then raise exception 'submission_not_found' using errcode = '42501'; end if;
   if s.status = 'in_progress' then raise exception 'submission_not_submitted' using errcode = '22023'; end if;
@@ -1112,8 +1173,9 @@ begin
      and a.status = 'invited' and a.user_id is null and a.provisioning_until > now()
    for update;
   if v.id is null then raise exception 'invalid_code' using errcode = '42501'; end if;
-  select x.id, lower(x.email) as email, x.raw_app_meta_data as meta into u from auth.users x where x.id = p_user;
+  select x.id, lower(x.email) as email, x.raw_app_meta_data as meta, x.role into u from auth.users x where x.id = p_user;
   if u.id is null or u.email is distinct from v.email
+     or coalesce(u.role, '') <> 'bloom_student'
      or coalesce(u.meta ->> 'bloom_account', '') <> 'student'
      or coalesce(u.meta ->> 'student_portal_account_id', '') <> v.id::text then
     raise exception 'activation_mismatch' using errcode = '42501';
@@ -1140,10 +1202,12 @@ create or replace function public.student_portal_consume_reset(p_code_hash text)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare v record;
 begin
-  select * into v from public.student_portal_accounts a
+  select a.* into v from public.student_portal_accounts a
    where a.code_hash = p_code_hash and a.code_purpose = 'reset' and a.code_expires_at > now()
      and a.status = 'active' and a.user_id is not null
-   for update;
+     and exists (select 1 from auth.users x where x.id = a.user_id and coalesce(x.role, '') = 'bloom_student'
+                   and coalesce(x.raw_app_meta_data ->> 'bloom_account', '') = 'student')
+   for update of a;
   if v.id is null or not public.student_portal_enabled_for(v.teacher_id) then
     raise exception 'invalid_code' using errcode = '42501';
   end if;
@@ -1152,6 +1216,17 @@ begin
 end $$;
 
 -- 11. Permissões de execução -----------------------------------------------------------------
+-- As únicas funções que o papel bloom_student pode executar.
+create or replace function public.bloom_student_rpcs()
+returns setof regprocedure language sql stable set search_path = '' as $$
+  select unnest(array[
+    'public.student_portal_me()', 'public.student_portal_lessons()', 'public.student_portal_activities()',
+    'public.student_portal_activity(uuid)', 'public.student_portal_save_answers(uuid, jsonb)',
+    'public.student_portal_submit(uuid, jsonb)', 'public.student_portal_library()',
+    'public.student_portal_progress()']::regprocedure[])
+$$;
+revoke all on function public.bloom_student_rpcs() from public, anon, authenticated;
+
 do $$
 declare f text;
 begin
@@ -1170,19 +1245,20 @@ begin
     'public.student_portal_grade_submission(uuid, jsonb, text, boolean)',
     'public.student_portal_claim_code(text)', 'public.student_portal_finish_activation(text, uuid)',
     'public.student_portal_release_claim(text)', 'public.student_portal_consume_reset(text)'] loop
-    execute format('revoke all on function %s from public, anon', f);
+    execute format('revoke all on function %s from public, anon, bloom_student', f);
   end loop;
-  -- funções usadas em CHECK/RLS precisam de EXECUTE para quem grava
+  -- funções usadas em CHECK/RLS precisam de EXECUTE para quem grava; RPCs do professor
   foreach f in array array['public.bloom_student_safe_url(text)', 'public.bloom_student_valid_materials(jsonb)',
                            'public.bloom_student_valid_question(text, jsonb, jsonb, text)',
                            'public.student_portal_available()',
-                           'public.student_portal_me()', 'public.student_portal_lessons()',
-                           'public.student_portal_activities()', 'public.student_portal_activity(uuid)',
-                           'public.student_portal_save_answers(uuid, jsonb)', 'public.student_portal_submit(uuid, jsonb)',
-                           'public.student_portal_library()', 'public.student_portal_progress()',
                            'public.student_portal_issue_code(uuid, text)', 'public.student_portal_set_access(uuid, boolean)',
                            'public.student_portal_grade_submission(uuid, jsonb, text, boolean)'] loop
     execute format('grant execute on function %s to authenticated, service_role', f);
+  end loop;
+  -- RPCs do aluno: SOMENTE o papel bloom_student (professores e anon não executam)
+  foreach f in array array(select x::text from public.bloom_student_rpcs() x) loop
+    execute format('revoke all on function %s from authenticated', f);
+    execute format('grant execute on function %s to bloom_student', f);
   end loop;
   foreach f in array array['public.student_portal_claim_code(text)', 'public.student_portal_finish_activation(text, uuid)',
                            'public.student_portal_release_claim(text)', 'public.student_portal_consume_reset(text)'] loop
@@ -1197,14 +1273,20 @@ revoke all on function public.bloom_student_grade(uuid, jsonb, jsonb) from publi
 revoke all on function public.bloom_student_clean_answers(uuid, jsonb) from public, anon, authenticated;
 
 -- 12. Bloqueio de gravações por assinatura (20261207120000), se já aplicado ------------------
--- Configuração global: isenta. Conteúdo e envios: protegidos (aluno grava pelo próprio
--- usuário, que não tem plano de professor; a RPC do professor segue o portão normal).
+-- Configuração global e registro interno: isentos. Envios: isentos, porque quem grava é o
+-- aluno (papel bloom_student, sem assinatura própria) e só por RPC; a correção do professor
+-- confere app_write_allowed() dentro de student_portal_grade_submission. Conteúdo: protegido.
 do $$
 begin
   if to_regclass('public.bloom_write_gate_exemptions') is not null then
     insert into public.bloom_write_gate_exemptions (table_name, reason) values
-      ('student_portal_settings', 'configuração global do portal do aluno; só service role/SQL Editor grava')
+      ('student_portal_settings', 'configuração global do portal do aluno; só service role/SQL Editor grava'),
+      ('student_activity_submissions', 'respostas do aluno (papel bloom_student, sem assinatura), gravadas só por RPC; a correção do professor confere app_write_allowed()'),
+      ('bloom_student_public_execute_backup', 'registro interno da migration do portal do aluno; sem acesso pela API')
     on conflict (table_name) do nothing;
+    drop trigger if exists bloom_write_gate_ins on public.student_activity_submissions;
+    drop trigger if exists bloom_write_gate_upd on public.student_activity_submissions;
+    drop trigger if exists bloom_write_gate_del on public.student_activity_submissions;
   end if;
   if to_regprocedure('public.bloom_write_gate_protect(regclass)') is not null then
     perform public.bloom_write_gate_protect('public.student_portal_accounts');
@@ -1212,19 +1294,101 @@ begin
     perform public.bloom_write_gate_protect('public.student_activities');
     perform public.bloom_write_gate_protect('public.student_activity_questions');
     perform public.bloom_write_gate_protect('public.student_activity_assignments');
-    perform public.bloom_write_gate_protect('public.student_activity_submissions');
     perform public.bloom_write_gate_protect('public.student_library_items');
     perform public.bloom_write_gate_protect('public.student_library_assignments');
   end if;
 end $$;
 
--- 13. Conferência final ----------------------------------------------------------------------
+-- 13. Funções SECURITY DEFINER antigas fora do alcance do aluno ------------------------------
+-- Papéis que recebem, explicitamente, o EXECUTE que antes vinha de PUBLIC (só os que existem).
+create or replace function public.bloom_student_regrant_roles()
+returns setof text language sql stable set search_path = '' as $$
+  select r.rolname::text from pg_roles r
+   where r.rolname in ('anon', 'authenticated', 'service_role', 'postgres', 'supabase_auth_admin',
+                       'supabase_storage_admin', 'supabase_realtime_admin', 'supabase_functions_admin',
+                       'dashboard_user', 'authenticator')
+$$;
+revoke all on function public.bloom_student_regrant_roles() from public, anon, authenticated;
+
+-- Para cada função SECURITY DEFINER de public que bloom_student consegue executar (fora das RPCs
+-- do aluno): troca o EXECUTE de PUBLIC por concessões explícitas aos papéis existentes e revoga
+-- qualquer concessão direta ao aluno. Idempotente. Novas migrations que criarem funções SECURITY
+-- DEFINER devem chamar: select public.bloom_student_lock_functions();
+create or replace function public.bloom_student_lock_functions()
+returns setof text language plpgsql set search_path = '' as $$
+declare r record; v_role text;
+begin
+  if to_regrole('bloom_student') is null then return; end if;
+  for r in
+    select p.oid, p.oid::regprocedure as fn, p.proacl
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prosecdef and p.prokind in ('f', 'p')
+       and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+       and p.oid not in (select f::oid from public.bloom_student_rpcs() f)
+       and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+       and pg_has_role(current_user, p.proowner, 'USAGE')
+       and has_function_privilege('bloom_student', p.oid, 'EXECUTE')
+  loop
+    if r.proacl is null or exists (select 1 from aclexplode(r.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') then
+      insert into public.bloom_student_public_execute_backup (function_signature) values (r.fn::text)
+        on conflict (function_signature) do nothing;
+      for v_role in select * from public.bloom_student_regrant_roles() loop
+        execute format('grant execute on function %s to %I', r.fn, v_role);
+      end loop;
+      execute format('revoke execute on function %s from public', r.fn);
+    end if;
+    execute format('revoke execute on function %s from bloom_student', r.fn);
+    return next r.fn::text;
+  end loop;
+end $$;
+revoke all on function public.bloom_student_lock_functions() from public, anon, authenticated;
+
+-- O que o papel do aluno alcança fora do permitido (deve ser vazio): tabelas, views e sequências
+-- de public/storage com qualquer privilégio; funções SECURITY DEFINER de public executáveis.
+create or replace function public.bloom_student_exposure()
+returns table (kind text, object_name text) language sql stable security definer set search_path = '' as $$
+  select 'tabela'::text, n.nspname || '.' || c.relname
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname in ('public', 'storage') and c.relkind in ('r', 'p', 'v', 'm', 'f')
+     and to_regrole('bloom_student') is not null
+     and case when c.relkind in ('r', 'p', 'v', 'm', 'f')
+              then has_table_privilege('bloom_student', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+              else false end
+  union all
+  select 'sequencia', n.nspname || '.' || c.relname
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname in ('public', 'storage') and c.relkind = 'S'
+     and to_regrole('bloom_student') is not null
+     and case when c.relkind = 'S' then has_sequence_privilege('bloom_student', c.oid, 'USAGE, SELECT, UPDATE') else false end
+  union all
+  select 'funcao', p.oid::regprocedure::text
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.prosecdef and p.prokind in ('f', 'p')
+     and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+     and p.oid not in (select f::oid from public.bloom_student_rpcs() f)
+     and to_regrole('bloom_student') is not null
+     and has_function_privilege('bloom_student', p.oid, 'EXECUTE')
+  union all
+  select 'papel', 'bloom_student herda ' || pg_get_userbyid(m.roleid)
+    from pg_auth_members m where m.member = to_regrole('bloom_student')
+$$;
+revoke all on function public.bloom_student_exposure() from public, anon, authenticated;
+grant execute on function public.bloom_student_exposure() to service_role;
+
+select count(*) as funcoes_ajustadas from public.bloom_student_lock_functions();
+
+-- 14. Conferência final ----------------------------------------------------------------------
 do $$
 declare v_bad text;
 begin
   select string_agg(table_name || '=' || status, ', ') into v_bad
     from public.bloom_student_isolation_status() where status <> 'ok';
   if v_bad is not null then raise exception 'Bloom Student: isolamento incompleto: %', v_bad; end if;
+  select string_agg(kind || ' ' || object_name, ', ') into v_bad from public.bloom_student_exposure();
+  if v_bad is not null then raise exception 'Bloom Student: o papel do aluno ainda alcança: %', v_bad; end if;
+  if not pg_has_role('authenticator', 'bloom_student', 'MEMBER') then
+    raise exception 'Bloom Student: authenticator não consegue assumir o papel bloom_student';
+  end if;
 end $$;
 
 commit;

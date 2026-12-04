@@ -1,12 +1,14 @@
 -- ============================================================================
 -- PREPARAÇÃO LOCAL para tests/sql/bloom_student_portal.test.sql
 -- NUNCA executar no Supabase de produção. Use tests/sql/bloom_student_portal.run.sh.
--- Simula o mínimo do Supabase: papéis, auth.users com app_metadata, auth.uid() lendo o JWT,
+-- Simula o mínimo do Supabase: papéis (inclui authenticator), auth.users com app_metadata e role, auth.uid() lendo o JWT,
 -- o gatilho de cadastro (perfil + configurações), Storage e as tabelas acadêmicas usadas.
 -- ============================================================================
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
+create role authenticator noinherit login;
+grant anon, authenticated, service_role to authenticator;
 grant usage on schema public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant all on sequences to service_role;
@@ -16,7 +18,8 @@ alter default privileges in schema public grant execute on functions to anon, au
 
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text unique,
-  raw_app_meta_data jsonb not null default '{}'::jsonb, created_at timestamptz not null default now());
+  raw_app_meta_data jsonb not null default '{}'::jsonb, created_at timestamptz not null default now(),
+  role varchar(255));
 create function auth.uid() returns uuid language sql stable as $$
   select coalesce(
     nullif(current_setting('request.jwt.claim.sub', true), ''),

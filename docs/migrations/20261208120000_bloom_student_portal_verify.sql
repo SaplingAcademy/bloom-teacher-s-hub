@@ -4,6 +4,12 @@
 -- Um único SELECT. Antes de aplicar: mostra os gatilhos de auth.users e as tabelas que eles
 -- gravam (a migration guarda todas). Depois: interruptor, isolamento por tabela, guardas de
 -- identidade, contas de aluno com rastro de professor (precisa ser 0) e permissões das RPCs.
+-- Papel do aluno: existe, só o authenticator assume, e "exposicao_aluno" precisa ser "-"
+-- (nenhuma tabela/view/sequência de public/storage nem RPC SECURITY DEFINER fora das 8 do aluno).
+-- Antes de aplicar: "definer_publico" conta as RPCs SECURITY DEFINER de public executáveis por
+-- PUBLIC (serão convertidas) e "definer_sem_permissao" lista as que pertencem a outro dono
+-- (a migration aborta se o aluno puder executá-las). "schemas_api" mostra os schemas expostos
+-- pelo PostgREST (pgrst.db_schemas), quando configurados no banco.
 -- Não devolve e-mails, códigos, IDs de pessoas nem corpos de funções.
 -- =========================================================================================
 with
@@ -66,4 +72,42 @@ select 5, 'funcao', f.proname,
               has_function_privilege('service_role', f.oid, 'EXECUTE'))
   from pg_proc f join pg_namespace n on n.oid = f.pronamespace
  where n.nspname = 'public' and f.proname like 'student_portal%'
+union all
+select 6, 'papel_aluno', 'bloom_student',
+       case when to_regrole('bloom_student') is null then 'ausente'
+            else format('authenticator_assume=%s | login=%s | atributos=%s | herda=%s',
+                        pg_has_role('authenticator', 'bloom_student', 'MEMBER'),
+                        (select rolcanlogin from pg_roles where rolname = 'bloom_student'),
+                        (select rolsuper or rolcreaterole or rolcreatedb or rolbypassrls or rolreplication from pg_roles where rolname = 'bloom_student'),
+                        coalesce((select string_agg(pg_get_userbyid(m.roleid), ',') from pg_auth_members m where m.member = to_regrole('bloom_student')), '-'))
+       end
+union all
+select 6, 'papel_aluno', 'exposicao_aluno',
+       case when to_regprocedure('public.bloom_student_exposure()') is null then '-'
+            else coalesce(nullif(btrim(regexp_replace(regexp_replace(query_to_xml(
+                   'select kind || '' '' || object_name as x from public.bloom_student_exposure()', false, false, '')::text,
+                   '<[^>]+>', ' ', 'g'), '\s+', ' ', 'g')), ''), '-') end
+union all
+select 6, 'papel_aluno', 'definer_publico',
+       (select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.prosecdef and p.prokind in ('f', 'p')
+           and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+           and (p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')))
+union all
+select 6, 'papel_aluno', 'definer_sem_permissao',
+       coalesce((select string_agg(p.proname || ' (dono ' || pg_get_userbyid(p.proowner) || ')', ', ')
+                   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.prosecdef and p.prokind in ('f', 'p')
+                    and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+                    and not pg_has_role(current_user, p.proowner, 'USAGE')
+                    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')), '-')
+union all
+select 6, 'papel_aluno', 'funcoes_convertidas',
+       case when to_regclass('public.bloom_student_public_execute_backup') is null then '-'
+            else regexp_replace(query_to_xml('select count(*) as n from public.bloom_student_public_execute_backup', false, false, '')::text, '^.*<n>([0-9]+)</n>.*$', '\1') end
+union all
+select 7, 'schemas_api', 'pgrst.db_schemas',
+       coalesce((select string_agg(substr(c, length('pgrst.db_schemas=') + 1), ' ')
+                   from pg_db_role_setting s cross join lateral unnest(s.setconfig) c
+                  where s.setrole = to_regrole('authenticator') and c like 'pgrst.db_schemas=%'), 'não configurado no banco (padrão do painel: public, graphql_public)')
 order by 1, 3;

@@ -3,17 +3,20 @@
  *
  * Usa SUPABASE_SERVICE_ROLE_KEY (nunca chega ao navegador). Fluxo fail-closed:
  *  1. student_portal_claim_code(sha256(código)) valida o código e reserva o e-mail por 10 min;
- *  2. auth.admin.createUser com app_metadata { bloom_account: "student" } (o aluno não altera);
- *  3. student_portal_finish_activation confere usuário, e-mail, app_metadata e ausência de
+ *  2. auth.admin.createUser com role "bloom_student" (papel Postgres sem acesso ao Teacher's Hub)
+ *     e app_metadata { bloom_account: "student" } — o aluno não altera nenhum dos dois;
+ *  3. student_portal_finish_activation confere usuário, e-mail, papel, app_metadata e ausência de
  *     qualquer rastro em public (perfil/plano/papel de professor). Se algo falhar, o usuário
  *     criado é apagado e a reserva é liberada.
- * Nova senha: o código de uso único é consumido antes; só altera usuário marcado como aluno.
+ * Nova senha: o código de uso único é consumido antes; só altera usuário que é aluno pelos dois
+ * sinais (papel e app_metadata), conferidos também no banco.
  * Nunca registra e-mail, código, senha ou chaves em logs.
  */
 import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { normalizeSupabaseUrl, readPublicSupabaseEnv } from "../supabase-public-env";
 import {
+  STUDENT_DB_ROLE,
   normalizeStudentCode,
   validateStudentPassword,
   type StudentActivationErrorCode,
@@ -80,7 +83,11 @@ export async function activateStudentAccount(
     if (consumeError || typeof userId !== "string")
       throw new StudentActivationError(rpcErrorCode(consumeError));
     const { data: existing, error: getError } = await admin.auth.admin.getUserById(userId);
-    if (getError || existing.user?.app_metadata?.bloom_account !== "student") {
+    if (
+      getError ||
+      existing.user?.app_metadata?.bloom_account !== "student" ||
+      existing.user?.role !== STUDENT_DB_ROLE
+    ) {
       throw new StudentActivationError("ACTIVATION_FAILED");
     }
     const { error: updateError } = await admin.auth.admin.updateUserById(userId, { password });
@@ -95,6 +102,7 @@ export async function activateStudentAccount(
     email: row.email,
     password,
     email_confirm: true,
+    role: STUDENT_DB_ROLE,
     app_metadata: { bloom_account: "student", student_portal_account_id: row.account_id },
   });
   if (createError || !created.user) {
@@ -109,10 +117,14 @@ export async function activateStudentAccount(
     );
   }
 
-  const { error: finishError } = await admin.rpc("student_portal_finish_activation", {
-    p_code_hash: codeHash,
-    p_user: created.user.id,
-  });
+  // O Auth precisa ter gravado o papel do aluno; sem ele o usuário cairia no papel dos professores.
+  const roleMismatch = created.user.role !== STUDENT_DB_ROLE;
+  const { error: finishError } = roleMismatch
+    ? { error: { message: "activation_mismatch" } }
+    : await admin.rpc("student_portal_finish_activation", {
+        p_code_hash: codeHash,
+        p_user: created.user.id,
+      });
   if (finishError) {
     // fail-closed: o usuário criado não fica no sistema se a conferência não passar
     await admin.auth.admin.deleteUser(created.user.id);
