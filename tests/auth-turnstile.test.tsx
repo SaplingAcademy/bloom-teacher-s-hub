@@ -136,6 +136,11 @@ describe("AuthPage with Turnstile", () => {
     await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
     await flush();
   };
+  const clickForgot = async () => {
+    const forgot = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Esqueceu"))!;
+    await act(async () => forgot.click());
+    await flush();
+  };
   const fillLogin = () => {
     type("email", "teacher@example.com");
     type("password", "Senha@123");
@@ -226,15 +231,59 @@ describe("AuthPage with Turnstile", () => {
   it("sends the token with password recovery", async () => {
     await render();
     act(() => widget!.callback!("tok-reset"));
-    const forgot = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Esqueceu"))!;
-    await act(async () => forgot.click());
-    await flush();
-    type("email", "teacher@example.com");
+    type("email", " teacher@example.com ");
+    await clickForgot();
     await submit();
     expect(m.reset).toHaveBeenCalledWith("teacher@example.com", {
       redirectTo: `${window.location.origin}/auth`,
       captchaToken: "tok-reset",
     });
+  });
+
+  it("forgot password carries the login e-mail into a read-only field", async () => {
+    await render();
+    type("email", "teacher@example.com");
+    await clickForgot();
+    const field = host.querySelector<HTMLInputElement>("#email")!;
+    expect(field.value).toBe("teacher@example.com");
+    expect(field.readOnly).toBe(true);
+    type("email", "other@example.com");
+    expect(host.querySelector<HTMLInputElement>("#email")!.value).toBe("teacher@example.com");
+    expect(host.querySelector("#password")).toBeNull();
+
+    // Back to log in keeps the e-mail.
+    const back = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Voltar"))!;
+    await act(async () => back.click());
+    await flush();
+    expect(host.querySelector<HTMLInputElement>("#email")!.value).toBe("teacher@example.com");
+    expect(host.querySelector<HTMLInputElement>("#email")!.readOnly).toBe(false);
+  });
+
+  it("without an e-mail, recovery asks to go back to log in and sends nothing", async () => {
+    await render();
+    await clickForgot();
+    const { t } = await import("../src/lib/i18n");
+    expect(host.textContent).toContain(t("forgotPassword.missingEmail", "pt"));
+    expect(host.querySelector("#email")).toBeNull();
+    expect(host.querySelector('button[type="submit"]')).toBeNull();
+    expect(m.reset).not.toHaveBeenCalled();
+    const back = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Voltar"))!;
+    await act(async () => back.click());
+    await flush();
+    expect(host.querySelector<HTMLInputElement>("#email")!.readOnly).toBe(false);
+    expect(host.querySelector("#password")).not.toBeNull();
+  });
+
+  it("recovery keeps the Supabase error messages", async () => {
+    m.reset.mockResolvedValue({ error: { status: 429, message: "email rate limit exceeded" } });
+    await render();
+    act(() => widget!.callback!("tok-r"));
+    type("email", "teacher@example.com");
+    await clickForgot();
+    await submit();
+    const { t } = await import("../src/lib/i18n");
+    expect(m.toastError).toHaveBeenCalledWith(t("auditUi.tooManyRequestsPleaseWaitBeforeTrying", "pt"));
+    expect(api.reset).toHaveBeenCalled();
   });
 
   it("a CAPTCHA rejection shows a retry message (not a credentials error) and resets the widget", async () => {
