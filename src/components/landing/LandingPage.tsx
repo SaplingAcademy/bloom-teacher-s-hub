@@ -322,7 +322,10 @@ function Faq() {
 }
 
 /* ── Footer ─────────────────────────────────────────────────────────────── */
-function Footer() {
+/** Bloom's company registration number (CNPJ), shown discreetly at the bottom of the footer. */
+export const BLOOM_CNPJ = "58.651.939/0001-04";
+
+export function Footer() {
   const { t } = useLanguage();
   return (
     <footer className="border-t border-border py-16">
@@ -358,8 +361,11 @@ function Footer() {
           </ul>
         </div>
       </div>
-      <div className={cn(container, "mt-14 border-t border-border pt-6")}>
+      <div className={cn(container, "mt-14 flex flex-col gap-2 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-6")}>
         <p className="text-sm text-foreground/55">© {new Date().getFullYear()} Bloom. {t("landing.footer.rights")}</p>
+        <p data-testid="footer-cnpj" className="text-xs text-foreground/45">
+          {t("landing.footer.taxId")} {BLOOM_CNPJ}
+        </p>
       </div>
     </footer>
   );
