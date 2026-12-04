@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (key: string) => key, lang: "pt", setLang: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "t1", email: "t@x.com" }, session: { user: { id: "t1" } }, loading: false, error: null,
-  profile: { id: "t1", onboarding_completed: false, onboarding_status: "in_progress", diagnostic_required: false }, signOut: vi.fn(), updateProfileState: vi.fn() }) }));
+  profile: { id: "t1", onboarding_completed: false, onboarding_status: "in_progress" }, signOut: vi.fn(), updateProfileState: vi.fn() }) }));
 vi.mock("@/lib/supabase", () => ({ supabase: { from: () => {
   const chain: Record<string, unknown> = {};
   for (const op of ["select", "eq", "order", "limit"]) chain[op] = () => chain;

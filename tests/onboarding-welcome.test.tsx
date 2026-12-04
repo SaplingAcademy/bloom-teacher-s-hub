@@ -8,7 +8,7 @@ const m = vi.hoisted(() => ({ upsert: vi.fn(), navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), useNavigate: () => m.navigate }));
 vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (key: string) => key, lang: "pt", setLang: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "t1", email: "t@x.com" }, session: { user: { id: "t1" } }, loading: false, error: null,
-  profile: { id: "t1", onboarding_completed: false, onboarding_status: "not_started", diagnostic_required: false }, signOut: vi.fn(), updateProfileState: vi.fn() }) }));
+  profile: { id: "t1", onboarding_completed: false, onboarding_status: "not_started" }, signOut: vi.fn(), updateProfileState: vi.fn() }) }));
 vi.mock("@/lib/supabase", () => ({ supabase: { from: () => {
   const chain: Record<string, unknown> = {};
   for (const op of ["select", "eq", "order", "limit"]) chain[op] = () => chain;
