@@ -48,7 +48,12 @@ const formatDate = (iso: string | null, locale: string) =>
  * and creates the hosted checkout; this page only redirects to the AbacatePay URL it returns.
  * It also shows the current subscription and lets the teacher cancel at the end of the paid period.
  */
-export function ProCheckoutPage() {
+export function ProCheckoutPage({
+  preferredMethod = null,
+}: {
+  /** From `?metodo=`: only highlights an option; the checkout starts on the teacher's click. */
+  preferredMethod?: BloomProPaymentMethod | null;
+} = {}) {
   const { t, lang } = useLanguage();
   const { user } = useAuth();
   const locale = languageToLocale(lang);
@@ -181,7 +186,12 @@ export function ProCheckoutPage() {
             {METHODS.map(({ method, icon: Icon, label, hint }) => (
               <div
                 key={method}
-                className="flex flex-col rounded-xl border border-border bg-card p-5"
+                className={`flex flex-col rounded-xl border bg-card p-5 ${
+                  preferredMethod === method
+                    ? "border-primary ring-2 ring-primary"
+                    : "border-border"
+                }`}
+                aria-current={preferredMethod === method ? "true" : undefined}
               >
                 <Icon className="h-6 w-6 text-primary" aria-hidden />
                 <h2 className="mt-3 font-semibold text-foreground">{t(label)}</h2>

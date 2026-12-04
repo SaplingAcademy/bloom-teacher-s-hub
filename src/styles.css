@@ -486,7 +486,7 @@ main::-webkit-scrollbar-thumb:hover {
 .fw-panel h3 { margin: 0; font: 700 32px/1.1 var(--font-display); letter-spacing: -.025em; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; color: var(--foreground); }
 .fw-panel p { margin: 12px 0 0; max-width: 30rem; font-size: 17px; line-height: 1.6; color: var(--fw-fg65); }
 .fw-tag { display: inline-block; border-radius: 999px; padding: 5px 11px; font: 600 12px/1 var(--font-sans); letter-spacing: .03em; vertical-align: middle; }
-.fw-tag.is-partial { background: var(--primary-soft); color: var(--primary); }
+.fw-tag.is-pro { background: var(--primary-soft); color: var(--primary); }
 .fw-tag.is-soon { background: var(--lilac-soft); color: oklch(0.45 0.1 305); }
 .fw-mtitle { display: none; padding: 72px 20px 16px; }
 .fw-mtitle h2 { margin: 0; max-width: 11ch; font: 800 44px/1 var(--font-display); letter-spacing: -.035em; text-wrap: balance; color: var(--foreground); }

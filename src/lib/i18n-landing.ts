@@ -1,5 +1,5 @@
 // Public landing page (/conheca) copy. Merged into the shared dictionaries in i18n.ts, so the page
-// reads every string through t(). Only confirmed product facts: no prices, statistics or policies.
+// reads every string through t(). Only confirmed product facts; prices come from src/lib/billing/pro-plan.ts.
 export const landingTranslations = {
   pt: {
     landing: {
@@ -60,8 +60,7 @@ export const landingTranslations = {
       },
       features: {
         title: "e a gente te ajuda a resolver:",
-        premium: "Premium",
-        partial: "Parte no Premium",
+        pro: "Incluído no Bloom Pro",
         soon: "Em breve",
         groups: [
           {
@@ -77,8 +76,8 @@ export const landingTranslations = {
           {
             title: "Para crescer",
             items: [
-              { title: "Crescimento e Escala", text: "Meta mensal, capacidade de aulas, métricas e potencial de receita.", status: "partial" },
-              { title: "Biblioteca", text: "Materiais didáticos organizados: gratuitos para todos, completa no Premium.", status: "partial" },
+              { title: "Crescimento e Escala", text: "Meta mensal, capacidade de aulas, métricas e potencial de receita.", status: "pro" },
+              { title: "Biblioteca", text: "Materiais didáticos organizados para preparar suas aulas.", status: "pro" },
             ],
           },
           {
@@ -154,37 +153,42 @@ export const landingTranslations = {
       },
       pricing: {
         eyebrow: "Planos",
-        titleA: "Comece grátis.",
-        titleB: "Cresça quando quiser.",
-        lead: "Crie sua conta e use o Bloom no plano gratuito. O Premium amplia os limites e libera ferramentas de crescimento.",
-        free: {
-          name: "Gratuito",
-          tagline: "Para organizar sua rotina desde o primeiro dia.",
-          price: "Grátis",
+        titleA: "Escolha como",
+        titleB: "o Bloom cresce com você.",
+        lead: "Bloom Pro para professores independentes e pequenos negócios de ensino. Bloom Escolas para instituições e equipes.",
+        pro: {
+          name: "Bloom Pro",
+          tagline: "Para professores independentes e pequenos negócios de ensino.",
+          limit: "Até 60 alunos ativos",
+          methodLabel: "Forma de pagamento",
+          pix: "Pix Automático",
+          card: "Cartão",
+          perMonth: "/mês",
+          inPix: "no Pix Automático",
+          inCard: "no cartão",
+          altPix: "ou {price}/mês no Pix Automático",
+          altCard: "ou {price}/mês no cartão",
+          savings: "Economize {amount} por mês no Pix Automático",
           items: [
-            "Até 5 alunos ativos ao mesmo tempo",
-            "Visão Geral, Alunos e Agenda",
+            "Alunos e turmas",
+            "Agenda",
             "Financeiro e contratos",
-            "Leads e Workspace",
+            "Leads",
+            "Workspace",
             "Comunidade",
-            "Materiais gratuitos da Biblioteca",
+            "Biblioteca",
           ],
-          cta: "Começar grátis",
+          cta: "Assinar Bloom Pro",
         },
-        premium: {
-          name: "Premium",
-          tagline: "Para quem quer crescer com mais ferramentas.",
-          price: "Valores em breve",
-          items: [
-            "Alunos ilimitados",
-            "Potencial de receita e oportunidades de crescimento",
-            "Biblioteca completa de materiais",
-            "Pontuação, rankings e prêmios da Comunidade",
-            "Cursos da Bloom Academy (em breve)",
-            "Acesso ao Mercado (em breve)",
-          ],
-          note: "A assinatura direta pelo app estará disponível em breve.",
-          cta: "Começar no gratuito",
+        schools: {
+          name: "Bloom Escolas",
+          tagline: "Para escolas e equipes de professores.",
+          price: "Sob consulta",
+          description: "Soluções adaptadas às necessidades da instituição.",
+          contact: "Fale com a nossa equipe pelo WhatsApp e receba um orçamento.",
+          cta: "Solicitar orçamento",
+          whatsappMessage: "Olá! Gostaria de solicitar um orçamento do Bloom Escolas.",
+          newTab: "(abre o WhatsApp em nova aba)",
         },
       },
       faq: {
@@ -196,7 +200,8 @@ export const landingTranslations = {
           { q: "Posso usar com aulas particulares e turmas?", a: "Sim. Você cadastra alunos individuais, duplas e turmas, cada um com seus horários recorrentes, e vê tudo na mesma agenda." },
           { q: "O Bloom funciona no celular?", a: "Sim. A interface se adapta ao celular, ao tablet e ao computador." },
           { q: "Preciso instalar algum programa?", a: "Não. O Bloom funciona direto no navegador, sem instalação." },
-          { q: "Como começo a usar?", a: "Crie sua conta, siga a configuração inicial e comece no plano gratuito, com até 5 alunos ativos." },
+          { q: "Como funciona a assinatura?", a: "A Bloom funciona por assinatura mensal do Bloom Pro, paga no Pix Automático ou no cartão de crédito." },
+          { q: "Como começo a usar?", a: "Crie sua conta, siga a configuração inicial e assine o Bloom Pro escolhendo Pix Automático ou cartão." },
           { q: "Em quais idiomas a plataforma está disponível?", a: "A interface do Bloom está disponível em português e em inglês." },
         ],
       },
@@ -270,8 +275,7 @@ export const landingTranslations = {
       },
       features: {
         title: "and we help you solve:",
-        premium: "Premium",
-        partial: "Partly Premium",
+        pro: "Included in Bloom Pro",
         soon: "Coming soon",
         groups: [
           {
@@ -287,8 +291,8 @@ export const landingTranslations = {
           {
             title: "To grow",
             items: [
-              { title: "Growth and Scale", text: "Monthly goal, teaching capacity, metrics and revenue potential.", status: "partial" },
-              { title: "Library", text: "Organized teaching materials: free ones for everyone, the full library on Premium.", status: "partial" },
+              { title: "Growth and Scale", text: "Monthly goal, teaching capacity, metrics and revenue potential.", status: "pro" },
+              { title: "Library", text: "Organized teaching materials to prepare your lessons.", status: "pro" },
             ],
           },
           {
@@ -364,37 +368,42 @@ export const landingTranslations = {
       },
       pricing: {
         eyebrow: "Plans",
-        titleA: "Start for free.",
-        titleB: "Grow when you want.",
-        lead: "Create your account and use Bloom on the free plan. Premium raises the limits and unlocks growth tools.",
-        free: {
-          name: "Free",
-          tagline: "To organize your routine from day one.",
-          price: "Free",
+        titleA: "Choose how",
+        titleB: "Bloom grows with you.",
+        lead: "Bloom Pro for independent teachers and small teaching businesses. Bloom Schools for institutions and teams.",
+        pro: {
+          name: "Bloom Pro",
+          tagline: "For independent teachers and small teaching businesses.",
+          limit: "Up to 60 active students",
+          methodLabel: "Payment method",
+          pix: "Pix Automático",
+          card: "Card",
+          perMonth: "/month",
+          inPix: "with Pix Automático",
+          inCard: "by card",
+          altPix: "or {price}/month with Pix Automático",
+          altCard: "or {price}/month by card",
+          savings: "Save {amount} per month with Pix Automático",
           items: [
-            "Up to 5 active students at a time",
-            "Overview, Students and Schedule",
+            "Students and classes",
+            "Schedule",
             "Finances and contracts",
-            "Leads and Workspace",
+            "Leads",
+            "Workspace",
             "Community",
-            "Free Library materials",
+            "Library",
           ],
-          cta: "Start for free",
+          cta: "Subscribe to Bloom Pro",
         },
-        premium: {
-          name: "Premium",
-          tagline: "For those who want to grow with more tools.",
-          price: "Pricing coming soon",
-          items: [
-            "Unlimited students",
-            "Revenue potential and growth opportunities",
-            "Complete materials library",
-            "Community points, rankings and rewards",
-            "Bloom Academy courses (coming soon)",
-            "Marketplace access (coming soon)",
-          ],
-          note: "Direct subscription inside the app is coming soon.",
-          cta: "Start on the free plan",
+        schools: {
+          name: "Bloom Schools",
+          tagline: "For schools and teams of teachers.",
+          price: "On request",
+          description: "Solutions tailored to the institution's needs.",
+          contact: "Talk to our team on WhatsApp and get a quote.",
+          cta: "Request a quote",
+          whatsappMessage: "Olá! Gostaria de solicitar um orçamento do Bloom Escolas.",
+          newTab: "(opens WhatsApp in a new tab)",
         },
       },
       faq: {
@@ -406,7 +415,8 @@ export const landingTranslations = {
           { q: "Can I use it for one-to-one lessons and groups?", a: "Yes. You add one-to-one students, pairs and groups, each with its recurring schedule, and see everything in one calendar." },
           { q: "Does Bloom work on my phone?", a: "Yes. The interface adapts to phones, tablets and computers." },
           { q: "Do I need to install anything?", a: "No. Bloom runs in your browser, with nothing to install." },
-          { q: "How do I get started?", a: "Create your account, follow the initial setup and start on the free plan, with up to 5 active students." },
+          { q: "How does the subscription work?", a: "Bloom works with a monthly Bloom Pro subscription, paid with Pix Automático or credit card." },
+          { q: "How do I get started?", a: "Create your account, follow the initial setup and subscribe to Bloom Pro with Pix Automático or card." },
           { q: "Which languages is the platform available in?", a: "Bloom's interface is available in Portuguese and English." },
         ],
       },

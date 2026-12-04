@@ -13,6 +13,7 @@ import { BloomMark } from "@/components/bloom/Logo";
 
 import { z } from "zod";
 import { onboardingGate, postLoginDestination } from "@/lib/onboarding-status";
+import { rememberReturnTo } from "@/lib/post-auth-redirect";
 import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey, oauthRedirectUrl } from "@/lib/oauth-callback";
 
 const authSearchSchema = z.object({
@@ -24,6 +25,8 @@ const authSearchSchema = z.object({
   token_hash: z.string().optional(),
   // Shareable entry point: /auth?mode=login (default) or /auth?mode=signup opens the create-account view.
   mode: z.string().optional(),
+  // Destination to resume after sign-in/sign-up; validated against an allowlist (post-auth-redirect.ts).
+  next: z.string().optional(),
 });
 
 export const Route = createFileRoute("/auth")({
@@ -212,7 +215,14 @@ function AuthPage() {
     type: urlType,
     token_hash: urlTokenHash,
     mode: urlMode,
+    next: urlNext,
   } = searchParams;
+
+  // Kept on the device (allowlisted path only) so it survives Google sign-in and e-mail confirmation;
+  // the app layout resumes it once the teacher is signed in and past onboarding.
+  useEffect(() => {
+    if (urlNext) rememberReturnTo(urlNext);
+  }, [urlNext]);
   const callbackProcessedRef = useRef<boolean>(false);
 
   const [view, setView] = useState<AuthView>(() => {

@@ -1,10 +1,12 @@
-import { createFileRoute, Outlet, Navigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { createFileRoute, Outlet, Navigate, useNavigate } from "@tanstack/react-router";
 import { AppTopNav, APP_CONTAINER } from "@/components/layout/AppTopNav";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useScheduledContractActivation } from "@/hooks/use-scheduled-contract-activation";
 import { visitorRedirectTarget } from "@/lib/public-landing";
 import { onboardingGate } from "@/lib/onboarding-status";
+import { consumeReturnTo, formatReturnTo, parseReturnTo } from "@/lib/post-auth-redirect";
 import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebration";
 
 export const Route = createFileRoute("/_app")({
@@ -75,6 +77,12 @@ function AppLayout() {
     const target = typeof window === "undefined"
       ? "/auth"
       : visitorRedirectTarget(window.location.pathname, window.location.search, window.location.hash);
+    // Allowlisted destinations (the subscription page and its payment method) are resumed after login.
+    const resume =
+      target === "/auth" && typeof window !== "undefined"
+        ? parseReturnTo(window.location.pathname + window.location.search)
+        : null;
+    if (resume) return <Navigate to="/auth" search={{ next: formatReturnTo(resume) }} replace />;
     return <Navigate to={target} replace />;
   }
 
@@ -94,6 +102,7 @@ function AppLayout() {
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
       {/* Top navigation (header + collapsible mega menu): same on every authenticated page. */}
+      <ResumeAfterAuth />
       <AppTopNav />
       <main className="min-h-0 flex-1 overflow-y-auto scroll-smooth pb-6 pt-9 lg:pt-10">
         <div className={cn(APP_CONTAINER)}>
@@ -104,4 +113,14 @@ function AppLayout() {
       <PlanUpgradeCelebration teacherId={user.id} />
     </div>
   );
+}
+
+/** Single use: after sign-in (and onboarding), opens the allowlisted destination saved by /auth. */
+function ResumeAfterAuth() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const target = consumeReturnTo();
+    if (target) navigate({ to: target.to, search: target.metodo ? { metodo: target.metodo } : {}, replace: true });
+  }, [navigate]);
+  return null;
 }
