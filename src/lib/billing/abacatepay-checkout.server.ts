@@ -12,6 +12,10 @@
  * - The checkout is registered in Supabase (service role) BEFORE the teacher is redirected, so the
  *   webhook can tie the payment to this teacher. The success URL grants nothing: access only changes
  *   when the verified webhook confirms the payment.
+ * - New subscriptions are card only. A teacher's first subscription uses the trial product
+ *   (ABACATEPAY_CARD_TRIAL_PRODUCT_ID, trialDays = 4): R$ 0 at checkout, the card is saved and
+ *   AbacatePay charges after the trial. One trial per account (checked here and in the database).
+ *   Pix Automático stays only for existing subscribers (their renewals keep coming by webhook).
  * - Cancellation: AbacatePay only cancels immediately (no future charges). The request is marked in
  *   the database first, so the webhook keeps access until the end of the paid period.
  * - Secrets are never logged or returned; errors carry stable codes only.
@@ -22,6 +26,8 @@ import {
   BILLING_GRACE_DAYS,
   BLOOM_PRO_MONTHLY_PRICE_CENTS,
   BLOOM_PRO_PRODUCTION_PRODUCT_IDS,
+  BLOOM_PRO_TRIAL_DAYS,
+  NEW_SUBSCRIPTION_METHOD,
   type BloomProPaymentMethod,
 } from "./pro-plan";
 import { normalizeSupabaseUrl, readPublicSupabaseEnv } from "../supabase-public-env";
@@ -54,6 +60,8 @@ export interface CheckoutConfig {
   checkoutEnabled: boolean;
   publicCheckout: boolean;
   productIds: Record<BloomProPaymentMethod, string>;
+  /** Card product with trialDays = 4; null keeps the trial (and first subscriptions) off. */
+  trialProductId: string | null;
   supabaseUrl: string;
   publishableKey: string;
   serviceRoleKey: string;
@@ -101,6 +109,18 @@ export function readCheckoutConfig(env: Env = process.env): CheckoutConfigResult
     problems.push(
       "ABACATEPAY_PIX_PRODUCT_ID/ABACATEPAY_CARD_PRODUCT_ID (devem ser produtos diferentes)",
     );
+  const trialProductId = env.ABACATEPAY_CARD_TRIAL_PRODUCT_ID?.trim() || null;
+  if (trialProductId) {
+    if (!trialProductId.startsWith("prod_")) problems.push("ABACATEPAY_CARD_TRIAL_PRODUCT_ID");
+    else if (trialProductId === pix || trialProductId === card)
+      problems.push(
+        "ABACATEPAY_CARD_TRIAL_PRODUCT_ID (precisa ser um produto próprio, com trialDays)",
+      );
+    else if (devMode && productionIds.includes(trialProductId))
+      problems.push(
+        "ABACATEPAY_CARD_TRIAL_PRODUCT_ID (produto de produção com chave de Modo Teste)",
+      );
+  }
 
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
   if (!serviceRoleKey) problems.push("SUPABASE_SERVICE_ROLE_KEY");
@@ -128,6 +148,7 @@ export function readCheckoutConfig(env: Env = process.env): CheckoutConfigResult
       checkoutEnabled: env.BILLING_CHECKOUT_ENABLED === "true",
       publicCheckout: env.BILLING_CHECKOUT_PUBLIC === "true",
       productIds: { PIX: pix, CARD: card },
+      trialProductId,
       supabaseUrl: supabaseUrl!,
       publishableKey: publicEnv.publishableKey!,
       serviceRoleKey,
@@ -150,16 +171,22 @@ export function buildSubscriptionCheckoutRequest(input: {
   productId: string;
   appUrl: string;
   now: Date;
+  withTrial?: boolean;
 }) {
   const bucket = Math.floor(input.now.getTime() / CHECKOUT_REUSE_WINDOW_MS);
+  const kind = `${input.method.toLowerCase()}${input.withTrial ? "-trial" : ""}`;
   return {
     items: [{ id: input.productId, quantity: 1 }],
     methods: [input.method],
-    externalId: `bloom-pro-${input.teacherId}-${input.method.toLowerCase()}-${bucket}`,
+    externalId: `bloom-pro-${input.teacherId}-${kind}-${bucket}`,
     // the return page only shows "processing" until the webhook confirms the payment
     completionUrl: `${input.appUrl}/assinatura/retorno`,
     returnUrl: `${input.appUrl}/assinatura`,
-    metadata: { bloom_plan: "pro", bloom_method: input.method },
+    metadata: {
+      bloom_plan: "pro",
+      bloom_method: input.method,
+      bloom_trial: Boolean(input.withTrial),
+    },
     // retries apply to card only (Pix Automático ignores retryPolicy)
     ...(input.method === "CARD" ? { retryPolicy: { maxRetry: 3, retryEvery: 1 } } : {}),
   };
@@ -224,16 +251,19 @@ export interface TeacherAccess {
 export interface CurrentSubscription {
   id: string;
   providerSubscriptionId: string | null;
-  status: "active" | "grace" | "cancelled";
+  status: "trialing" | "active" | "grace" | "cancelled";
   method: BloomProPaymentMethod;
   currentPeriodEnd: string | null;
   graceUntil: string | null;
   cancelRequestedAt: string | null;
+  trialEndsAt?: string | null;
 }
 
 export interface SubscriptionSummary {
-  /** Mirrors public.billing_effective_status. */
-  status: "active" | "grace" | "suspended" | "cancelled";
+  /** Mirrors public.billing_effective_status ("trialing" = card free trial, no paid access). */
+  status: "trialing" | "active" | "grace" | "suspended" | "cancelled";
+  /** Free trial still running (also after a cancellation requested during the trial). */
+  inTrial: boolean;
   method: BloomProPaymentMethod;
   hasAccess: boolean;
   accessUntil: string | null;
@@ -258,6 +288,12 @@ export function summarizeSubscription(sub: CurrentSubscription, now: Date): Subs
     status = t < end + graceMs ? "grace" : "suspended";
     accessUntil = end + graceMs;
   }
+  const trialEnd = sub.trialEndsAt ? Date.parse(sub.trialEndsAt) : null;
+  const inTrial =
+    trialEnd !== null &&
+    t < trialEnd &&
+    (sub.status === "trialing" || (sub.status === "cancelled" && sub.cancelRequestedAt !== null));
+  if (sub.status === "trialing") accessUntil = trialEnd;
   const hasAccess =
     status === "active" ||
     status === "grace" ||
@@ -265,14 +301,20 @@ export function summarizeSubscription(sub: CurrentSubscription, now: Date): Subs
   const cancelRequested = sub.cancelRequestedAt !== null || sub.status === "cancelled";
   return {
     status,
+    inTrial,
     method: sub.method,
     hasAccess,
-    accessUntil: accessUntil === null ? null : new Date(accessUntil).toISOString(),
+    accessUntil:
+      inTrial && trialEnd !== null
+        ? new Date(trialEnd).toISOString()
+        : accessUntil === null
+          ? null
+          : new Date(accessUntil).toISOString(),
     cancelRequested,
     canCancel:
-      (sub.status === "active" || sub.status === "grace") &&
       sub.providerSubscriptionId !== null &&
-      hasAccess,
+      (((sub.status === "active" || sub.status === "grace") && hasAccess) ||
+        (sub.status === "trialing" && inTrial)),
   };
 }
 
@@ -289,9 +331,16 @@ export interface CheckoutDeps {
     config: CheckoutConfig,
   ) => Promise<unknown>;
   registerCheckout: (
-    input: { teacherId: string; checkout: CreatedCheckout; method: BloomProPaymentMethod },
+    input: {
+      teacherId: string;
+      checkout: CreatedCheckout;
+      method: BloomProPaymentMethod;
+      withTrial: boolean;
+    },
     config: CheckoutConfig,
   ) => Promise<void>;
+  /** public.billing_trial_eligible: no previous subscription or trial in this environment. */
+  trialEligible: (teacherId: string, config: CheckoutConfig) => Promise<boolean>;
   currentSubscription: (
     teacherId: string,
     config: CheckoutConfig,
@@ -364,7 +413,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     }
     return json;
   },
-  async registerCheckout({ teacherId, checkout, method }, config) {
+  async registerCheckout({ teacherId, checkout, method, withTrial }, config) {
     const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
     const { error } = await admin.rpc("billing_register_checkout", {
       p_teacher_id: teacherId,
@@ -373,23 +422,33 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       p_method: method,
       p_amount_cents: checkout.amountCents,
       p_dev_mode: config.devMode,
+      p_with_trial: withTrial,
     });
     if (error) {
       console.error("[billing] checkout registration failed", error.code ?? "");
       throw new CheckoutError("CHECKOUT_REGISTER_FAILED");
     }
   },
+  async trialEligible(teacherId, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const { data, error } = await admin.rpc("billing_trial_eligible", {
+      p_teacher_id: teacherId,
+      p_dev_mode: config.devMode,
+    });
+    if (error) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    return data === true;
+  },
   async currentSubscription(teacherId, config) {
     const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
     const { data, error } = await admin
       .from("billing_subscriptions")
       .select(
-        "id, provider_subscription_id, status, method, current_period_end, grace_until, cancel_requested_at",
+        "id, provider_subscription_id, status, method, current_period_end, grace_until, cancel_requested_at, trial_ends_at",
       )
       .eq("teacher_id", teacherId)
       .eq("dev_mode", config.devMode)
       .neq("status", "pending")
-      .order("activated_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (error) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
@@ -397,7 +456,13 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     const row = data as Record<string, unknown>;
     const status = row.status;
     const method = row.method;
-    if (status !== "active" && status !== "grace" && status !== "cancelled") return null;
+    if (
+      status !== "trialing" &&
+      status !== "active" &&
+      status !== "grace" &&
+      status !== "cancelled"
+    )
+      return null;
     if (!isPaymentMethod(method)) return null;
     const text = (value: unknown) => (typeof value === "string" ? value : null);
     return {
@@ -408,6 +473,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       currentPeriodEnd: text(row.current_period_end),
       graceUntil: text(row.grace_until),
       cancelRequestedAt: text(row.cancel_requested_at),
+      trialEndsAt: text(row.trial_ends_at),
     };
   },
   async setCancelRequest({ teacherId, subscriptionId, requested }, config) {
@@ -489,16 +555,22 @@ async function assertCanSubscribe(teacherId: string, config: CheckoutConfig, dep
     if (access.source === "manual") throw new CheckoutError("CHECKOUT_ALREADY_PRO");
     if (access.source === "paid" && access.hasAccess)
       throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
-    return;
   }
-  // Modo Teste never touches commercial access (manual Pro testers may test); only avoid duplicates
+  // a running trial or paid period blocks a second subscription (Modo Teste: duplicates only)
   const current = await deps.currentSubscription(teacherId, config);
+  if (current?.status === "trialing") throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
   if (current && summarizeSubscription(current, deps.now()).hasAccess)
     throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
 }
 
 export type CheckoutAvailability =
-  | { available: true; prices: typeof BLOOM_PRO_MONTHLY_PRICE_CENTS }
+  | {
+      available: true;
+      method: BloomProPaymentMethod;
+      priceCents: number;
+      /** 4 for a first subscription (free trial), 0 when the account already used its trial. */
+      trialDays: number;
+    }
   | { available: false; reason: "unavailable" | "already_pro" | "already_subscribed" };
 
 export interface BillingOverview {
@@ -535,10 +607,19 @@ export async function getBillingOverview(
     return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
   try {
     await assertCanSubscribe(teacherId, config, deps);
+    const trial = await deps.trialEligible(teacherId, config);
+    // a first subscription always starts with the trial: without the trial product it stays closed
+    if (trial && !config.trialProductId)
+      return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
     return {
       mode,
       subscription,
-      checkout: { available: true, prices: BLOOM_PRO_MONTHLY_PRICE_CENTS },
+      checkout: {
+        available: true,
+        method: NEW_SUBSCRIPTION_METHOD,
+        priceCents: BLOOM_PRO_MONTHLY_PRICE_CENTS[NEW_SUBSCRIPTION_METHOD],
+        trialDays: trial ? BLOOM_PRO_TRIAL_DAYS : 0,
+      },
     };
   } catch (error) {
     if (!(error instanceof CheckoutError)) throw error;
@@ -585,7 +666,8 @@ export async function cancelProSubscription(
       );
     throw new CheckoutError("CANCEL_PROVIDER_ERROR");
   }
-  return { accessUntil: current.currentPeriodEnd };
+  // cancelled during the trial: never charged; the trial still runs until its end
+  return { accessUntil: summary.inTrial ? summary.accessUntil : current.currentPeriodEnd };
 }
 
 export async function startProCheckout(
@@ -594,7 +676,9 @@ export async function startProCheckout(
   requestOrigin: string | null,
   overrides: Partial<CheckoutDeps> = {},
 ): Promise<{ url: string }> {
-  if (!isPaymentMethod(method)) throw new CheckoutError("CHECKOUT_INVALID_METHOD");
+  // new subscriptions: card only (Pix Automático only for existing subscribers)
+  if (!isPaymentMethod(method) || method !== NEW_SUBSCRIPTION_METHOD)
+    throw new CheckoutError("CHECKOUT_INVALID_METHOD");
   const deps = resolveDeps(overrides);
   const { config, teacherId, isSuperAdmin } = await identifyTeacher(authorization, deps);
   if (!checkoutAllowed(config, teacherId, isSuperAdmin))
@@ -604,12 +688,15 @@ export async function startProCheckout(
   const appUrl = config.appUrl ?? requestOrigin;
   if (!appUrl) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
 
+  const withTrial = await deps.trialEligible(teacherId, config);
+  if (withTrial && !config.trialProductId) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
   const body = buildSubscriptionCheckoutRequest({
     method,
     teacherId,
-    productId: config.productIds[method],
+    productId: withTrial ? config.trialProductId! : config.productIds[method],
     appUrl,
     now: deps.now(),
+    withTrial,
   });
   const checkout = parseCreatedCheckout(
     await deps.createCheckout(body, config),
@@ -617,6 +704,6 @@ export async function startProCheckout(
     config.devMode,
   );
   // registered before redirecting: the webhook resolves the teacher from this row
-  await deps.registerCheckout({ teacherId, checkout, method }, config);
+  await deps.registerCheckout({ teacherId, checkout, method, withTrial }, config);
   return { url: checkout.url };
 }

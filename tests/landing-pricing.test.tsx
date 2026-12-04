@@ -14,7 +14,6 @@ vi.mock("@/hooks/use-language", async () => {
 
 import { ProPlanCard, SchoolsPlanCard } from "../src/components/landing/PricingPlans";
 import {
-  PIX_MONTHLY_SAVINGS_CENTS,
   paymentMethodFromParam,
   paymentMethodToParam,
 } from "../src/lib/billing/pro-plan";
@@ -23,9 +22,6 @@ import { landingTranslations } from "../src/lib/i18n-landing";
 const norm = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ");
 
 describe("Bloom Pro payment preference", () => {
-  it("derives the Pix saving from the two real prices", () => {
-    expect(PIX_MONTHLY_SAVINGS_CENTS).toBe(1020);
-  });
   it("maps ?metodo= safely and ignores anything else", () => {
     expect(paymentMethodFromParam("pix")).toBe("PIX");
     expect(paymentMethodFromParam("cartao")).toBe("CARD");
@@ -49,23 +45,18 @@ describe("landing plans", () => {
     host.remove();
   });
 
-  it("switches the Bloom Pro price and keeps the choice in the subscribe link", () => {
+  it("offers card-only Bloom Pro with the 4-day trial and opens /assinatura", () => {
     act(() => root.render(createElement(ProPlanCard)));
-    const text = () => norm(host.textContent);
-    expect(text()).toContain("Até 60 alunos ativos");
-    expect(text()).toMatch(/R\$ 78,80\/mês/);
-    expect(text()).toMatch(/ou R\$ 89,00\/mês no cartão/);
-    expect(text()).toMatch(/Economize R\$ 10,20 por mês no Pix Automático/);
-    const link = () => host.querySelector("a")!.getAttribute("href");
-    expect(link()).toBe("/assinatura?metodo=pix");
-    expect(host.querySelector("a")!.textContent).toBe("Assinar Bloom Pro");
-
-    const card = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) => b.textContent === "Cartão")!;
-    act(() => card.click());
-    expect(card.getAttribute("aria-checked")).toBe("true");
-    expect(text()).toMatch(/R\$ 89,00\/mês/);
-    expect(text()).toMatch(/ou R\$ 78,80\/mês no Pix Automático/);
-    expect(link()).toBe("/assinatura?metodo=cartao");
+    const text = norm(host.textContent);
+    expect(text).toContain("Até 60 alunos ativos");
+    expect(text).toContain("4 dias grátis");
+    expect(text).toMatch(/R\$ 89,00\/mês/);
+    expect(text).toMatch(/Cartão obrigatório/);
+    expect(text).not.toMatch(/78,80|Pix|Economize/);
+    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
+    const a = host.querySelector("a")!;
+    expect(a.getAttribute("href")).toBe("/assinatura?");
+    expect(a.textContent).toBe("Começar 4 dias grátis");
   });
 
   it("asks schools for a quote on WhatsApp, without promising multi-user features", () => {
@@ -81,14 +72,15 @@ describe("landing plans", () => {
   it("has no commercial reference to a free plan or the old Premium anywhere on the landing", () => {
     for (const lang of ["pt", "en"] as const) {
       const landing = JSON.stringify(landingTranslations[lang].landing);
-      expect(landing).not.toMatch(/Premium|gratuit|grátis|free plan|for free|5 alunos|5 active/i);
+      expect(landing).not.toMatch(/Premium|gratuit|plano grátis|free plan|for free|5 alunos|5 active/i);
     }
   });
 
-  it("explains the monthly subscription with Pix Automático or card in the FAQ", () => {
+  it("explains the card subscription and the 4-day trial in the FAQ", () => {
     const faq = JSON.stringify(landingTranslations.pt.landing.faq);
     expect(faq).toContain("assinatura mensal");
-    expect(faq).toContain("Pix Automático");
-    expect(faq).toMatch(/cartão/);
+    expect(faq).toContain("4 dias de teste grátis");
+    expect(faq).toContain("R$ 89,00");
+    expect(faq).not.toContain("Pix");
   });
 });

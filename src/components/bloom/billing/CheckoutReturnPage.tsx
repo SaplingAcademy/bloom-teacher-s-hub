@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { PLAN_QUERY_KEY } from "@/hooks/use-plan";
+import { ACCESS_GATE_QUERY_KEY } from "@/lib/billing/access-gate";
+import { BLOOM_PRO_TRIAL_DAYS } from "@/lib/billing/pro-plan";
 import { supabase } from "@/lib/supabase";
 import {
   RETURN_POLL_INTERVAL_MS,
@@ -71,6 +73,9 @@ export function CheckoutReturnPage() {
     // refresh the plan (and its upgrade celebration) once the payment is confirmed
     if (state === "confirmed")
       void queryClient.invalidateQueries({ queryKey: PLAN_QUERY_KEY(user?.id) });
+    // the app gate leaves "subscription required" once the trial or the payment is recorded
+    if (state === "confirmed" || state === "trial_confirmed")
+      void queryClient.invalidateQueries({ queryKey: ACCESS_GATE_QUERY_KEY(user?.id) });
   }, [state, queryClient, user?.id]);
 
   const retry = () => {
@@ -91,6 +96,19 @@ export function CheckoutReturnPage() {
             {t("billingCheckout.return.sandboxTitle")}
           </h1>
           <p className="mt-2 text-muted-foreground">{t("billingCheckout.return.sandboxBody")}</p>
+          <Button asChild className="mt-6">
+            <Link to="/">{t("billingCheckout.return.goHome")}</Link>
+          </Button>
+        </>
+      ) : state === "trial_confirmed" ? (
+        <>
+          <CheckCircle2 className="h-12 w-12 text-primary" aria-hidden />
+          <h1 className="mt-4 text-2xl font-semibold text-foreground">
+            {t("billingCheckout.return.trialTitle")}
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            {t("billingCheckout.return.trialBody").replace("{days}", String(BLOOM_PRO_TRIAL_DAYS))}
+          </p>
           <Button asChild className="mt-6">
             <Link to="/">{t("billingCheckout.return.goHome")}</Link>
           </Button>

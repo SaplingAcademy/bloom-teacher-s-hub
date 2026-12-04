@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { createFileRoute, Outlet, Navigate, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, Navigate, useNavigate, useLocation } from "@tanstack/react-router";
 import { AppTopNav, APP_CONTAINER } from "@/components/layout/AppTopNav";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
@@ -8,6 +8,9 @@ import { visitorRedirectTarget } from "@/lib/public-landing";
 import { onboardingGate } from "@/lib/onboarding-status";
 import { consumeReturnTo, formatReturnTo, parseReturnTo } from "@/lib/post-auth-redirect";
 import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebration";
+import { useAccessGate } from "@/hooks/use-access-gate";
+import { useLanguage } from "@/hooks/use-language";
+import { isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
 
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
@@ -15,6 +18,10 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const { user, loading, profile, error, retryProfileSync, signOut } = useAuth();
+  const { t } = useLanguage();
+  // Card free trial model: blocks expired trials / new accounts without a subscription (data kept).
+  const accessGate = useAccessGate(user?.id);
+  const { pathname } = useLocation();
   // Scheduled contract renewals: activation fallback when the app opens (same RPC as the schedule).
   useScheduledContractActivation(user?.id);
 
@@ -99,11 +106,47 @@ function AppLayout() {
     return <Navigate to="/onboarding" replace />;
   }
 
+  const onSubscriptionRoute = isSubscriptionRoute(pathname);
+  if (!onSubscriptionRoute) {
+    if (accessGate.isPending) return loadingScreen;
+    // read failure: never treated as access, never as a block of saved data — retry or sign out
+    if (accessGate.isError) {
+      return (
+        <GateScreen
+          title={t("billingCheckout.gate.errorTitle")}
+          body={t("billingCheckout.gate.errorBody")}
+          primary={{ label: t("billingCheckout.gate.retry"), onClick: () => void accessGate.refetch() }}
+          signOut={{ label: t("billingCheckout.gate.signOut"), onClick: () => void signOut() }}
+        />
+      );
+    }
+    if (accessGate.data.gate === "subscription_required") {
+      return (
+        <GateScreen
+          title={t("billingCheckout.gate.title")}
+          body={t("billingCheckout.gate.body")}
+          primary={{ label: t("billingCheckout.gate.subscribe"), to: "/assinatura" }}
+          signOut={{ label: t("billingCheckout.gate.signOut"), onClick: () => void signOut() }}
+        />
+      );
+    }
+  }
+  const trialLeft =
+    accessGate.data?.gate === "trial" ? trialDaysLeft(accessGate.data.trialEndsAt, new Date()) : 0;
+
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
       {/* Top navigation (header + collapsible mega menu): same on every authenticated page. */}
       <ResumeAfterAuth />
       <AppTopNav />
+      {trialLeft > 0 && !onSubscriptionRoute && (
+        <div className="border-b border-primary/20 bg-primary/5 px-4 py-2 text-center text-sm text-foreground">
+          {t("billingCheckout.gate.trialBanner").replace("{days}", String(trialLeft))}{" "}
+          <Link to="/assinatura" className="font-semibold text-primary underline-offset-2 hover:underline">
+            {t("billingCheckout.gate.trialBannerLink")}
+          </Link>
+        </div>
+      )}
       <main className="min-h-0 flex-1 overflow-y-auto scroll-smooth pb-6 pt-9 lg:pt-10">
         <div className={cn(APP_CONTAINER)}>
           <Outlet />
@@ -111,6 +154,53 @@ function AppLayout() {
       </main>
       {/* Celebrates a confirmed plan upgrade once per event (database-recorded). */}
       <PlanUpgradeCelebration teacherId={user.id} />
+    </div>
+  );
+}
+
+/** Full-screen gate (subscription required or access check failed). Never deletes anything. */
+function GateScreen({
+  title,
+  body,
+  primary,
+  signOut,
+}: {
+  title: string;
+  body: string;
+  primary: { label: string; onClick?: () => void; to?: "/assinatura" };
+  signOut: { label: string; onClick: () => void };
+}) {
+  const primaryClass =
+    "w-full flex h-11 items-center justify-center rounded-xl bg-[#163020] text-white hover:bg-[#163020]/90 font-bold text-sm shadow-sm transition-colors cursor-pointer";
+  return (
+    <div className="flex h-screen w-full flex-col items-center justify-center bg-background px-4 font-figtree">
+      <div className="max-w-md w-full text-center p-8 bg-card rounded-2xl border border-border shadow-lg space-y-6">
+        <div className="h-16 w-16 mx-auto rounded-2xl bg-[#F4EBE1] flex items-center justify-center">
+          <span className="font-outfit font-extrabold text-[#163020] text-3xl">B</span>
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-2xl font-bold font-outfit text-[#163020]">{title}</h2>
+          <p className="text-sm text-muted-foreground">{body}</p>
+        </div>
+        <div className="flex flex-col gap-3">
+          {primary.to ? (
+            <Link to={primary.to} className={primaryClass}>
+              {primary.label}
+            </Link>
+          ) : (
+            <button type="button" onClick={primary.onClick} className={primaryClass}>
+              {primary.label}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={signOut.onClick}
+            className="w-full flex h-11 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-secondary/45 font-bold text-sm shadow-sm transition-colors cursor-pointer"
+          >
+            {signOut.label}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

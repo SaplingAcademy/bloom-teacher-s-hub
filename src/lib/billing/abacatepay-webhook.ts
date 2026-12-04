@@ -64,12 +64,12 @@ export const SUBSCRIPTION_EVENT_TYPES = [
 export type SubscriptionEventType = (typeof SUBSCRIPTION_EVENT_TYPES)[number];
 
 /**
- * Events whose processing needs the paid cycle, read back from GET /subscriptions/get.
- * trial_started is absent on purpose: Bloom offers no free trial, so the database ignores it
- * (no access without a paid charge) and there is no period to read.
+ * Events whose processing needs the cycle, read back from GET /subscriptions/get.
+ * trial_started needs trialEndsAt (the card free trial; the database grants no paid access for it).
  */
 export const EVENTS_NEEDING_PERIOD: ReadonlySet<SubscriptionEventType> = new Set([
   "subscription.completed",
+  "subscription.trial_started",
   "subscription.renewed",
   "subscription.cancelled",
 ]);
@@ -181,6 +181,8 @@ export interface SubscriptionPeriod {
   periodStart: string | null;
   periodEnd: string | null;
   nextChargeAt: string | null;
+  /** End of the free trial; null without trial. */
+  trialEndsAt: string | null;
 }
 
 /** Tolerant read of GET /v2/subscriptions/get (`{ data: {...} }` envelope). */
@@ -192,6 +194,7 @@ export function parseSubscriptionPeriod(response: unknown): SubscriptionPeriod |
     periodStart: iso(data.currentPeriodStart),
     periodEnd: iso(data.currentPeriodEnd),
     nextChargeAt: iso(data.nextChargeAt),
+    trialEndsAt: iso(data.trialEndsAt),
   };
 }
 
@@ -218,6 +221,7 @@ export function toApplyEventParams(
     period_start: period?.periodStart ?? null,
     period_end: period?.periodEnd ?? null,
     next_charge_at: period?.nextChargeAt ?? null,
+    trial_ends_at: period?.trialEndsAt ?? null,
     payload,
   };
 }
