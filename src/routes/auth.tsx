@@ -276,6 +276,8 @@ function AuthPage() {
   const [linkErrorMsg, setLinkErrorMsg] = useState("");
   // Shown on the login form when a new recovery link needs the teacher to type their e-mail first.
   const [askEmailForNewLink, setAskEmailForNewLink] = useState(false);
+  // Inline error under the login e-mail when "Forgot your password?" is clicked without a valid e-mail.
+  const [forgotEmailError, setForgotEmailError] = useState("");
   // E-mail pre-filled on the login form after a new password is saved (local state only).
   const prefillEmailRef = useRef("");
 
@@ -511,6 +513,7 @@ function AuthPage() {
   useEffect(() => {
     // Login and password recovery carry the e-mail between them (and a saved new password pre-fills
     // the login); every other view starts empty.
+    setForgotEmailError("");
     const carriesEmail = view === "signin" || view === "reset";
     setEmail(carriesEmail ? prefillEmailRef.current : "");
     if (carriesEmail) prefillEmailRef.current = "";
@@ -1290,29 +1293,50 @@ function AuthPage() {
                   {tr("forgotPassword.enterEmailForNewLink")}
                 </p>
               )}
-              <div className="space-y-1.5">
-                <Label htmlFor="email">{t.emailLabel}</Label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
-                  <Input
-                    ref={emailInputRef}
-                    id="email"
-                    type="email"
-                    required
-                    value={email}
-                    // Recovery: the e-mail comes from the login form and cannot be edited here.
-                    readOnly={view === "reset"}
-                    aria-readonly={view === "reset" || undefined}
-                    onChange={(e) => {
-                      if (view !== "reset") setEmail(e.target.value);
-                    }}
-                    placeholder={t.emailPlaceholder}
-                    className={`pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20${
-                      view === "reset" ? " cursor-default bg-muted/60 text-muted-foreground" : ""
-                    }`}
-                  />
+              {view === "reset" ? (
+                // Recovery: the e-mail from the login form shown as fixed text (no input, no caret);
+                // it is the address sent to Supabase.
+                <div className="space-y-1.5">
+                  <p id="reset-email-label" className="text-sm font-medium leading-none">{t.emailLabel}</p>
+                  <div
+                    data-testid="reset-email"
+                    aria-labelledby="reset-email-label"
+                    className="flex min-h-11 items-center gap-2.5 rounded-xl border border-[#163020]/10 bg-[#163020]/[0.04] px-3.5 py-2.5"
+                  >
+                    <Mail className="h-4.5 w-4.5 shrink-0 text-[#163020]/60" aria-hidden="true" />
+                    <span className="break-all text-sm font-semibold text-[#163020]">{email}</span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">{t.emailLabel}</Label>
+                  <div className="relative">
+                    <Mail className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                    <Input
+                      ref={emailInputRef}
+                      id="email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (forgotEmailError) setForgotEmailError("");
+                      }}
+                      placeholder={t.emailPlaceholder}
+                      aria-invalid={forgotEmailError ? true : undefined}
+                      aria-describedby={forgotEmailError ? "email-error" : undefined}
+                      className={`pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20${
+                        forgotEmailError ? " border-rose-400 focus:ring-rose-200" : ""
+                      }`}
+                    />
+                  </div>
+                  {forgotEmailError && (
+                    <p id="email-error" role="alert" className="text-xs font-semibold text-rose-600">
+                      {forgotEmailError}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {view !== "reset" && (
                 <div className="space-y-1.5">
@@ -1334,8 +1358,18 @@ function AuthPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          // Recovery uses exactly the e-mail typed on the login form (read-only there).
-                          prefillEmailRef.current = email.trim();
+                          // Recovery uses exactly the e-mail typed on the login form (fixed text there).
+                          // Without a valid e-mail, stay on the login form and point at the field.
+                          const typed = email.trim();
+                          if (!isPlausibleEmail(typed)) {
+                            setForgotEmailError(
+                              tr(typed ? "forgotPassword.invalidEmail" : "forgotPassword.emailRequired"),
+                            );
+                            emailInputRef.current?.focus();
+                            return;
+                          }
+                          setForgotEmailError("");
+                          prefillEmailRef.current = typed;
                           setAskEmailForNewLink(false);
                           setView("reset");
                         }}

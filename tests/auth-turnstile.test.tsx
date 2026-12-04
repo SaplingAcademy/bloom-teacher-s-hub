@@ -240,18 +240,19 @@ describe("AuthPage with Turnstile", () => {
     });
   });
 
-  it("forgot password carries the login e-mail into a read-only field", async () => {
+  it("recovery shows the login e-mail as fixed text: no input, no caret, not editable", async () => {
     await render();
     type("email", "teacher@example.com");
     await clickForgot();
-    const field = host.querySelector<HTMLInputElement>("#email")!;
-    expect(field.value).toBe("teacher@example.com");
-    expect(field.readOnly).toBe(true);
-    type("email", "other@example.com");
-    expect(host.querySelector<HTMLInputElement>("#email")!.value).toBe("teacher@example.com");
+    const shown = host.querySelector<HTMLElement>('[data-testid="reset-email"]')!;
+    expect(shown.textContent).toBe("teacher@example.com");
+    expect(shown.querySelector("input, textarea, [contenteditable]")).toBeNull();
+    expect(shown.hasAttribute("tabindex")).toBe(false);
+    expect(host.querySelector("#email")).toBeNull();
+    expect(host.querySelector("input")).toBeNull(); // nothing to type into on this screen
     expect(host.querySelector("#password")).toBeNull();
 
-    // Back to log in keeps the e-mail.
+    // Back to log in keeps the e-mail, editable again.
     const back = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Voltar"))!;
     await act(async () => back.click());
     await flush();
@@ -259,19 +260,30 @@ describe("AuthPage with Turnstile", () => {
     expect(host.querySelector<HTMLInputElement>("#email")!.readOnly).toBe(false);
   });
 
-  it("without an e-mail, recovery asks to go back to log in and sends nothing", async () => {
+  it("forgot password without an e-mail stays on the login form with an inline error and focus", async () => {
     await render();
     await clickForgot();
     const { t } = await import("../src/lib/i18n");
-    expect(host.textContent).toContain(t("forgotPassword.missingEmail", "pt"));
-    expect(host.querySelector("#email")).toBeNull();
-    expect(host.querySelector('button[type="submit"]')).toBeNull();
+    const field = host.querySelector<HTMLInputElement>("#email")!;
+    expect(field).not.toBeNull();
+    expect(host.querySelector("#password")).not.toBeNull(); // still the login form
+    expect(host.querySelector('[data-testid="reset-email"]')).toBeNull();
+    expect(host.querySelector("#email-error")!.textContent).toBe(t("forgotPassword.emailRequired", "pt"));
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(field.getAttribute("aria-describedby")).toBe("email-error");
+    expect(document.activeElement).toBe(field);
     expect(m.reset).not.toHaveBeenCalled();
-    const back = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Voltar"))!;
-    await act(async () => back.click());
-    await flush();
-    expect(host.querySelector<HTMLInputElement>("#email")!.readOnly).toBe(false);
-    expect(host.querySelector("#password")).not.toBeNull();
+
+    // An invalid address is not accepted either.
+    type("email", "teacher@");
+    expect(host.querySelector("#email-error")).toBeNull(); // typing clears the error
+    await clickForgot();
+    expect(host.querySelector("#email-error")!.textContent).toBe(t("forgotPassword.invalidEmail", "pt"));
+
+    // A valid e-mail moves on normally, keeping the address.
+    type("email", "teacher@example.com");
+    await clickForgot();
+    expect(host.querySelector('[data-testid="reset-email"]')!.textContent).toBe("teacher@example.com");
   });
 
   it("recovery keeps the Supabase error messages", async () => {
