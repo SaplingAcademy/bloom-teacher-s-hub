@@ -15,6 +15,8 @@ import { installToastErrorGuard } from "@/lib/user-error";
 installToastErrorGuard(toast);
 import { LanguageProvider } from "@/hooks/use-language";
 import { AuthProvider } from "@/hooks/use-auth";
+import { supabase } from "@/lib/supabase";
+import { initialPasswordLink } from "@/lib/auth-link";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -157,9 +159,30 @@ function RootComponent() {
         <LanguageProvider>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
           <Outlet />
+          <PasswordLinkRedirect />
           <Toaster />
         </LanguageProvider>
       </AuthProvider>
     </QueryClientProvider>
   );
+}
+
+/**
+ * A recovery / invite link that lands outside /auth (e.g. on the site root) is sent to /auth, where
+ * the teacher sets a password instead of entering the app with the link session. It waits for the
+ * Supabase client to finish reading the link from the URL, so changing the URL never loses it.
+ */
+function PasswordLinkRedirect() {
+  const router = useRouter();
+  useEffect(() => {
+    if (!initialPasswordLink() || window.location.pathname === "/auth") return;
+    let cancelled = false;
+    void supabase.auth.getSession().finally(() => {
+      if (!cancelled && window.location.pathname !== "/auth") router.navigate({ to: "/auth", replace: true });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+  return null;
 }

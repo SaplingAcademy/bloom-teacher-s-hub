@@ -144,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(profileData);
         setAuthError(null);
       } catch (err: unknown) {
-        console.error("[useAuth] Error loading profile:", err);
+        console.error("[useAuth] Profile load failed.");
         // Allow "Try again" to re-run the load for this user.
         syncedUserRef.current = null;
         const errorObj =
@@ -168,18 +168,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     let callbackTimeout: ReturnType<typeof setTimeout> | null = null;
     if (isCallback) {
-      console.log("[useAuth] OAuth callback detected in URL. Holding loading state.");
       callbackTimeout = setTimeout(() => {
-        console.log("[useAuth] OAuth callback timeout reached. Setting loading to false.");
         setLoading(false);
       }, 8000);
     }
 
-    console.log("[useAuth] Checking initial session from Supabase...");
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
         ensureStorageOwner(session.user.id);
-        console.log("[useAuth] Initial session found/restored. User ID:", session.user.id);
         setSession(session);
         setUser(session.user);
         if (callbackTimeout) clearTimeout(callbackTimeout);
@@ -189,7 +185,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setLoading(false);
         });
       } else {
-        console.log("[useAuth] No initial Supabase session found.");
         setSession(null);
         setUser(null);
         if (!isCallback) {
@@ -201,12 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      console.log(`[useAuth] Auth state change event triggered: ${_event}`);
       if (session) {
-        console.log(
-          "[useAuth] Session created/restored on auth state change. User ID:",
-          session.user.id,
-        );
         ensureStorageOwner(session.user.id);
         const sameUserAlreadySynced = syncCompletedRef.current === session.user.id;
         setSession(session);
@@ -229,7 +219,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setLoading(false);
         });
       } else {
-        console.log("[useAuth] No session found on auth state change.");
         if (_event === "SIGNED_OUT") purgeBloomLocalData();
         syncedUserRef.current = null;
         syncCompletedRef.current = null;

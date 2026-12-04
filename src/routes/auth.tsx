@@ -15,6 +15,7 @@ import { z } from "zod";
 import { onboardingGate, postLoginDestination } from "@/lib/onboarding-status";
 import { rememberReturnTo } from "@/lib/post-auth-redirect";
 import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey, oauthRedirectUrl } from "@/lib/oauth-callback";
+import { clearInitialPasswordLink, initialPasswordLink, isExpiredLinkError, type PasswordLinkType } from "@/lib/auth-link";
 
 const authSearchSchema = z.object({
   error: z.string().optional(),
@@ -140,7 +141,21 @@ type AuthView =
   | "reset"
   | "unconfirmed"
   | "confirmed_success"
-  | "confirmed_error";
+  | "confirmed_error"
+  // Password links (recovery / invite): choose a new password, then confirmation or link error.
+  | "set_password"
+  | "password_updated"
+  | "link_error";
+
+/** Views the "already signed in" redirect must leave alone (a password link signs the user in). */
+const STAY_ON_AUTH_VIEWS: readonly AuthView[] = [
+  "confirmed_success",
+  "confirmed_error",
+  "unconfirmed",
+  "set_password",
+  "password_updated",
+  "link_error",
+];
 
 function mapSupabaseAuthError(err: any, lang: "pt" | "en"): string {
   const tr = (key: string) => i18nT(key, lang);
@@ -165,6 +180,15 @@ function mapSupabaseAuthError(err: any, lang: "pt" | "en"): string {
   }
   if (msg.includes("user already registered") || msg.includes("already registered")) {
     return tr("auditUi.thisEmailIsAlreadyRegisteredPleaseTry");
+  }
+  if (msg.includes("should be different from the old password") || err.code === "same_password") {
+    return tr("passwordSetup.samePassword");
+  }
+  if (err.code === "weak_password" || msg.includes("weak password") || msg.includes("password should")) {
+    return tr("passwordSetup.weakPassword");
+  }
+  if (err.code === "session_not_found" || msg.includes("auth session missing")) {
+    return tr("passwordSetup.sessionMissing");
   }
   return err.message || (tr("auditUi.authenticationError"));
 }
@@ -202,7 +226,7 @@ function FlowerWord({ word }: { word: string }) {
 }
 
 function AuthPage() {
-  const { user, loading: authLoading, profile, error: authError, setLocalUser } = useAuth();
+  const { user, loading: authLoading, profile, error: authError, setLocalUser, signOut } = useAuth();
   // Onboarding status only from the profile loaded from Supabase (see onboarding-status.ts).
   const gate = onboardingGate({ loading: authLoading, error: authError, profile });
   const { lang, t: tr } = useLanguage();
@@ -225,7 +249,19 @@ function AuthPage() {
   }, [urlNext]);
   const callbackProcessedRef = useRef<boolean>(false);
 
+  // Password link (recovery / invite) that opened this tab, captured before supabase-js cleared the URL.
+  const [passwordLinkType, setPasswordLinkType] = useState<PasswordLinkType | null>(
+    () => initialPasswordLink()?.type ?? null,
+  );
+  // The set-password form is enabled only after the link has been validated (session from the link).
+  const [passwordLinkReady, setPasswordLinkReady] = useState(false);
+  const [linkErrorMsg, setLinkErrorMsg] = useState("");
+  // E-mail pre-filled on the login form after a new password is saved (local state only).
+  const prefillEmailRef = useRef("");
+
   const [view, setView] = useState<AuthView>(() => {
+    // Starts on the set-password screen so the "signed in" redirect never skips it.
+    if (initialPasswordLink()) return "set_password";
     if (typeof window !== "undefined") {
       const savedView = sessionStorage.getItem("bloom.auth.view");
       if (savedView === "unconfirmed") return "unconfirmed";
@@ -236,7 +272,6 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const [confirmationEmail, setConfirmationEmail] = useState(() => {
     if (typeof window !== "undefined") {
@@ -255,7 +290,6 @@ function AuthPage() {
           const elapsed = Math.floor((Date.now() - parseInt(savedAt, 10)) / 1000);
           const remaining = parsed - elapsed;
           if (remaining > 0) {
-            console.log(`[Resend] Restoring cooldown from sessionStorage: ${remaining}s remaining.`);
             return remaining;
           }
         }
@@ -301,7 +335,6 @@ function AuthPage() {
       return;
     }
 
-    console.log(`[Resend] Cooldown ticker: ${cooldownTime}s remaining.`);
     const timer = setInterval(() => {
       setCooldownTime((prev) => {
         const next = prev - 1;
@@ -310,7 +343,6 @@ function AuthPage() {
           sessionStorage.setItem("bloom.confirmation.cooldown_at", String(Date.now()));
         }
         if (next <= 0) {
-          console.log("[Resend] Cooldown finished.");
           clearInterval(timer);
           return 0;
         }
@@ -322,7 +354,6 @@ function AuthPage() {
   }, [cooldownTime]);
 
   const startCooldown = () => {
-    console.log("[Resend] Cooldown started. Setting 60 seconds.");
     setCooldownTime(60);
     if (typeof window !== "undefined") {
       sessionStorage.setItem("bloom.confirmation.cooldown", "60");
@@ -333,7 +364,6 @@ function AuthPage() {
   const handleResendConfirmation = async () => {
     const targetEmail = confirmationEmail || email;
     if (!targetEmail) {
-      console.log("[Resend] Failed: No email address found.");
       setResendStatus("error");
       setResendErrorMessage(
         tr("auditUi.emailAddressNotFound")
@@ -342,26 +372,21 @@ function AuthPage() {
     }
 
     if (cooldownTime > 0) {
-      console.log(`[Resend] Blocked: Button is on cooldown for another ${cooldownTime}s.`);
       return;
     }
 
-    console.log(`[Resend] Email being used: ${targetEmail}`);
-    console.log("[Resend] Resend request started.");
     setResendStatus("sending");
     setResendErrorMessage("");
     setLoading(true);
 
     try {
-      const { data, error } = await supabase.auth.resend({
+      const { error } = await supabase.auth.resend({
         type: "signup",
         email: targetEmail,
         options: {
           emailRedirectTo: `${window.location.origin}/auth`,
         },
       });
-
-      console.log("[Resend] Resend response received:", { data, error });
 
       if (error) {
         throw error;
@@ -373,7 +398,6 @@ function AuthPage() {
       );
       startCooldown();
     } catch (err: any) {
-      console.error("[Resend] Resend error caught:", err);
       setResendStatus("error");
 
       // Handle and distinguish errors
@@ -397,19 +421,18 @@ function AuthPage() {
 
   // Refs for auto-focusing input elements
   const emailInputRef = useRef<HTMLInputElement>(null);
-  const nameInputRef = useRef<HTMLInputElement>(null);
-
-  const isInviteFlow = Boolean(
-    urlType === "invite" ||
-    urlType === "recovery" ||
-    (typeof window !== "undefined" &&
-      (window.location.hash.includes("type=invite") || window.location.hash.includes("type=recovery")))
-  );
 
   const t = {
     titleSignIn: i18nT("auth.titleSignIn", lang),
-    titleSignUp: isInviteFlow ? i18nT("auth.titleInvite", lang) : i18nT("auth.titleSignUp", lang),
-    subtitleSignUp: isInviteFlow ? i18nT("auth.subtitleInvite", lang) : i18nT("auth.subtitleSignUp", lang),
+    titleSignUp: i18nT("auth.titleSignUp", lang),
+    subtitleSignUp: i18nT("auth.subtitleSignUp", lang),
+    // Invites use the set-password screen (never sign-up); recovery uses its own title.
+    titleSetPassword:
+      passwordLinkType === "invite" ? i18nT("auth.titleInvite", lang) : tr("passwordSetup.title"),
+    subtitleSetPassword:
+      passwordLinkType === "invite" ? i18nT("auth.subtitleInvite", lang) : tr("passwordSetup.subtitle"),
+    btnSetPassword:
+      passwordLinkType === "invite" ? i18nT("auth.btnAcceptInvite", lang) : tr("passwordSetup.submit"),
     titleReset: i18nT("auth.titleReset", lang),
     subtitleReset: i18nT("auth.subtitleReset", lang),
     emailLabel: i18nT("auth.emailLabel", lang),
@@ -419,10 +442,10 @@ function AuthPage() {
     nameLabel: i18nT("auth.nameLabel", lang),
     namePlaceholder: i18nT("auth.namePlaceholder", lang),
     btnSignIn: i18nT("auth.btnSignIn", lang),
-    btnSignUp: isInviteFlow ? i18nT("auth.btnAcceptInvite", lang) : i18nT("auth.btnSignUp", lang),
+    btnSignUp: i18nT("auth.btnSignUp", lang),
     btnReset: i18nT("auth.btnReset", lang),
     haveAccount: i18nT("auth.haveAccount", lang),
-    noAccount: isInviteFlow ? "" : i18nT("auth.noAccount", lang),
+    noAccount: i18nT("auth.noAccount", lang),
     closedAlphaTag: i18nT("auth.closedAlphaTag", lang),
     closedAlphaNotice: i18nT("auth.closedAlphaNotice", lang),
     forgotPassword: i18nT("auth.forgotPassword", lang),
@@ -457,28 +480,22 @@ function AuthPage() {
   const isSpecialValid = /[!@#$%&*]/.test(password);
   const isMatchValid = password === confirmPassword && confirmPassword.length > 0;
 
-  // Sign up button disabled logic
-  const isSignUpFormValid =
-    name.trim().length > 0 &&
-    email.trim().length > 0 &&
-    isLengthValid &&
-    isUppercaseValid &&
-    isLowercaseValid &&
-    isNumberValid &&
-    isSpecialValid &&
-    isMatchValid;
+  const isNewPasswordValid =
+    isLengthValid && isUppercaseValid && isLowercaseValid && isNumberValid && isSpecialValid && isMatchValid;
+
 
   // Clear inputs, dismiss previous error toasts, and focus the primary field on view change
   useEffect(() => {
-    setEmail("");
+    // A saved new password pre-fills the login e-mail; every other view starts empty.
+    setEmail(view === "signin" ? prefillEmailRef.current : "");
+    if (view === "signin") prefillEmailRef.current = "";
     setPassword("");
     setConfirmPassword("");
-    setName("");
     toast.dismiss();
 
     const focusTimer = setTimeout(() => {
-      if (view === "signup") {
-        nameInputRef.current?.focus();
+      if (view === "signin" && emailInputRef.current?.value) {
+        document.getElementById("password")?.focus();
       } else {
         emailInputRef.current?.focus();
       }
@@ -527,8 +544,10 @@ function AuthPage() {
       const hashError = hashParams.get("error");
       const hashErrorDesc = hashParams.get("error_description");
       const hashType = hashParams.get("type");
+      const passwordLink = initialPasswordLink();
 
       const hasCallback =
+        Boolean(passwordLink) ||
         Boolean(urlCode) ||
         Boolean(urlTokenHash) ||
         Boolean(urlError) ||
@@ -547,11 +566,47 @@ function AuthPage() {
       }
 
       callbackProcessedRef.current = true;
-      console.log("[Auth] Auth callback detected in URL:", window.location.href);
       setLoading(true);
 
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("bloom.auth.view");
+      }
+
+      // Password links (recovery / invite): validate the link, then show the set-password form.
+      // Never sign-up and never the e-mail confirmation screen.
+      if (passwordLink) {
+        clearInitialPasswordLink();
+        clearOAuthPending(sessionStorage);
+        const linkError = urlError || urlErrorDescription || hashError || hashErrorDesc;
+        try {
+          if (linkError) throw new Error("password_link_error");
+          if (urlTokenHash) {
+            const { error } = await supabase.auth.verifyOtp({ token_hash: urlTokenHash, type: passwordLink.type });
+            if (error) throw error;
+          } else if (urlCode) {
+            const { error } = await supabase.auth.exchangeCodeForSession(urlCode);
+            if (error) throw error;
+          }
+          // Implicit links: the client has already read the tokens from the URL; getSession waits for it.
+          const { data, error } = await supabase.auth.getSession();
+          if (error || !data.session) throw error ?? new Error("password_link_no_session");
+          setPasswordLinkReady(true);
+          setView("set_password");
+        } catch {
+          setLinkErrorMsg(
+            tr(
+              isExpiredLinkError(hashParams.get("error_code") || searchParams.error_code, urlErrorDescription || hashErrorDesc) ||
+                !linkError
+                ? "passwordSetup.linkExpired"
+                : "passwordSetup.linkInvalid",
+            ),
+          );
+          setView("link_error");
+        } finally {
+          setLoading(false);
+          navigate({ to: "/auth", replace: true });
+        }
+        return;
       }
 
       // Case 0: return of a Google sign-in (marker set right before the redirect). It is never an
@@ -560,14 +615,12 @@ function AuthPage() {
         const oauthError = urlError || hashError;
         const oauthErrorDesc = urlErrorDescription || hashErrorDesc;
         if (oauthError || oauthErrorDesc) {
-          console.error("[Auth] Google OAuth returned an error:", oauthError);
           toast.error(tr(oauthErrorKey(oauthError, oauthErrorDesc)));
         } else {
           // The Supabase client reads the session from the callback URL itself; getSession waits for
           // it. The redirect effect below then continues once the AuthProvider has loaded the profile.
           const { data, error } = await supabase.auth.getSession();
           if (error || !data.session) {
-            console.error("[Auth] Google OAuth returned without a session:", error);
             toast.error(tr("auth.googleFailed"));
           }
         }
@@ -576,28 +629,17 @@ function AuthPage() {
         return;
       }
 
-      // Case 1: Callback error returned from Supabase
+      // Case 1: link error returned by Supabase. Error redirects carry no link type, so the screen is
+      // generic: request a new password link (recovery / invite) or resend the e-mail confirmation.
       if (urlError || urlErrorDescription || hashError || hashErrorDesc) {
-        const rawError = urlErrorDescription || hashErrorDesc || urlError || hashError || "";
-        const decodedError = decodeURIComponent(rawError);
-        console.error("[Auth] Callback error received:", decodedError);
-
-        let friendlyMsg =
-          tr("auditUi.theConfirmationLinkIsInvalidOrHas");
-
-        if (decodedError.toLowerCase().includes("expired")) {
-          friendlyMsg =
-            tr("auditUi.theConfirmationLinkHasExpiredPleaseRequest");
-        } else if (
-          decodedError.toLowerCase().includes("already") ||
-          decodedError.toLowerCase().includes("used")
-        ) {
-          friendlyMsg =
-            tr("auditUi.thisEmailHasAlreadyBeenConfirmedOr");
-        }
-
-        setConfirmationErrorMsg(friendlyMsg);
-        setView("confirmed_error");
+        setLinkErrorMsg(
+          tr(
+            isExpiredLinkError(hashParams.get("error_code") || searchParams.error_code, urlErrorDescription || hashErrorDesc)
+              ? "passwordSetup.linkExpired"
+              : "passwordSetup.linkInvalid",
+          ),
+        );
+        setView("link_error");
         setLoading(false);
         navigate({ to: "/auth", replace: true });
         return;
@@ -606,18 +648,15 @@ function AuthPage() {
       // Case 2: Code parameter present (PKCE flow)
       if (urlCode) {
         try {
-          console.log("[Auth] Exchanging PKCE code for session...");
           const { data, error } = await supabase.auth.exchangeCodeForSession(urlCode);
           if (error) throw error;
 
-          console.log("[Auth] Code exchanged successfully for user:", data.user?.email);
           if (data.user?.email) {
             setEmail(data.user.email);
             setConfirmationEmail(data.user.email);
           }
           setView("confirmed_success");
         } catch (err: any) {
-          console.error("[Auth] Code exchange error:", err);
           setConfirmationErrorMsg(
             err.message?.toLowerCase().includes("expired")
               ? (tr("auditUi.theConfirmationLinkHasExpiredPleaseRequest"))
@@ -634,21 +673,18 @@ function AuthPage() {
       // Case 3: token_hash parameter present (OTP flow)
       if (urlTokenHash) {
         try {
-          console.log("[Auth] Verifying OTP token hash...");
           const { data, error } = await supabase.auth.verifyOtp({
             token_hash: urlTokenHash,
             type: (urlType as any) || "signup",
           });
           if (error) throw error;
 
-          console.log("[Auth] Token hash verified successfully for user:", data.user?.email);
           if (data.user?.email) {
             setEmail(data.user.email);
             setConfirmationEmail(data.user.email);
           }
           setView("confirmed_success");
         } catch (err: any) {
-          console.error("[Auth] Token hash verification error:", err);
           setConfirmationErrorMsg(
             tr("auditUi.confirmationLinkIsExpiredOrInvalid")
           );
@@ -662,7 +698,6 @@ function AuthPage() {
 
       // Case 4: Implicit hash token (access_token) or type=signup
       if (hashType === "signup" || urlType === "signup" || hashParams.has("access_token")) {
-        console.log("[Auth] Implicit token/signup callback detected. Confirmation successful.");
         setView("confirmed_success");
         setLoading(false);
         navigate({ to: "/auth", replace: true });
@@ -672,9 +707,22 @@ function AuthPage() {
     processAuthCallback();
   }, [urlCode, urlTokenHash, urlType, urlError, urlErrorDescription, lang, navigate]);
 
+  // Backup for recovery links: supabase-js emits PASSWORD_RECOVERY once it has read the link session.
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event !== "PASSWORD_RECOVERY") return;
+      setPasswordLinkType((current) => current ?? "recovery");
+      setPasswordLinkReady(true);
+      setView("set_password");
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
   // Redirect to home/onboarding if user is already authenticated (outside of confirmation screens)
   useEffect(() => {
-    if (!authLoading && user && view !== "confirmed_success" && view !== "confirmed_error" && view !== "unconfirmed") {
+    if (!authLoading && user && !STAY_ON_AUTH_VIEWS.includes(view)) {
       // Waits until the AuthProvider has loaded the profile; a load error goes to "/" (error + retry).
       const destination = postLoginDestination(gate);
       if (destination) navigate({ to: destination });
@@ -683,6 +731,10 @@ function AuthPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (view === "set_password") {
+      await handleSetPassword();
+      return;
+    }
     if (!email) return;
 
     setLoading(true);
@@ -717,73 +769,6 @@ function AuthPage() {
         toast.success(t.signInSuccess);
         // Navigation happens in the effect above once the AuthProvider has loaded this teacher's
         // profile (onboarding status from Supabase), never from a partial read or browser storage.
-      } else if (view === "signup") {
-        console.log("Starting signup...");
-        if (password !== confirmPassword) {
-          console.error("Signup failed: passwords do not match");
-          throw new Error(t.passwordsDontMatch);
-        }
-        if (
-          !isLengthValid ||
-          !isUppercaseValid ||
-          !isLowercaseValid ||
-          !isNumberValid ||
-          !isSpecialValid
-        ) {
-          console.error("Signup failed: password criteria not met");
-          throw new Error(
-            tr("auditUi.thePasswordDoesNotMeetAllSecurity"),
-          );
-        }
-        console.log("[Auth] Calling Supabase Auth signUp...");
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              display_name: name.trim() || undefined,
-              full_name: name.trim() || undefined,
-              name: name.trim() || undefined,
-            },
-            emailRedirectTo: `${window.location.origin}/auth`,
-          },
-        });
-
-        console.log("[Auth] Supabase signUp response received:", { data, error });
-
-        if (error) {
-          console.error("[Auth] Supabase Auth signUp returned an error:", error);
-          throw error;
-        }
-
-        if (data?.user) {
-          console.log("[Auth] User created successfully:", data.user.id);
-
-          // Clear onboarding completed flag so they go to onboarding
-          localStorage.removeItem("bloom.onboarding.completed");
-
-          if (data.session) {
-            console.log("[Auth] Auto-confirmed or active session found. Redirecting to app...");
-            setLocalUser(data.user);
-            toast.success(
-              tr("auditUi.accountCreatedSuccessfully"),
-            );
-            navigate({ to: "/" });
-          } else {
-            console.log("[Auth] Email confirmation required. Switching view to unconfirmed.");
-            sessionStorage.setItem("bloom.confirmation.email", email);
-            setConfirmationEmail(email);
-            setView("unconfirmed");
-            toast.success(
-              tr("auditUi.registrationSuccessfulPleaseConfirmYourEmail"),
-            );
-          }
-        } else {
-          console.error("[Auth] Supabase signUp returned no error, but data.user is missing.");
-          throw new Error(
-            tr("auditUi.accountCreationFailedPleaseTryAgain"),
-          );
-        }
       } else if (view === "reset") {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/auth`,
@@ -793,11 +778,37 @@ function AuthPage() {
         setView("signin");
       }
     } catch (err: any) {
-      console.error("[Auth] Auth error caught in form handler:", err);
       const userMsg = mapSupabaseAuthError(err, lang);
       toast.error(userMsg);
     } finally {
-      console.log("Auth process completed (finally block triggered). Setting loading to false.");
+      setLoading(false);
+    }
+  };
+
+  /**
+   * Saves the new password chosen from a recovery / invite link, then ends the link session so the
+   * teacher signs in with the new password through the normal login (which stays unchanged).
+   */
+  const handleSetPassword = async () => {
+    if (!passwordLinkReady) return;
+    if (!isNewPasswordValid) {
+      toast.error(
+        isMatchValid ? tr("auditUi.thePasswordDoesNotMeetAllSecurity") : t.passwordsDontMatch,
+      );
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      prefillEmailRef.current = data.user?.email ?? "";
+      await signOut();
+      clearInitialPasswordLink();
+      setPasswordLinkReady(false);
+      setView("password_updated");
+    } catch (err: unknown) {
+      toast.error(mapSupabaseAuthError(err, lang));
+    } finally {
       setLoading(false);
     }
   };
@@ -806,8 +817,6 @@ function AuthPage() {
     setLoading(true);
     const redirectTo = oauthRedirectUrl(window.location.origin);
     markOAuthPending(sessionStorage);
-    console.log("[Auth] Starting Google OAuth flow...");
-    console.log("[Auth] Redirect URL being used:", redirectTo);
     try {
       const response = await supabase.auth.signInWithOAuth({
         provider: "google",
@@ -815,13 +824,11 @@ function AuthPage() {
           redirectTo,
         },
       });
-      console.log("[Auth] Provider response (before redirect):", response);
       if (response.error) {
         throw response.error;
       }
     } catch (err) {
       const error = err as Error;
-      console.error("[Auth] Google Auth error:", error);
       clearOAuthPending(sessionStorage);
       toast.error(reportUserError(error, t.errorHeader));
       setLoading(false);
@@ -887,6 +894,9 @@ function AuthPage() {
                 (tr("auditUi.emailConfirmed"))}
               {view === "confirmed_error" &&
                 (tr("auditUi.confirmationLink"))}
+              {view === "set_password" && t.titleSetPassword}
+              {view === "password_updated" && tr("passwordSetup.successTitle")}
+              {view === "link_error" && tr("passwordSetup.linkErrorTitle")}
             </h2>
             {/* login has no subtitle: the element is not rendered, so no empty gap below the title */}
             {view !== "signin" && <p className="text-sm text-muted-foreground font-medium">
@@ -898,14 +908,14 @@ function AuthPage() {
                 (tr("auditUi.yourBloomAccountIsReadyNowJust"))}
               {view === "confirmed_error" &&
                 (tr("auditUi.couldNotValidateYourConfirmationLink"))}
+              {view === "set_password" && t.subtitleSetPassword}
+              {view === "password_updated" && tr("passwordSetup.successSubtitle")}
+              {view === "link_error" && tr("passwordSetup.linkErrorSubtitle")}
             </p>}
           </div>
 
           {/* Google Sign In Option */}
-          {view !== "reset" &&
-            view !== "unconfirmed" &&
-            view !== "confirmed_success" &&
-            view !== "confirmed_error" && (
+          {(view === "signin" || view === "signup") && (
             <div className="space-y-4">
               <button
                 type="button"
@@ -1029,7 +1039,157 @@ function AuthPage() {
                 </button>
               </div>
             </div>
-          ) : view === "signup" && !isInviteFlow ? (
+          ) : view === "set_password" ? (
+            <form onSubmit={handleSubmit} className="space-y-5 lg:space-y-[clamp(10px,2vh,20px)]">
+              {!passwordLinkReady && (
+                <p role="status" className="rounded-xl bg-secondary/40 p-3 text-center text-xs font-semibold text-muted-foreground">
+                  {tr("passwordSetup.checkingLink")}
+                </p>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="password">{tr("passwordSetup.newPasswordLabel")}</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    disabled={!passwordLinkReady}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t.passwordPlaceholder}
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="mt-2 space-y-1.5 rounded-xl bg-secondary/40 p-3 text-xs font-semibold select-none">
+                  {[
+                    [isLengthValid, t.reqLength],
+                    [isUppercaseValid, t.reqUppercase],
+                    [isLowercaseValid, t.reqLowercase],
+                    [isNumberValid, t.reqNumber],
+                    [isSpecialValid, t.reqSpecial],
+                  ].map(([ok, label]) => (
+                    <div key={String(label)} className="flex items-center gap-2 transition-colors">
+                      <span className="text-[10px]">{ok ? "✔️" : "❌"}</span>
+                      <span className={ok ? "text-emerald-700" : "text-rose-600/80"}>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="confirmPassword">{t.confirmPasswordLabel}</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <Input
+                    id="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    disabled={!passwordLinkReady}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t.confirmPasswordPlaceholder}
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                {confirmPassword.length > 0 && !isMatchValid && (
+                  <div className="flex items-center gap-1.5 text-xs font-semibold mt-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                    <span className="text-rose-600">{tr("passwordSetup.mismatch")}</span>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || !passwordLinkReady || !isNewPasswordValid}
+                className="w-full flex h-11 items-center justify-center gap-2 rounded-xl bg-[#163020] text-white hover:bg-emerald-950 font-bold text-sm shadow-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-6"
+              >
+                {loading ? (
+                  <span>{t.loadingText}</span>
+                ) : (
+                  <>
+                    <span>{t.btnSetPassword}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : view === "password_updated" ? (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <div role="status" className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-6 space-y-4 shadow-sm text-center">
+                <div className="h-14 w-14 mx-auto rounded-full bg-emerald-100 flex items-center justify-center text-emerald-800 shadow-inner">
+                  <ShieldCheck className="h-7 w-7 text-emerald-800" />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="font-outfit font-extrabold text-2xl text-[#163020]">
+                    {tr("passwordSetup.successTitle")}
+                  </h3>
+                  <p className="text-sm text-emerald-950/80 font-medium leading-relaxed max-w-sm mx-auto">
+                    {tr("passwordSetup.successBody")}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPasswordLinkType(null);
+                  setView("signin");
+                }}
+                className="w-full flex h-11 items-center justify-center gap-2 rounded-xl bg-[#163020] text-white hover:bg-emerald-950 font-bold text-sm shadow-md transition-all cursor-pointer"
+              >
+                <span>{tr("passwordSetup.goToLogin")}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          ) : view === "link_error" ? (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50/60 p-6 space-y-4 shadow-sm text-center">
+                <div className="space-y-1.5">
+                  <h3 className="font-outfit font-extrabold text-xl text-rose-900">
+                    {tr("passwordSetup.linkErrorTitle")}
+                  </h3>
+                  <p className="text-sm text-rose-700 font-medium leading-relaxed">
+                    {linkErrorMsg || tr("passwordSetup.linkInvalid")}
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordLinkType(null);
+                    setView("reset");
+                  }}
+                  className="w-full flex h-11 items-center justify-center gap-2 rounded-xl bg-[#163020] text-white hover:bg-emerald-950 font-bold text-sm shadow-md transition-colors cursor-pointer"
+                >
+                  <span>{tr("passwordSetup.requestNewLink")}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordLinkType(null);
+                    setView("signin");
+                  }}
+                  className="w-full flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-foreground hover:bg-secondary/45 font-bold text-sm shadow-sm transition-all cursor-pointer"
+                >
+                  <span>{t.backToLogin}</span>
+                </button>
+                {!passwordLinkType && (
+                  <button
+                    type="button"
+                    onClick={() => setView("unconfirmed")}
+                    className="w-full text-center text-sm font-semibold text-[#33411B]/80 hover:text-[#33411B] hover:underline bg-transparent py-2 transition-all cursor-pointer"
+                  >
+                    {tr("auditUi.resendConfirmationEmail")}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : view === "signup" ? (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-6 space-y-4 shadow-sm text-center">
                 <div className="h-14 w-14 mx-auto rounded-full bg-amber-100 flex items-center justify-center text-amber-800 shadow-inner">
@@ -1056,25 +1216,6 @@ function AuthPage() {
             </div>
           ) : view !== "unconfirmed" ? (
             <form onSubmit={handleSubmit} className="space-y-5 lg:space-y-[clamp(10px,2vh,20px)]">
-              {view === "signup" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="name">{t.nameLabel}</Label>
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
-                    <Input
-                      ref={nameInputRef}
-                      id="name"
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder={t.namePlaceholder}
-                      className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
-                    />
-                  </div>
-                </div>
-              )}
-
               <div className="space-y-1.5">
                 <Label htmlFor="email">{t.emailLabel}</Label>
                 <div className="relative">
@@ -1118,84 +1259,12 @@ function AuthPage() {
                       </button>
                     </div>
                   )}
-
-                  {view === "signup" && (
-                    <div className="mt-2 space-y-1.5 rounded-xl bg-secondary/40 p-3 text-xs font-semibold select-none">
-                      <div className="flex items-center gap-2 transition-colors">
-                        <span className="text-[10px]">{isLengthValid ? "✔️" : "❌"}</span>
-                        <span className={isLengthValid ? "text-emerald-700" : "text-rose-600/80"}>
-                          {t.reqLength}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 transition-colors">
-                        <span className="text-[10px]">{isUppercaseValid ? "✔️" : "❌"}</span>
-                        <span
-                          className={isUppercaseValid ? "text-emerald-700" : "text-rose-600/80"}
-                        >
-                          {t.reqUppercase}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 transition-colors">
-                        <span className="text-[10px]">{isLowercaseValid ? "✔️" : "❌"}</span>
-                        <span
-                          className={isLowercaseValid ? "text-emerald-700" : "text-rose-600/80"}
-                        >
-                          {t.reqLowercase}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 transition-colors">
-                        <span className="text-[10px]">{isNumberValid ? "✔️" : "❌"}</span>
-                        <span className={isNumberValid ? "text-emerald-700" : "text-rose-600/80"}>
-                          {t.reqNumber}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 transition-colors">
-                        <span className="text-[10px]">{isSpecialValid ? "✔️" : "❌"}</span>
-                        <span className={isSpecialValid ? "text-emerald-700" : "text-rose-600/80"}>
-                          {t.reqSpecial}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {view === "signup" && (
-                <div className="space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
-                  <Label htmlFor="confirmPassword">{t.confirmPasswordLabel}</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder={t.confirmPasswordPlaceholder}
-                      className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
-                    />
-                  </div>
-                  {confirmPassword.length > 0 && (
-                    <div className="flex items-center gap-1.5 text-xs font-semibold mt-1">
-                      {isMatchValid ? (
-                        <>
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          <span className="text-emerald-700">{t.reqMatch}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                          <span className="text-rose-600">{t.passwordsDontMatch}</span>
-                        </>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
 
               <button
                 type="submit"
-                disabled={loading || (view === "signup" && !isSignUpFormValid)}
+                disabled={loading}
                 className="w-full flex h-11 items-center justify-center gap-2 rounded-xl bg-[#163020] text-white hover:bg-emerald-950 font-bold text-sm shadow-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-6"
               >
                 {loading ? (
@@ -1204,7 +1273,6 @@ function AuthPage() {
                   <>
                     <span>
                       {view === "signin" && t.btnSignIn}
-                      {view === "signup" && t.btnSignUp}
                       {view === "reset" && t.btnReset}
                     </span>
                     <ArrowRight className="h-4 w-4" />
@@ -1382,9 +1450,7 @@ function AuthPage() {
           )}
 
           {/* Helper links to toggle views */}
-          {view !== "unconfirmed" &&
-            view !== "confirmed_success" &&
-            view !== "confirmed_error" && (
+          {(view === "signin" || view === "signup" || view === "reset") && (
             <div className="text-center pt-2">
               {view === "signin" && (
                 <button
