@@ -59,9 +59,17 @@ select pg_temp.expect(pg_temp.try_register('00000000-0000-0000-0000-000000000012
 select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_trial_3', 'subscription.trial_started', now(), 'bill_T3', 'subs_T3'))->>'outcome' = 'ignored_trial_not_offered',
   'trial_started em checkout sem teste não libera nada');
 
+\echo '--- Transação de R$ 0 nunca ativa o Pro'
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_trial_zero_c', 'subscription.completed', now() + interval '1 millisecond', 'bill_T1', 'subs_T1',
+  jsonb_build_object('payment_amount_cents', 0, 'period_end', now() + interval '30 days')))->>'outcome' = 'ignored_zero_payment', 'completed de R$ 0 ignorado');
+select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_trial_zero_r', 'subscription.renewed', now() + interval '2 milliseconds', 'bill_T1', 'subs_T1',
+  jsonb_build_object('payment_amount_cents', 0, 'period_end', now() + interval '30 days')))->>'outcome' = 'ignored_zero_payment', 'renewed de R$ 0 ignorado');
+select pg_temp.expect((select status = 'trialing' from public.billing_subscriptions where provider_checkout_id = 'bill_T1')
+  and not public.teacher_has_pro_access('00000000-0000-0000-0000-000000000012'), 'Após R$ 0: continua em teste, sem Pro');
+
 \echo '--- Primeira cobrança paga: Pro completo'
 select pg_temp.expect(public.billing_apply_event(pg_temp.ev('log_trial_paid', 'subscription.renewed', now() + interval '1 second', 'bill_T1', 'subs_T1',
-  jsonb_build_object('period_end', now() + interval '30 days')))->>'outcome' = 'activated', '1ª cobrança após o teste ativa a assinatura');
+  jsonb_build_object('payment_amount_cents', 8900, 'period_end', now() + interval '30 days')))->>'outcome' = 'activated', '1ª cobrança (R$ 89,00) após o teste ativa a assinatura');
 select pg_temp.expect((select plan = 'pro' and access_source = 'paid' from public.teacher_subscriptions where teacher_id = '00000000-0000-0000-0000-000000000012'),
   'Pro pago liberado após o pagamento');
 select pg_temp.expect(pg_temp.gate('00000000-0000-0000-0000-000000000012') = 'ok', 'Assinante pago: liberado');

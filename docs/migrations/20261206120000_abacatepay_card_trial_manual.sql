@@ -14,6 +14,8 @@
 --   * Durante o teste a conta continua com as limitações do plano free (plan não muda).
 --   * Um teste por conta: billing_register_checkout recusa teste para quem já teve assinatura ou
 --     teste, e billing_process_event ignora um segundo trial_started.
+--   * subscription.completed/renewed com pagamento de R$ 0 (validação do cartão) é ignorado:
+--     o Pro só é ativado por uma cobrança paga com valor positivo.
 --   * Cancelar no teste: nenhuma cobrança; o acesso de teste segue até trial_ends_at.
 --   * Teste vencido sem pagamento, cancelamento ou suspensão: my_access_gate() devolve
 --     'subscription_required' só para contas NOVAS (requires_subscription = true). Nada é excluído.
@@ -276,6 +278,11 @@ begin
       updated_at               = now()
     where id = v_row.id;
     v_outcome := 'trial_started';
+  elsif v_type in ('subscription.completed', 'subscription.renewed')
+        and (p->>'payment_amount_cents') is not null
+        and (p->>'payment_amount_cents')::integer <= 0 then
+    -- transação de R$ 0 (validação do cartão no teste grátis) nunca ativa o Pro
+    v_outcome := 'ignored_zero_payment';
   elsif v_row.last_event_at is not null and v_at < v_row.last_event_at
         and v_type <> 'subscription.cancelled' then
     -- chegou fora de ordem: um evento mais novo já definiu o estado

@@ -309,6 +309,29 @@ describe("handleAbacatePayWebhook", () => {
     });
   });
 
+  it("passes the payment value so a R$ 0 card validation never activates Pro", async () => {
+    // documented trial_started: payment.amount 0 and paidAmount null (card validation, nothing charged)
+    const d = deps("trial_started");
+    d.fetchSubscription.mockImplementation(async () => ({
+      ...period,
+      checkoutId: events.trial_started_card.data.checkout.id,
+    }));
+    await handleAbacatePayWebhook(delivery(asTestMode(events.trial_started_card)), d);
+    expect(d.applyEvent.mock.calls[0][0]).toMatchObject({ payment_amount_cents: 0 });
+    // a completed with a R$ 0 payment reaches the database with that value (and is ignored there)
+    const zero = { ...structuredClone(events.trial_started_card), event: "subscription.completed" };
+    const z = deps("ignored_zero_payment");
+    z.fetchSubscription.mockImplementation(async () => ({
+      ...period,
+      checkoutId: events.trial_started_card.data.checkout.id,
+    }));
+    await handleAbacatePayWebhook(delivery(asTestMode(zero)), z);
+    expect(z.applyEvent.mock.calls[0][0]).toMatchObject({
+      event_type: "subscription.completed",
+      payment_amount_cents: 0,
+    });
+  });
+
   it("does not read the period for a payment failure (grace is computed from the stored cycle)", async () => {
     const d = deps("grace_started");
     const res = await handleAbacatePayWebhook(delivery(asTestMode(derivedPixPaymentFailed)), d);
