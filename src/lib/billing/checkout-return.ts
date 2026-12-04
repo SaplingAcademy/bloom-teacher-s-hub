@@ -17,7 +17,12 @@ export interface LatestOwnSubscription {
   dev_mode: boolean | null;
 }
 
-export type CheckoutReturnState = "processing" | "confirmed" | "sandbox_confirmed" | "timeout";
+export type CheckoutReturnState =
+  | "processing"
+  | "confirmed"
+  | "trial_confirmed"
+  | "sandbox_confirmed"
+  | "timeout";
 
 /**
  * Production payments are confirmed only by commercial access (source paid). Sandbox (Modo Teste)
@@ -30,7 +35,10 @@ export function resolveCheckoutReturnState(
   latest: LatestOwnSubscription | null = null,
 ): CheckoutReturnState {
   if (access?.has_access === true && access.source === "paid") return "confirmed";
-  if (latest?.dev_mode === true && latest.status === "active") return "sandbox_confirmed";
+  // free trial started (card saved, nothing charged): Free limits apply until the first payment
+  if (latest?.dev_mode === false && latest.status === "trialing") return "trial_confirmed";
+  if (latest?.dev_mode === true && (latest.status === "active" || latest.status === "trialing"))
+    return "sandbox_confirmed";
   return attempts >= RETURN_POLL_MAX_ATTEMPTS ? "timeout" : "processing";
 }
 

@@ -45,3 +45,11 @@ export function paymentMethodFromParam(value: unknown): BloomProPaymentMethod | 
 export function paymentMethodToParam(method: BloomProPaymentMethod): PaymentMethodParam {
   return method === "PIX" ? "pix" : "cartao";
 }
+
+/**
+ * New subscriptions: card only, with a 4-day free trial on a dedicated AbacatePay product
+ * (trialDays = 4; the price after the trial is the card price). Pix Automático is kept only for
+ * teachers who already subscribe with it. Same value as public.billing_trial_days().
+ */
+export const BLOOM_PRO_TRIAL_DAYS = 4;
+export const NEW_SUBSCRIPTION_METHOD: BloomProPaymentMethod = "CARD";

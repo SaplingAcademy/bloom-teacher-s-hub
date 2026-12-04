@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { BloomMark } from "@/components/bloom/Logo";
@@ -8,9 +7,8 @@ import { schoolsWhatsAppUrl } from "@/lib/landing-contact";
 import { cn } from "@/lib/utils";
 import {
   BLOOM_PRO_MONTHLY_PRICE_CENTS,
-  PIX_MONTHLY_SAVINGS_CENTS,
-  paymentMethodToParam,
-  type BloomProPaymentMethod,
+  BLOOM_PRO_TRIAL_DAYS,
+  NEW_SUBSCRIPTION_METHOD,
 } from "@/lib/billing/pro-plan";
 
 const PRO_ITEMS = [0, 1, 2, 3, 4, 5, 6];
@@ -21,16 +19,14 @@ function formatCents(cents: number, locale: string) {
   return new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }).format(cents / 100);
 }
 
-/** Light card: prices come from the shared Bloom Pro constants; the button only opens /assinatura. */
+/**
+ * Light card: card-only Bloom Pro with the 4-day free trial. Price and trial length come from the
+ * shared Bloom Pro constants; the button only opens /assinatura (never creates a checkout).
+ */
 export function ProPlanCard() {
   const { t, lang } = useLanguage();
   const locale = languageToLocale(lang);
-  const [method, setMethod] = useState<BloomProPaymentMethod>("PIX");
-  const other: BloomProPaymentMethod = method === "PIX" ? "CARD" : "PIX";
-  const options: { value: BloomProPaymentMethod; label: string }[] = [
-    { value: "PIX", label: t("landing.pricing.pro.pix") },
-    { value: "CARD", label: t("landing.pricing.pro.card") },
-  ];
+  const days = String(BLOOM_PRO_TRIAL_DAYS);
 
   return (
     <div className="flex h-full flex-col rounded-[1.75rem] border border-border bg-card p-8 text-foreground sm:p-10">
@@ -40,50 +36,18 @@ export function ProPlanCard() {
         {t("landing.pricing.pro.limit")}
       </p>
 
-      <div
-        role="radiogroup"
-        aria-label={t("landing.pricing.pro.methodLabel")}
-        className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-secondary p-1"
-      >
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={method === option.value}
-            onClick={() => setMethod(option.value)}
-            className={cn(
-              "h-10 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              method === option.value
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-foreground/70 hover:text-foreground",
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      <p className="mt-6 font-display text-4xl font-bold tracking-tight" aria-live="polite">
-        {formatCents(BLOOM_PRO_MONTHLY_PRICE_CENTS[method], locale)}
+      <p className="mt-6 inline-flex self-start rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
+        {t("landing.pricing.pro.trialBadge").replace("{days}", days)}
+      </p>
+      <p className="mt-4 font-display text-4xl font-bold tracking-tight">
+        {formatCents(BLOOM_PRO_MONTHLY_PRICE_CENTS[NEW_SUBSCRIPTION_METHOD], locale)}
         <span className="text-base font-normal text-foreground/60">
           {t("landing.pricing.pro.perMonth")}
         </span>
       </p>
-      <p className="mt-1 text-[15px] text-foreground/70">
-        {t(method === "PIX" ? "landing.pricing.pro.inPix" : "landing.pricing.pro.inCard")}
-      </p>
+      <p className="mt-1 text-[15px] text-foreground/70">{t("landing.pricing.pro.inCard")}</p>
       <p className="mt-1 text-sm text-foreground/55">
-        {t(other === "PIX" ? "landing.pricing.pro.altPix" : "landing.pricing.pro.altCard").replace(
-          "{price}",
-          formatCents(BLOOM_PRO_MONTHLY_PRICE_CENTS[other], locale),
-        )}
-      </p>
-      <p className="mt-4 inline-flex self-start rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
-        {t("landing.pricing.pro.savings").replace(
-          "{amount}",
-          formatCents(PIX_MONTHLY_SAVINGS_CENTS, locale),
-        )}
+        {t("landing.pricing.pro.trialNote").replace("{days}", days)}
       </p>
 
       <ul className="mt-8 flex-1 space-y-3.5">
@@ -97,13 +61,12 @@ export function ProPlanCard() {
 
       <Link
         to="/assinatura"
-        search={{ metodo: paymentMethodToParam(method) }}
         className={cn(
           ctaBase,
           "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring",
         )}
       >
-        {t("landing.pricing.pro.cta")}
+        {t("landing.pricing.pro.cta").replace("{days}", days)}
       </Link>
     </div>
   );

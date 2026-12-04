@@ -65,6 +65,7 @@ const period = {
   periodStart: "2026-10-01T12:05:10.000Z",
   periodEnd: "2026-11-01T12:05:10.000Z",
   nextChargeAt: "2026-11-01T12:05:10.000Z",
+  trialEndsAt: null,
 };
 
 describe("AbacatePay webhook authenticity", () => {
@@ -191,7 +192,13 @@ describe("normalizeAbacatePayEvent with the official examples", () => {
       periodStart: "2026-10-01T00:00:00.000Z",
       periodEnd: "2026-11-01T00:00:00.000Z",
       nextChargeAt: "2026-11-01T00:00:00.000Z",
+      trialEndsAt: null,
     });
+    expect(
+      parseSubscriptionPeriod({
+        data: { checkoutId: "bill_x", trialEndsAt: "2026-11-05T00:00:00Z" },
+      })?.trialEndsAt,
+    ).toBe("2026-11-05T00:00:00.000Z");
     expect(parseSubscriptionPeriod({ data: null, error: "Subscription not found" })).toBeNull();
   });
 });
@@ -285,12 +292,44 @@ describe("handleAbacatePayWebhook", () => {
     expect(ignored.status).toBe(200);
   });
 
-  it("never reads a period for trial_started: Bloom has no free trial and the database ignores it", async () => {
-    const d = deps("ignored_trial_not_offered");
+  it("reads the trial end for trial_started and passes it to the database", async () => {
+    const d = deps("trial_started");
+    d.fetchSubscription.mockImplementation(async () => ({
+      ...period,
+      checkoutId: events.trial_started_card.data.checkout.id,
+      trialEndsAt: "2026-11-08T18:38:28.573Z",
+    }));
     const res = await handleAbacatePayWebhook(delivery(asTestMode(events.trial_started_card)), d);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ outcome: "ignored_trial_not_offered" });
-    expect(d.fetchSubscription).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ outcome: "trial_started" });
+    expect(d.fetchSubscription).toHaveBeenCalled();
+    expect(d.applyEvent.mock.calls[0][0]).toMatchObject({
+      event_type: "subscription.trial_started",
+      trial_ends_at: "2026-11-08T18:38:28.573Z",
+    });
+  });
+
+  it("passes the payment value so a R$ 0 card validation never activates Pro", async () => {
+    // documented trial_started: payment.amount 0 and paidAmount null (card validation, nothing charged)
+    const d = deps("trial_started");
+    d.fetchSubscription.mockImplementation(async () => ({
+      ...period,
+      checkoutId: events.trial_started_card.data.checkout.id,
+    }));
+    await handleAbacatePayWebhook(delivery(asTestMode(events.trial_started_card)), d);
+    expect(d.applyEvent.mock.calls[0][0]).toMatchObject({ payment_amount_cents: 0 });
+    // a completed with a R$ 0 payment reaches the database with that value (and is ignored there)
+    const zero = { ...structuredClone(events.trial_started_card), event: "subscription.completed" };
+    const z = deps("ignored_zero_payment");
+    z.fetchSubscription.mockImplementation(async () => ({
+      ...period,
+      checkoutId: events.trial_started_card.data.checkout.id,
+    }));
+    await handleAbacatePayWebhook(delivery(asTestMode(zero)), z);
+    expect(z.applyEvent.mock.calls[0][0]).toMatchObject({
+      event_type: "subscription.completed",
+      payment_amount_cents: 0,
+    });
   });
 
   it("does not read the period for a payment failure (grace is computed from the stored cycle)", async () => {

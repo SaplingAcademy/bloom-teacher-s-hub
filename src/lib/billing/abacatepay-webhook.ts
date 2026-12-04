@@ -64,12 +64,12 @@ export const SUBSCRIPTION_EVENT_TYPES = [
 export type SubscriptionEventType = (typeof SUBSCRIPTION_EVENT_TYPES)[number];
 
 /**
- * Events whose processing needs the paid cycle, read back from GET /subscriptions/get.
- * trial_started is absent on purpose: Bloom offers no free trial, so the database ignores it
- * (no access without a paid charge) and there is no period to read.
+ * Events whose processing needs the cycle, read back from GET /subscriptions/get.
+ * trial_started needs trialEndsAt (the card free trial; the database grants no paid access for it).
  */
 export const EVENTS_NEEDING_PERIOD: ReadonlySet<SubscriptionEventType> = new Set([
   "subscription.completed",
+  "subscription.trial_started",
   "subscription.renewed",
   "subscription.cancelled",
 ]);
@@ -85,6 +85,11 @@ export interface NormalizedSubscriptionEvent {
   customerId: string | null;
   method: "PIX" | "CARD" | null;
   amountCents: number | null;
+  /**
+   * Value of the latest payment (paidAmount, else amount). A card trial validates the card with
+   * amount 0: the database never activates Pro on a zero payment.
+   */
+  paymentAmountCents: number | null;
   cancelPolicy: string | null;
   cancelledDueTo: string | null;
   canceledAt: string | null;
@@ -106,6 +111,9 @@ const str = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value.trim() : null;
 const int = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+/** Money in cents where 0 is meaningful (a card validation in the free trial charges R$ 0). */
+const cents = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 const iso = (value: unknown): string | null => {
   const text = str(value);
   return text && !Number.isNaN(Date.parse(text)) ? new Date(text).toISOString() : null;
@@ -167,6 +175,7 @@ export function normalizeAbacatePayEvent(body: unknown, now: Date = new Date()):
       customerId: str(customer.id) ?? str(checkout.customerId),
       method: method === "PIX" || method === "CARD" ? method : null,
       amountCents: int(subscription.amount),
+      paymentAmountCents: cents(payment.paidAmount) ?? cents(payment.amount),
       cancelPolicy: str(subscription.cancelPolicy),
       cancelledDueTo: str(subscription.cancelledDueTo),
       canceledAt,
@@ -181,6 +190,8 @@ export interface SubscriptionPeriod {
   periodStart: string | null;
   periodEnd: string | null;
   nextChargeAt: string | null;
+  /** End of the free trial; null without trial. */
+  trialEndsAt: string | null;
 }
 
 /** Tolerant read of GET /v2/subscriptions/get (`{ data: {...} }` envelope). */
@@ -192,6 +203,7 @@ export function parseSubscriptionPeriod(response: unknown): SubscriptionPeriod |
     periodStart: iso(data.currentPeriodStart),
     periodEnd: iso(data.currentPeriodEnd),
     nextChargeAt: iso(data.nextChargeAt),
+    trialEndsAt: iso(data.trialEndsAt),
   };
 }
 
@@ -211,6 +223,7 @@ export function toApplyEventParams(
     customer_id: event.customerId,
     method: event.method,
     amount_cents: event.amountCents,
+    payment_amount_cents: event.paymentAmountCents,
     cancel_policy: event.cancelPolicy,
     cancelled_due_to: event.cancelledDueTo,
     canceled_at: event.canceledAt,
@@ -218,6 +231,7 @@ export function toApplyEventParams(
     period_start: period?.periodStart ?? null,
     period_end: period?.periodEnd ?? null,
     next_charge_at: period?.nextChargeAt ?? null,
+    trial_ends_at: period?.trialEndsAt ?? null,
     payload,
   };
 }

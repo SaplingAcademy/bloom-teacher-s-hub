@@ -63,8 +63,9 @@ function deps(overrides: Partial<CheckoutDeps> = {}) {
     now: () => new Date("2027-01-01T12:00:00Z"),
     identify: vi.fn(async () => ({ userId: TEACHER, isSuperAdmin: false })),
     teacherAccess: vi.fn(async () => ({ source: "none" as const, hasAccess: false })),
-    createCheckout: vi.fn(async () => created()),
+    createCheckout: vi.fn(async () => created({ amount: 8900 })),
     registerCheckout: vi.fn(async () => undefined),
+    trialEligible: vi.fn(async () => false),
     currentSubscription: vi.fn(async (): Promise<CurrentSubscription | null> => null),
     setCancelRequest: vi.fn(async () => true),
     cancelAtProvider: vi.fn(
@@ -78,7 +79,7 @@ function deps(overrides: Partial<CheckoutDeps> = {}) {
 const prodDeps = (overrides: Partial<CheckoutDeps> = {}) =>
   deps({
     config: { ok: true, config: prodConfig },
-    createCheckout: vi.fn(async () => created({ devMode: false })),
+    createCheckout: vi.fn(async () => created({ devMode: false, amount: 8900 })),
     ...overrides,
   });
 const activeSub = (overrides: Partial<CurrentSubscription> = {}): CurrentSubscription => ({
@@ -215,24 +216,27 @@ describe("startProCheckout", () => {
   it("creates, registers for the session teacher and only then returns the URL", async () => {
     const d = deps();
     const order: string[] = [];
-    d.createCheckout.mockImplementation(async () => (order.push("create"), created()));
+    d.createCheckout.mockImplementation(
+      async () => (order.push("create"), created({ amount: 8900 })),
+    );
     d.registerCheckout.mockImplementation(async () => void order.push("register"));
-    await expect(startProCheckout(AUTH, "PIX", "https://bloom.example", d)).resolves.toEqual({
+    await expect(startProCheckout(AUTH, "CARD", "https://bloom.example", d)).resolves.toEqual({
       url: "https://app.abacatepay.com/pay/bill_abc123xyz",
     });
     expect(order).toEqual(["create", "register"]);
     expect(d.createCheckout.mock.calls[0][0]).toMatchObject({
-      items: [{ id: "prod_pix", quantity: 1 }],
+      items: [{ id: "prod_card", quantity: 1 }],
     });
     expect(d.registerCheckout.mock.calls[0][0]).toMatchObject({
       teacherId: TEACHER,
-      method: "PIX",
-      checkout: { checkoutId: "bill_abc123xyz", amountCents: 7880 },
+      method: "CARD",
+      withTrial: false,
+      checkout: { checkoutId: "bill_abc123xyz", amountCents: 8900 },
     });
   });
 
   it("requires a session and a tester; refuses invalid methods", async () => {
-    expect(await code(startProCheckout(undefined, "PIX", null, deps()))).toBe(
+    expect(await code(startProCheckout(undefined, "CARD", null, deps()))).toBe(
       "CHECKOUT_AUTH_REQUIRED",
     );
     expect(await code(startProCheckout(AUTH, "BOLETO", null, deps()))).toBe(
@@ -244,7 +248,7 @@ describe("startProCheckout", () => {
         isSuperAdmin: false,
       })),
     });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", stranger))).toBe(
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", stranger))).toBe(
       "CHECKOUT_UNAVAILABLE",
     );
     expect(stranger.createCheckout).not.toHaveBeenCalled();
@@ -266,12 +270,12 @@ describe("startProCheckout", () => {
 
   it("stays off unless enabled, and public only with BILLING_CHECKOUT_PUBLIC", async () => {
     const off = deps({ config: readCheckoutConfig({ ...env, BILLING_CHECKOUT_ENABLED: "false" }) });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", off))).toBe(
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", off))).toBe(
       "CHECKOUT_UNAVAILABLE",
     );
     expect(off.createCheckout).not.toHaveBeenCalled();
     const broken = deps({ config: { ok: false, problems: ["x"] } });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", broken))).toBe(
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", broken))).toBe(
       "CHECKOUT_UNAVAILABLE",
     );
     expect(broken.identify).not.toHaveBeenCalled();
@@ -283,17 +287,17 @@ describe("startProCheckout", () => {
       config: readCheckoutConfig({ ...env, BILLING_CHECKOUT_PUBLIC: "true" }),
       identify: stranger,
     });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", open))).toBe("ok");
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", open))).toBe("ok");
   });
 
   it("registers production checkouts as production, with the production product", async () => {
     const d = prodDeps();
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", d))).toBe("ok");
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", d))).toBe("ok");
     expect(d.createCheckout.mock.calls[0][0]).toMatchObject({
-      items: [{ id: BLOOM_PRO_PRODUCTION_PRODUCT_IDS.PIX, quantity: 1 }],
+      items: [{ id: BLOOM_PRO_PRODUCTION_PRODUCT_IDS.CARD, quantity: 1 }],
     });
-    const sandboxReply = prodDeps({ createCheckout: vi.fn(async () => created()) });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", sandboxReply))).toBe(
+    const sandboxReply = prodDeps({ createCheckout: vi.fn(async () => created({ amount: 8900 })) });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", sandboxReply))).toBe(
       "CHECKOUT_UNAVAILABLE",
     );
     expect(sandboxReply.registerCheckout).not.toHaveBeenCalled();
@@ -303,9 +307,9 @@ describe("startProCheckout", () => {
     const manual = deps({
       teacherAccess: vi.fn(async () => ({ source: "manual" as const, hasAccess: true })),
     });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", manual))).toBe("ok");
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", manual))).toBe("ok");
     const dup = deps({ currentSubscription: vi.fn(async () => activeSub()) });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", dup))).toBe(
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", dup))).toBe(
       "CHECKOUT_ALREADY_SUBSCRIBED",
     );
   });
@@ -314,20 +318,78 @@ describe("startProCheckout", () => {
     const manual = prodDeps({
       teacherAccess: vi.fn(async () => ({ source: "manual" as const, hasAccess: true })),
     });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", manual))).toBe(
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", manual))).toBe(
       "CHECKOUT_ALREADY_PRO",
     );
     const paid = prodDeps({
       teacherAccess: vi.fn(async () => ({ source: "paid" as const, hasAccess: true })),
     });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", paid))).toBe(
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", paid))).toBe(
       "CHECKOUT_ALREADY_SUBSCRIBED",
     );
     expect(manual.createCheckout).not.toHaveBeenCalled();
     const lapsed = prodDeps({
       teacherAccess: vi.fn(async () => ({ source: "paid" as const, hasAccess: false })),
     });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", lapsed))).toBe("ok");
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", lapsed))).toBe("ok");
+  });
+
+  it("new subscriptions are card only; Pix Automático stays for existing subscribers", async () => {
+    const d = deps();
+    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", d))).toBe(
+      "CHECKOUT_INVALID_METHOD",
+    );
+    expect(d.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("a first subscription uses the 4-day trial product and registers it as a trial", async () => {
+    const trialConfig = readCheckoutConfig({
+      ...env,
+      ABACATEPAY_CARD_TRIAL_PRODUCT_ID: "prod_trial",
+    });
+    const d = deps({ config: trialConfig, trialEligible: vi.fn(async () => true) });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", d))).toBe("ok");
+    const body = d.createCheckout.mock.calls[0][0] as {
+      items: unknown;
+      externalId: string;
+      metadata: Record<string, unknown>;
+    };
+    expect(body.items).toEqual([{ id: "prod_trial", quantity: 1 }]);
+    expect(body.externalId).toContain("-card-trial-");
+    expect(body.metadata.bloom_trial).toBe(true);
+    expect(d.registerCheckout.mock.calls[0][0]).toMatchObject({ withTrial: true, method: "CARD" });
+    // trial already used: the regular card product, charged right away
+    const used = deps({ config: trialConfig, trialEligible: vi.fn(async () => false) });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", used))).toBe("ok");
+    expect(used.createCheckout.mock.calls[0][0]).toMatchObject({
+      items: [{ id: "prod_card", quantity: 1 }],
+    });
+    expect(used.registerCheckout.mock.calls[0][0]).toMatchObject({ withTrial: false });
+    // eligible but no trial product configured: never sells without the trial
+    const missing = deps({ trialEligible: vi.fn(async () => true) });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", missing))).toBe(
+      "CHECKOUT_UNAVAILABLE",
+    );
+    expect(missing.createCheckout).not.toHaveBeenCalled();
+    // a running trial blocks a second checkout
+    const trialing = deps({
+      config: trialConfig,
+      currentSubscription: vi.fn(async () =>
+        activeSub({ status: "trialing", method: "CARD", trialEndsAt: "2027-01-03T12:00:00Z" }),
+      ),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", trialing))).toBe(
+      "CHECKOUT_ALREADY_SUBSCRIBED",
+    );
+  });
+
+  it("validates the trial product id", () => {
+    const bad = (v: string) =>
+      readCheckoutConfig({ ...env, ABACATEPAY_CARD_TRIAL_PRODUCT_ID: v }).ok;
+    expect(bad("prod_trial")).toBe(true);
+    expect(bad("trial")).toBe(false);
+    expect(bad("prod_card")).toBe(false);
+    expect(bad(BLOOM_PRO_PRODUCTION_PRODUCT_IDS.CARD)).toBe(false);
   });
 
   it("never returns a URL that was not registered", async () => {
@@ -336,11 +398,13 @@ describe("startProCheckout", () => {
         throw new CheckoutError("CHECKOUT_REGISTER_FAILED");
       }),
     });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", d))).toBe(
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", d))).toBe(
       "CHECKOUT_REGISTER_FAILED",
     );
-    const prod = deps({ createCheckout: vi.fn(async () => created({ devMode: false })) });
-    expect(await code(startProCheckout(AUTH, "PIX", "https://bloom.example", prod))).toBe(
+    const prod = deps({
+      createCheckout: vi.fn(async () => created({ devMode: false, amount: 8900 })),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", prod))).toBe(
       "CHECKOUT_UNAVAILABLE",
     );
     expect(prod.registerCheckout).not.toHaveBeenCalled();
@@ -352,7 +416,7 @@ describe("subscription overview and cancellation", () => {
     await expect(getBillingOverview(AUTH, deps())).resolves.toMatchObject({
       mode: "sandbox",
       subscription: null,
-      checkout: { available: true, prices: { PIX: 7880, CARD: 8900 } },
+      checkout: { available: true, method: "CARD", priceCents: 8900, trialDays: 0 },
     });
     await expect(
       getBillingOverview(
@@ -504,5 +568,54 @@ describe("return page rules", () => {
       "billingCheckout.errors.alreadyPro",
     );
     expect(checkoutErrorKey(new Error("qualquer coisa"))).toBe("billingCheckout.errors.generic");
+  });
+});
+
+describe("trial overview and summary", () => {
+  it("offers the 4-day trial only when eligible and configured", async () => {
+    const trialConfig = readCheckoutConfig({
+      ...env,
+      ABACATEPAY_CARD_TRIAL_PRODUCT_ID: "prod_trial",
+    });
+    await expect(
+      getBillingOverview(
+        AUTH,
+        deps({ config: trialConfig, trialEligible: vi.fn(async () => true) }),
+      ),
+    ).resolves.toMatchObject({ checkout: { available: true, priceCents: 8900, trialDays: 4 } });
+    await expect(
+      getBillingOverview(AUTH, deps({ trialEligible: vi.fn(async () => true) })),
+    ).resolves.toMatchObject({ checkout: { available: false, reason: "unavailable" } });
+  });
+
+  it("summarizes a running trial (cancellable, no paid access) and a trial cancelled early", async () => {
+    const now = new Date("2027-01-01T12:00:00Z");
+    const trial = activeSub({
+      status: "trialing",
+      method: "CARD",
+      currentPeriodEnd: null,
+      trialEndsAt: "2027-01-03T12:00:00.000Z",
+    });
+    expect(summarizeSubscription(trial, now)).toMatchObject({
+      inTrial: true,
+      hasAccess: false,
+      canCancel: true,
+      accessUntil: "2027-01-03T12:00:00.000Z",
+    });
+    const cancelled = {
+      ...trial,
+      status: "cancelled" as const,
+      cancelRequestedAt: "2027-01-01T13:00:00Z",
+    };
+    expect(summarizeSubscription(cancelled, now)).toMatchObject({
+      inTrial: true,
+      hasAccess: false,
+      canCancel: false,
+      cancelRequested: true,
+    });
+    expect(summarizeSubscription(trial, new Date("2027-01-04T00:00:00Z"))).toMatchObject({
+      inTrial: false,
+      canCancel: false,
+    });
   });
 });
