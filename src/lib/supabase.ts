@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+// Captures the password-link type (recovery/invite) before the client clears the URL hash.
+import "./auth-link";
 
 // Read-only env lookup. Only publishable/anon credentials are ever read here —
 // SUPABASE_SERVICE_ROLE_KEY is server-only and must never reach this module.
