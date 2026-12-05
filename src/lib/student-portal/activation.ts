@@ -70,6 +70,21 @@ export function isStudentUser(
   return user?.app_metadata?.bloom_account === "student" || user?.role === STUDENT_DB_ROLE;
 }
 
+/**
+ * Quem está no navegador ao abrir a ativação/login do aluno. Uma sessão de professor aberta no mesmo
+ * navegador nunca é reaproveitada nem redirecionada ao Teacher's Hub a partir das telas do aluno:
+ * a tela pede para sair antes (ou usar janela anônima).
+ */
+export type StudentEntrySession = "loading" | "anonymous" | "student" | "teacher";
+export function studentEntrySession(
+  user: Parameters<typeof isStudentUser>[0],
+  loading: boolean,
+): StudentEntrySession {
+  if (loading) return "loading";
+  if (!user) return "anonymous";
+  return isStudentUser(user) ? "student" : "teacher";
+}
+
 /** Converte qualquer erro em um código estável (nada de mensagens internas no navegador). */
 export function toActivationErrorCode(error: unknown): StudentActivationErrorCode {
   const message = error instanceof Error ? error.message : String(error ?? "");

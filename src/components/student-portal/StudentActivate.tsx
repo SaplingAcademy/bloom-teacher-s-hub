@@ -7,18 +7,23 @@ import { useTurnstile } from "@/hooks/use-turnstile";
 import { supabase } from "@/lib/supabase";
 import { readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
 import {
+  isStudentUser,
   normalizeStudentCode,
   readCodeFromHash,
+  studentEntrySession,
   toActivationErrorCode,
   validateStudentPassword,
 } from "@/lib/student-portal/activation";
 import { activateStudentAccess } from "@/lib/student-portal/activation.functions";
 import { StudentAuthCard } from "./StudentAuthCard";
-import { usePortalText } from "./use-student-portal";
+import { TeacherSessionNotice } from "./TeacherSessionNotice";
+import { usePortalText, useStudentSession } from "./use-student-portal";
 
 export function StudentActivate() {
   const { t, lang } = usePortalText();
   const navigate = useNavigate();
+  const { user, loading: sessionLoading } = useStudentSession();
+  const session = studentEntrySession(user, sessionLoading);
   const turnstile = useTurnstile(readTurnstileSiteKey(), {
     action: "student_activate",
     language: lang,
@@ -55,10 +60,15 @@ export function StudentActivate() {
       setCode("");
       try {
         const captchaToken = await turnstile.getToken();
-        const { error: signInError } = await supabase.auth.signInWithPassword(
+        const { data, error: signInError } = await supabase.auth.signInWithPassword(
           withCaptcha({ email: result.email, password }, captchaToken),
         );
         if (signInError) throw signInError;
+        // só segue para o portal com uma sessão de aluno; nunca para o Teacher's Hub
+        if (!isStudentUser(data.user)) {
+          await supabase.auth.signOut();
+          throw new Error("not_student_session");
+        }
         setDone("signedIn");
         void navigate({ to: "/aluno", replace: true });
       } catch {
@@ -72,6 +82,10 @@ export function StudentActivate() {
       setBusy(false);
     }
   };
+
+  // Sessão de professor aberta neste navegador: sair antes (o código digitado/colado continua aqui).
+  if (!done && session === "teacher")
+    return <TeacherSessionNotice message={t("studentPortal.session.teacherActivate")} />;
 
   if (done) {
     return (
