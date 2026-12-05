@@ -28,11 +28,15 @@ import { Route as AppLessonsRouteImport } from './routes/_app.lessons'
 import { Route as AppMarketplaceRouteImport } from './routes/_app.marketplace'
 import { Route as AppMessagesRouteImport } from './routes/_app.messages'
 import { Route as AppPlacementRouteImport } from './routes/_app.placement'
+import { Route as AppPortalAlunoRouteImport } from './routes/_app.portal-aluno'
 import { Route as AppProfileRouteImport } from './routes/_app.profile'
 import { Route as AppResourcesRouteImport } from './routes/_app.resources'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppStudentsRouteImport } from './routes/_app.students'
 import { Route as AppWorkspaceRouteImport } from './routes/_app.workspace'
+import { Route as AlunoPortalRouteImport } from './routes/aluno._portal'
+import { Route as AlunoAtivarRouteImport } from './routes/aluno.ativar'
+import { Route as AlunoEntrarRouteImport } from './routes/aluno.entrar'
 import { Route as AppAssinaturaRetornoRouteImport } from './routes/_app.assinatura_.retorno'
 import { Route as AppCommunityContactsRouteImport } from './routes/_app.community_.contacts'
 import { Route as AppPlacementTemplateIdRouteImport } from './routes/_app.placement_.$templateId'
@@ -40,6 +44,10 @@ import { Route as AppWorkspaceIndexRouteImport } from './routes/_app.workspace.i
 import { Route as AppWorkspaceMuralRouteImport } from './routes/_app.workspace.mural'
 import { Route as AppWorkspaceNotebooksRouteImport } from './routes/_app.workspace.notebooks'
 import { Route as AppWorkspaceProjectsRouteImport } from './routes/_app.workspace.projects'
+import { Route as AlunoPortalIndexRouteImport } from './routes/aluno._portal.index'
+import { Route as AlunoPortalAulasRouteImport } from './routes/aluno._portal.aulas'
+import { Route as AlunoPortalBibliotecaRouteImport } from './routes/aluno._portal.biblioteca'
+import { Route as AlunoPortalProgressoRouteImport } from './routes/aluno._portal.progresso'
 import { Route as ApiWebhooksAbacatepayRouteImport } from './routes/api.webhooks.abacatepay'
 import { Route as AppAcademyCourseCourseIdRouteImport } from './routes/_app.academy_.course.$courseId'
 import { Route as AppAcademyLessonLessonIdRouteImport } from './routes/_app.academy_.lesson.$lessonId'
@@ -47,6 +55,8 @@ import { Route as AppAcademyVideoVideoIdRouteImport } from './routes/_app.academ
 import { Route as AppPlacementApplicationsApplicationIdRouteImport } from './routes/_app.placement_.applications.$applicationId'
 import { Route as AppWorkspaceNotebooksNotebookIdRouteImport } from './routes/_app.workspace.notebooks_.$notebookId'
 import { Route as AppWorkspaceProjectsProjectIdRouteImport } from './routes/_app.workspace.projects_.$projectId'
+import { Route as AlunoPortalAtividadesIndexRouteImport } from './routes/aluno._portal.atividades.index'
+import { Route as AlunoPortalAtividadesActivityIdRouteImport } from './routes/aluno._portal.atividades.$activityId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -142,6 +152,11 @@ const AppPlacementRoute = AppPlacementRouteImport.update({
   path: '/placement',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPortalAlunoRoute = AppPortalAlunoRouteImport.update({
+  id: '/portal-aluno',
+  path: '/portal-aluno',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -166,6 +181,21 @@ const AppWorkspaceRoute = AppWorkspaceRouteImport.update({
   id: '/workspace',
   path: '/workspace',
   getParentRoute: () => AppRoute,
+} as any)
+const AlunoPortalRoute = AlunoPortalRouteImport.update({
+  id: '/aluno/_portal',
+  path: '/aluno',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AlunoAtivarRoute = AlunoAtivarRouteImport.update({
+  id: '/aluno/ativar',
+  path: '/aluno/ativar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AlunoEntrarRoute = AlunoEntrarRouteImport.update({
+  id: '/aluno/entrar',
+  path: '/aluno/entrar',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppAssinaturaRetornoRoute = AppAssinaturaRetornoRouteImport.update({
   id: '/assinatura_/retorno',
@@ -201,6 +231,26 @@ const AppWorkspaceProjectsRoute = AppWorkspaceProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
   getParentRoute: () => AppWorkspaceRoute,
+} as any)
+const AlunoPortalIndexRoute = AlunoPortalIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AlunoPortalRoute,
+} as any)
+const AlunoPortalAulasRoute = AlunoPortalAulasRouteImport.update({
+  id: '/aulas',
+  path: '/aulas',
+  getParentRoute: () => AlunoPortalRoute,
+} as any)
+const AlunoPortalBibliotecaRoute = AlunoPortalBibliotecaRouteImport.update({
+  id: '/biblioteca',
+  path: '/biblioteca',
+  getParentRoute: () => AlunoPortalRoute,
+} as any)
+const AlunoPortalProgressoRoute = AlunoPortalProgressoRouteImport.update({
+  id: '/progresso',
+  path: '/progresso',
+  getParentRoute: () => AlunoPortalRoute,
 } as any)
 const ApiWebhooksAbacatepayRoute = ApiWebhooksAbacatepayRouteImport.update({
   id: '/api/webhooks/abacatepay',
@@ -242,6 +292,18 @@ const AppWorkspaceProjectsProjectIdRoute =
     path: '/projects/$projectId',
     getParentRoute: () => AppWorkspaceRoute,
   } as any)
+const AlunoPortalAtividadesIndexRoute =
+  AlunoPortalAtividadesIndexRouteImport.update({
+    id: '/atividades/',
+    path: '/atividades/',
+    getParentRoute: () => AlunoPortalRoute,
+  } as any)
+const AlunoPortalAtividadesActivityIdRoute =
+  AlunoPortalAtividadesActivityIdRouteImport.update({
+    id: '/atividades/$activityId',
+    path: '/atividades/$activityId',
+    getParentRoute: () => AlunoPortalRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -262,25 +324,35 @@ export interface FileRoutesByFullPath {
   '/marketplace': typeof AppMarketplaceRoute
   '/messages': typeof AppMessagesRoute
   '/placement': typeof AppPlacementRoute
+  '/portal-aluno': typeof AppPortalAlunoRoute
   '/profile': typeof AppProfileRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
   '/students': typeof AppStudentsRoute
   '/workspace': typeof AppWorkspaceRouteWithChildren
+  '/aluno': typeof AlunoPortalRouteWithChildren
+  '/aluno/ativar': typeof AlunoAtivarRoute
+  '/aluno/entrar': typeof AlunoEntrarRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
   '/placement/$templateId': typeof AppPlacementTemplateIdRoute
   '/workspace/mural': typeof AppWorkspaceMuralRoute
   '/workspace/notebooks': typeof AppWorkspaceNotebooksRoute
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
+  '/aluno/aulas': typeof AlunoPortalAulasRoute
+  '/aluno/biblioteca': typeof AlunoPortalBibliotecaRoute
+  '/aluno/progresso': typeof AlunoPortalProgressoRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace/': typeof AppWorkspaceIndexRoute
+  '/aluno/': typeof AlunoPortalIndexRoute
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/academy/video/$videoId': typeof AppAcademyVideoVideoIdRoute
   '/placement/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/workspace/notebooks/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/workspace/projects/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
+  '/aluno/atividades/$activityId': typeof AlunoPortalAtividadesActivityIdRoute
+  '/aluno/atividades/': typeof AlunoPortalAtividadesIndexRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -300,10 +372,13 @@ export interface FileRoutesByTo {
   '/marketplace': typeof AppMarketplaceRoute
   '/messages': typeof AppMessagesRoute
   '/placement': typeof AppPlacementRoute
+  '/portal-aluno': typeof AppPortalAlunoRoute
   '/profile': typeof AppProfileRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
   '/students': typeof AppStudentsRoute
+  '/aluno/ativar': typeof AlunoAtivarRoute
+  '/aluno/entrar': typeof AlunoEntrarRoute
   '/': typeof AppIndexRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
@@ -311,14 +386,20 @@ export interface FileRoutesByTo {
   '/workspace/mural': typeof AppWorkspaceMuralRoute
   '/workspace/notebooks': typeof AppWorkspaceNotebooksRoute
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
+  '/aluno/aulas': typeof AlunoPortalAulasRoute
+  '/aluno/biblioteca': typeof AlunoPortalBibliotecaRoute
+  '/aluno/progresso': typeof AlunoPortalProgressoRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace': typeof AppWorkspaceIndexRoute
+  '/aluno': typeof AlunoPortalIndexRoute
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/academy/video/$videoId': typeof AppAcademyVideoVideoIdRoute
   '/placement/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/workspace/notebooks/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/workspace/projects/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
+  '/aluno/atividades/$activityId': typeof AlunoPortalAtividadesActivityIdRoute
+  '/aluno/atividades': typeof AlunoPortalAtividadesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -340,11 +421,15 @@ export interface FileRoutesById {
   '/_app/marketplace': typeof AppMarketplaceRoute
   '/_app/messages': typeof AppMessagesRoute
   '/_app/placement': typeof AppPlacementRoute
+  '/_app/portal-aluno': typeof AppPortalAlunoRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/resources': typeof AppResourcesRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/students': typeof AppStudentsRoute
   '/_app/workspace': typeof AppWorkspaceRouteWithChildren
+  '/aluno/_portal': typeof AlunoPortalRouteWithChildren
+  '/aluno/ativar': typeof AlunoAtivarRoute
+  '/aluno/entrar': typeof AlunoEntrarRoute
   '/_app/': typeof AppIndexRoute
   '/_app/assinatura_/retorno': typeof AppAssinaturaRetornoRoute
   '/_app/community_/contacts': typeof AppCommunityContactsRoute
@@ -352,14 +437,20 @@ export interface FileRoutesById {
   '/_app/workspace/mural': typeof AppWorkspaceMuralRoute
   '/_app/workspace/notebooks': typeof AppWorkspaceNotebooksRoute
   '/_app/workspace/projects': typeof AppWorkspaceProjectsRoute
+  '/aluno/_portal/aulas': typeof AlunoPortalAulasRoute
+  '/aluno/_portal/biblioteca': typeof AlunoPortalBibliotecaRoute
+  '/aluno/_portal/progresso': typeof AlunoPortalProgressoRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/_app/workspace/': typeof AppWorkspaceIndexRoute
+  '/aluno/_portal/': typeof AlunoPortalIndexRoute
   '/_app/academy_/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/_app/academy_/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/_app/academy_/video/$videoId': typeof AppAcademyVideoVideoIdRoute
   '/_app/placement_/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/_app/workspace/notebooks_/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/_app/workspace/projects_/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
+  '/aluno/_portal/atividades/$activityId': typeof AlunoPortalAtividadesActivityIdRoute
+  '/aluno/_portal/atividades/': typeof AlunoPortalAtividadesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -382,25 +473,35 @@ export interface FileRouteTypes {
     | '/marketplace'
     | '/messages'
     | '/placement'
+    | '/portal-aluno'
     | '/profile'
     | '/resources'
     | '/settings'
     | '/students'
     | '/workspace'
+    | '/aluno'
+    | '/aluno/ativar'
+    | '/aluno/entrar'
     | '/assinatura/retorno'
     | '/community/contacts'
     | '/placement/$templateId'
     | '/workspace/mural'
     | '/workspace/notebooks'
     | '/workspace/projects'
+    | '/aluno/aulas'
+    | '/aluno/biblioteca'
+    | '/aluno/progresso'
     | '/api/webhooks/abacatepay'
     | '/workspace/'
+    | '/aluno/'
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
     | '/academy/video/$videoId'
     | '/placement/applications/$applicationId'
     | '/workspace/notebooks/$notebookId'
     | '/workspace/projects/$projectId'
+    | '/aluno/atividades/$activityId'
+    | '/aluno/atividades/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -420,10 +521,13 @@ export interface FileRouteTypes {
     | '/marketplace'
     | '/messages'
     | '/placement'
+    | '/portal-aluno'
     | '/profile'
     | '/resources'
     | '/settings'
     | '/students'
+    | '/aluno/ativar'
+    | '/aluno/entrar'
     | '/'
     | '/assinatura/retorno'
     | '/community/contacts'
@@ -431,14 +535,20 @@ export interface FileRouteTypes {
     | '/workspace/mural'
     | '/workspace/notebooks'
     | '/workspace/projects'
+    | '/aluno/aulas'
+    | '/aluno/biblioteca'
+    | '/aluno/progresso'
     | '/api/webhooks/abacatepay'
     | '/workspace'
+    | '/aluno'
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
     | '/academy/video/$videoId'
     | '/placement/applications/$applicationId'
     | '/workspace/notebooks/$notebookId'
     | '/workspace/projects/$projectId'
+    | '/aluno/atividades/$activityId'
+    | '/aluno/atividades'
   id:
     | '__root__'
     | '/_app'
@@ -459,11 +569,15 @@ export interface FileRouteTypes {
     | '/_app/marketplace'
     | '/_app/messages'
     | '/_app/placement'
+    | '/_app/portal-aluno'
     | '/_app/profile'
     | '/_app/resources'
     | '/_app/settings'
     | '/_app/students'
     | '/_app/workspace'
+    | '/aluno/_portal'
+    | '/aluno/ativar'
+    | '/aluno/entrar'
     | '/_app/'
     | '/_app/assinatura_/retorno'
     | '/_app/community_/contacts'
@@ -471,14 +585,20 @@ export interface FileRouteTypes {
     | '/_app/workspace/mural'
     | '/_app/workspace/notebooks'
     | '/_app/workspace/projects'
+    | '/aluno/_portal/aulas'
+    | '/aluno/_portal/biblioteca'
+    | '/aluno/_portal/progresso'
     | '/api/webhooks/abacatepay'
     | '/_app/workspace/'
+    | '/aluno/_portal/'
     | '/_app/academy_/course/$courseId'
     | '/_app/academy_/lesson/$lessonId'
     | '/_app/academy_/video/$videoId'
     | '/_app/placement_/applications/$applicationId'
     | '/_app/workspace/notebooks_/$notebookId'
     | '/_app/workspace/projects_/$projectId'
+    | '/aluno/_portal/atividades/$activityId'
+    | '/aluno/_portal/atividades/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -488,6 +608,9 @@ export interface RootRouteChildren {
   DiagnosticoRoute: typeof DiagnosticoRoute
   OnboardingRoute: typeof OnboardingRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  AlunoPortalRoute: typeof AlunoPortalRouteWithChildren
+  AlunoAtivarRoute: typeof AlunoAtivarRoute
+  AlunoEntrarRoute: typeof AlunoEntrarRoute
   ApiWebhooksAbacatepayRoute: typeof ApiWebhooksAbacatepayRoute
 }
 
@@ -626,6 +749,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPlacementRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/portal-aluno': {
+      id: '/_app/portal-aluno'
+      path: '/portal-aluno'
+      fullPath: '/portal-aluno'
+      preLoaderRoute: typeof AppPortalAlunoRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/profile': {
       id: '/_app/profile'
       path: '/profile'
@@ -660,6 +790,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspace'
       preLoaderRoute: typeof AppWorkspaceRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/aluno/_portal': {
+      id: '/aluno/_portal'
+      path: '/aluno'
+      fullPath: '/aluno'
+      preLoaderRoute: typeof AlunoPortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aluno/ativar': {
+      id: '/aluno/ativar'
+      path: '/aluno/ativar'
+      fullPath: '/aluno/ativar'
+      preLoaderRoute: typeof AlunoAtivarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aluno/entrar': {
+      id: '/aluno/entrar'
+      path: '/aluno/entrar'
+      fullPath: '/aluno/entrar'
+      preLoaderRoute: typeof AlunoEntrarRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/assinatura_/retorno': {
       id: '/_app/assinatura_/retorno'
@@ -710,6 +861,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkspaceProjectsRouteImport
       parentRoute: typeof AppWorkspaceRoute
     }
+    '/aluno/_portal/': {
+      id: '/aluno/_portal/'
+      path: '/'
+      fullPath: '/aluno/'
+      preLoaderRoute: typeof AlunoPortalIndexRouteImport
+      parentRoute: typeof AlunoPortalRoute
+    }
+    '/aluno/_portal/aulas': {
+      id: '/aluno/_portal/aulas'
+      path: '/aulas'
+      fullPath: '/aluno/aulas'
+      preLoaderRoute: typeof AlunoPortalAulasRouteImport
+      parentRoute: typeof AlunoPortalRoute
+    }
+    '/aluno/_portal/biblioteca': {
+      id: '/aluno/_portal/biblioteca'
+      path: '/biblioteca'
+      fullPath: '/aluno/biblioteca'
+      preLoaderRoute: typeof AlunoPortalBibliotecaRouteImport
+      parentRoute: typeof AlunoPortalRoute
+    }
+    '/aluno/_portal/progresso': {
+      id: '/aluno/_portal/progresso'
+      path: '/progresso'
+      fullPath: '/aluno/progresso'
+      preLoaderRoute: typeof AlunoPortalProgressoRouteImport
+      parentRoute: typeof AlunoPortalRoute
+    }
     '/api/webhooks/abacatepay': {
       id: '/api/webhooks/abacatepay'
       path: '/api/webhooks/abacatepay'
@@ -759,6 +938,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkspaceProjectsProjectIdRouteImport
       parentRoute: typeof AppWorkspaceRoute
     }
+    '/aluno/_portal/atividades/': {
+      id: '/aluno/_portal/atividades/'
+      path: '/atividades'
+      fullPath: '/aluno/atividades/'
+      preLoaderRoute: typeof AlunoPortalAtividadesIndexRouteImport
+      parentRoute: typeof AlunoPortalRoute
+    }
+    '/aluno/_portal/atividades/$activityId': {
+      id: '/aluno/_portal/atividades/$activityId'
+      path: '/atividades/$activityId'
+      fullPath: '/aluno/atividades/$activityId'
+      preLoaderRoute: typeof AlunoPortalAtividadesActivityIdRouteImport
+      parentRoute: typeof AlunoPortalRoute
+    }
   }
 }
 
@@ -797,6 +990,7 @@ interface AppRouteChildren {
   AppMarketplaceRoute: typeof AppMarketplaceRoute
   AppMessagesRoute: typeof AppMessagesRoute
   AppPlacementRoute: typeof AppPlacementRoute
+  AppPortalAlunoRoute: typeof AppPortalAlunoRoute
   AppProfileRoute: typeof AppProfileRoute
   AppResourcesRoute: typeof AppResourcesRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -825,6 +1019,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMarketplaceRoute: AppMarketplaceRoute,
   AppMessagesRoute: AppMessagesRoute,
   AppPlacementRoute: AppPlacementRoute,
+  AppPortalAlunoRoute: AppPortalAlunoRoute,
   AppProfileRoute: AppProfileRoute,
   AppResourcesRoute: AppResourcesRoute,
   AppSettingsRoute: AppSettingsRoute,
@@ -843,6 +1038,28 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface AlunoPortalRouteChildren {
+  AlunoPortalAulasRoute: typeof AlunoPortalAulasRoute
+  AlunoPortalBibliotecaRoute: typeof AlunoPortalBibliotecaRoute
+  AlunoPortalProgressoRoute: typeof AlunoPortalProgressoRoute
+  AlunoPortalIndexRoute: typeof AlunoPortalIndexRoute
+  AlunoPortalAtividadesActivityIdRoute: typeof AlunoPortalAtividadesActivityIdRoute
+  AlunoPortalAtividadesIndexRoute: typeof AlunoPortalAtividadesIndexRoute
+}
+
+const AlunoPortalRouteChildren: AlunoPortalRouteChildren = {
+  AlunoPortalAulasRoute: AlunoPortalAulasRoute,
+  AlunoPortalBibliotecaRoute: AlunoPortalBibliotecaRoute,
+  AlunoPortalProgressoRoute: AlunoPortalProgressoRoute,
+  AlunoPortalIndexRoute: AlunoPortalIndexRoute,
+  AlunoPortalAtividadesActivityIdRoute: AlunoPortalAtividadesActivityIdRoute,
+  AlunoPortalAtividadesIndexRoute: AlunoPortalAtividadesIndexRoute,
+}
+
+const AlunoPortalRouteWithChildren = AlunoPortalRoute._addFileChildren(
+  AlunoPortalRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRoute,
@@ -850,6 +1067,9 @@ const rootRouteChildren: RootRouteChildren = {
   DiagnosticoRoute: DiagnosticoRoute,
   OnboardingRoute: OnboardingRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  AlunoPortalRoute: AlunoPortalRouteWithChildren,
+  AlunoAtivarRoute: AlunoAtivarRoute,
+  AlunoEntrarRoute: AlunoEntrarRoute,
   ApiWebhooksAbacatepayRoute: ApiWebhooksAbacatepayRoute,
 }
 export const routeTree = rootRouteImport

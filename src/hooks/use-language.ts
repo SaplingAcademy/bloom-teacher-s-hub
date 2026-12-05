@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { Language, detectLanguage, matchLanguage, languageToLocale, t as translate, formatStatusLabel as formatStatus, formatWeekdayName as formatWeekday } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
+import type { User } from "@supabase/supabase-js";
+import { isStudentUser } from "@/lib/student-portal/activation";
 
 interface LanguageContextProps {
   lang: Language;
@@ -42,8 +44,10 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   // 2) Once signed in, profiles.locale (the teacher's saved choice) prevails.
   useEffect(() => {
     let active = true;
-    async function syncFromProfile(userId: string | undefined) {
-      if (!userId) return;
+    async function syncFromProfile(user: User | null | undefined) {
+      const userId = user?.id;
+      // Conta de aluno (Bloom Student) não tem perfil de professor: mantém o idioma do dispositivo.
+      if (!userId || isStudentUser(user)) return;
       try {
         const { data: profile } = await supabase
           .from("profiles")
@@ -56,9 +60,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         console.warn("[useLanguage] Error syncing profile language:", err);
       }
     }
-    supabase.auth.getUser().then(({ data }) => syncFromProfile(data.user?.id));
+    supabase.auth.getUser().then(({ data }) => syncFromProfile(data.user));
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" || event === "INITIAL_SESSION") syncFromProfile(session?.user?.id);
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION") syncFromProfile(session?.user);
     });
     return () => {
       active = false;
@@ -75,7 +79,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
+      if (user && !isStudentUser(user)) {
         await supabase
           .from("profiles")
           .update({ locale: languageToLocale(newLang) })
