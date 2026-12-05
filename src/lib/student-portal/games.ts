@@ -76,6 +76,28 @@ export const compatibleTypes = (kind: SetKind) => GAME_TYPES.filter((t) => isCom
 export const minItems = (type: GameType, kind: SetKind) =>
   type === "memory" || type === "matching" || (type === "quiz" && kind === "pairs") ? 2 : 1;
 
+/** Pares que podem virar pergunta de quiz: só os que têm resposta em TEXTO (par só com imagem fica de fora). */
+export const quizPairItems = (items: SetItem[]) =>
+  (items as PairItem[]).filter((it) => (it.match ?? "").trim().length > 0);
+
+/**
+ * Motivo que impede publicar o jogo com este conjunto (null = pode publicar). Mesmas regras de
+ * bloom_student_game_publish_error no banco: o quiz de pares precisa de pelo menos duas respostas
+ * em texto diferentes, senão não há alternativas para escolher.
+ */
+export function publishError(
+  type: GameType,
+  kind: SetKind,
+  items: SetItem[],
+): "incompatible" | "quizNeedsTextAnswers" | "notEnoughItems" | null {
+  if (!isCompatible(type, kind)) return "incompatible";
+  if (type === "quiz" && kind === "pairs")
+    return new Set(quizPairItems(items).map((it) => normalizeText(it.match ?? ""))).size < 2
+      ? "quizNeedsTextAnswers"
+      : null;
+  return items.length < minItems(type, kind) ? "notEnoughItems" : null;
+}
+
 // ---------- validação (mesmas regras do CHECK no banco) ----------
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const len = (v: unknown) => (typeof v === "string" ? v.trim().length : 0);
@@ -264,6 +286,9 @@ export function buildGame(
   const tok = () => `t${(token++).toString(36)}${Math.floor(rng() * 1e6).toString(36)}`;
   let limit = settings.item_limit ?? (type === "memory" ? 8 : 20);
   if (type === "memory") limit = Math.min(limit, 12);
+  // quiz de pares: só pares com resposta em texto e com alternativas suficientes
+  if (type === "quiz" && kind === "pairs")
+    items = publishError(type, kind, items) ? [] : quizPairItems(items);
   const picked = shuffle(items, rng).slice(0, limit);
   const key: BuiltGame["key"] = {};
   const review: BuiltGame["review"] = {};
@@ -293,17 +318,14 @@ export function buildGame(
     const id = tok();
     if (type === "quiz" && kind === "pairs") {
       const it = raw as PairItem;
-      const answer = it.match ?? "";
-      const others = shuffle(
-        [
-          ...new Set(
-            (items as PairItem[])
-              .map((x) => x.match ?? "")
-              .filter((m) => m && normalizeText(m) !== normalizeText(answer)),
-          ),
-        ],
-        rng,
-      ).slice(0, 3);
+      const answer = (it.match ?? "").trim();
+      const byNorm = new Map<string, string>();
+      for (const x of items as PairItem[]) {
+        const m = (x.match ?? "").trim();
+        if (m && normalizeText(m) !== normalizeText(answer) && !byNorm.has(normalizeText(m)))
+          byNorm.set(normalizeText(m), m);
+      }
+      const others = shuffle([...byNorm.values()], rng).slice(0, 3);
       const options = shuffle([answer, ...others], rng);
       rounds.push({ id, prompt: it.term, image_url: it.image_url || null, options });
       key[id] = options.indexOf(answer);

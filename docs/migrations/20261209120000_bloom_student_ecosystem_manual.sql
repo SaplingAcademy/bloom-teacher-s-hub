@@ -26,6 +26,12 @@
 --     A tentativa é montada no servidor, cada resposta é conferida no servidor e o gabarito só
 --     aparece depois de concluir. Sem ranking.
 --   * Progresso real para aluno e professor (contagens; nenhuma conversão em nível CEFR).
+--     Para jogos: primeira, última e melhor nota e número de tentativas; a melhor nota obtida
+--     depois de o aluno ver o gabarito fica marcada (nunca se passa por primeira tentativa).
+--   * Gabarito ao final do jogo: DESLIGADO por padrão (show_answers = false); o professor liga.
+--   * Jogo publicado: os itens do conjunto ficam travados enquanto houver jogo publicado que o use.
+--   * Datas locais: "hoje", aula próxima/realizada e link da aula usam o fuso do professor
+--     (profiles.timezone; padrão America/Sao_Paulo), nunca o UTC do banco.
 --   * Origem do conteúdo (manual/template/library/ai) preparada para o futuro; publicar jogos e
 --     planos exige o próprio professor (auth.uid() = dono): nada é publicado automaticamente.
 --
@@ -55,6 +61,9 @@ begin
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'lesson_plans' and column_name = 'lesson_number')
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'lesson_plans' and column_name = 'completed') then
     raise exception 'Ecossistema: lesson_plans sem archived_document_id/lesson_number/completed';
+  end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'timezone') then
+    raise exception 'Ecossistema: profiles.timezone é necessária (fuso do professor)';
   end if;
 end $$;
 
@@ -163,6 +172,11 @@ create table if not exists public.student_game_attempts (
   correct_count integer not null default 0,
   error_count integer not null default 0,
   score numeric(5,2) check (score between 0 and 100),
+  -- a tentativa começou quando o aluno já podia conhecer o gabarito (tentativa anterior concluída
+  -- com gabarito liberado): a nota dela nunca é tratada como primeira tentativa
+  answers_known boolean not null default false,
+  -- o gabarito estava liberado quando esta tentativa foi concluída
+  answers_revealed boolean not null default false,
   started_at timestamptz not null default now(),
   finished_at timestamptz,
   updated_at timestamptz not null default now(),
@@ -288,6 +302,21 @@ returns boolean language sql immutable set search_path = '' as $$
     else false end
 $$;
 
+-- Erro que impede publicar um jogo com este conjunto (null = pode publicar). O quiz feito de pares
+-- usa só pares com resposta em TEXTO (pares só com imagem ficam de fora) e precisa de pelo menos
+-- duas respostas textuais diferentes, senão não há alternativas para escolher.
+create or replace function public.bloom_student_game_publish_error(p_type text, p_kind text, p_items jsonb)
+returns text language sql immutable set search_path = '' as $$
+  select case
+    when not public.bloom_student_game_compatible(p_type, p_kind) then 'game_set_incompatible'
+    when p_type = 'quiz' and p_kind = 'pairs' then
+      case when (select count(distinct lower(regexp_replace(btrim(x ->> 'match'), '\s+', ' ', 'g')))
+                   from jsonb_array_elements(p_items) x where length(btrim(coalesce(x ->> 'match', ''))) > 0) < 2
+           then 'game_quiz_needs_text_answers' end
+    when jsonb_array_length(p_items) < (case when p_type in ('memory', 'matching') then 2 else 1 end) then 'game_not_enough_items'
+    end
+$$;
+
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'student_game_sets_items_ck') then
@@ -345,11 +374,16 @@ begin
 end $$;
 
 create or replace function public.bloom_student_game_set_guard()
-returns trigger language plpgsql set search_path = '' as $$
+returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' and new.teacher_id <> old.teacher_id then raise exception 'set_owner_locked' using errcode = '42501'; end if;
   if tg_op = 'UPDATE' and new.kind <> old.kind and exists (select 1 from public.student_games g where g.set_id = new.id) then
     raise exception 'set_kind_locked' using errcode = '42501';
+  end if;
+  -- jogo publicado não muda por baixo: itens travados até despublicar todos os jogos que usam o conjunto
+  if tg_op = 'UPDATE' and new.items is distinct from old.items
+     and exists (select 1 from public.student_games g where g.set_id = new.id and g.status = 'published') then
+    raise exception 'set_locked_published' using errcode = '42501';
   end if;
   return new;
 end $$;
@@ -358,7 +392,7 @@ end $$;
 -- conjunto compatível, itens suficientes e o próprio professor (aprovação humana).
 create or replace function public.bloom_student_game_guard()
 returns trigger language plpgsql security definer set search_path = '' as $$
-declare s record; v_min int;
+declare s record; v_err text;
 begin
   select * into s from public.student_game_sets x where x.id = new.set_id;
   if s.id is null or s.teacher_id <> new.teacher_id then raise exception 'set_not_found' using errcode = '42501'; end if;
@@ -368,16 +402,16 @@ begin
     return new;
   end if;
   if new.teacher_id <> old.teacher_id then raise exception 'game_owner_locked' using errcode = '42501'; end if;
-  if old.status <> 'draft' and (new.game_type, new.set_id, new.settings, new.origin, new.origin_ref)
-       is distinct from (old.game_type, old.set_id, old.settings, old.origin, old.origin_ref) then
+  -- fora do rascunho só a exibição do gabarito (show_answers) pode mudar nas configurações
+  if old.status <> 'draft' and (new.game_type, new.set_id, new.settings - 'show_answers', new.origin, new.origin_ref)
+       is distinct from (old.game_type, old.set_id, old.settings - 'show_answers', old.origin, old.origin_ref) then
     raise exception 'game_locked' using errcode = '42501';
   end if;
   if new.status <> old.status then
     if new.status = 'published' then
       if auth.uid() is distinct from new.teacher_id then raise exception 'publish_requires_teacher' using errcode = '42501'; end if;
-      if not public.bloom_student_game_compatible(new.game_type, s.kind) then raise exception 'game_set_incompatible' using errcode = '22023'; end if;
-      v_min := case new.game_type when 'memory' then 2 when 'matching' then 2 when 'quiz' then (case when s.kind = 'pairs' then 2 else 1 end) else 1 end;
-      if jsonb_array_length(s.items) < v_min then raise exception 'game_not_enough_items' using errcode = '22023'; end if;
+      v_err := public.bloom_student_game_publish_error(new.game_type, s.kind, s.items);
+      if v_err is not null then raise exception '%', v_err using errcode = '22023'; end if;
       new.approved_at := now();
       new.published_at := coalesce(old.published_at, now());
     elsif new.status = 'draft' then
@@ -468,7 +502,7 @@ begin
 end $$;
 -- Tentativas: o professor lê resultados (sem o gabarito interno "state"); só RPC grava.
 grant select (id, game_id, teacher_id, student_id, attempt_no, status, responses, total_items, correct_count,
-              error_count, score, started_at, finished_at, updated_at)
+              error_count, score, answers_known, answers_revealed, started_at, finished_at, updated_at)
   on public.student_game_attempts to authenticated;
 drop policy if exists student_game_attempts_teacher_select on public.student_game_attempts;
 create policy student_game_attempts_teacher_select on public.student_game_attempts
@@ -562,13 +596,40 @@ returns table (event_id uuid, lesson_number integer) language sql stable securit
           or (pl.document_id is not null and lp.archived_document_id = pl.document_id))
 $$;
 
--- Situação da aula: realizada só por calendar_events.status ou lesson_plans.completed.
-create or replace function public.bloom_student_lesson_state(p_status text, p_date date, p_completed boolean)
+-- Agora no fuso do professor (profiles.timezone; inválido/vazio → America/Sao_Paulo). As datas e
+-- horários de calendar_events são locais do professor; comparar com o UTC do banco erraria aulas
+-- perto da meia-noite.
+create or replace function public.bloom_student_local_now(p_teacher uuid)
+returns timestamp language plpgsql stable security definer set search_path = '' as $$
+declare v_tz text;
+begin
+  select nullif(btrim(p.timezone), '') into v_tz from public.profiles p where p.id = p_teacher;
+  begin
+    return now() at time zone coalesce(v_tz, 'America/Sao_Paulo');
+  exception when invalid_parameter_value then
+    return now() at time zone 'America/Sao_Paulo';
+  end;
+end $$;
+
+-- Fim local da aula: data + término (término <= início → atravessa a meia-noite); sem término → fim do dia.
+create or replace function public.bloom_student_lesson_end(p_date date, p_start time, p_end time)
+returns timestamp language sql immutable set search_path = '' as $$
+  select case
+    when p_date is null then null
+    when p_end is null then (p_date + 1)::timestamp
+    when p_start is not null and p_end <= p_start then (p_date + 1) + p_end
+    else p_date + p_end end
+$$;
+
+-- Situação da aula: realizada só por calendar_events.status ou lesson_plans.completed; "próxima"
+-- enquanto a aula não terminou no horário local do professor (p_now = bloom_student_local_now).
+create or replace function public.bloom_student_lesson_state(p_status text, p_date date, p_start time, p_end time,
+                                                             p_completed boolean, p_now timestamp)
 returns text language sql immutable set search_path = '' as $$
   select case
     when p_status in ('Cancelled', 'Canceled') then 'cancelled'
     when p_status in ('Completed', 'Closed') or coalesce(p_completed, false) then 'held'
-    when p_date >= current_date then 'upcoming'
+    when p_now < public.bloom_student_lesson_end(p_date, p_start, p_end) then 'upcoming'
     else 'not_confirmed' end
 $$;
 
@@ -581,13 +642,13 @@ returns text language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Resumo de uma aula visível (usado na jornada e no detalhe).
-create or replace function public.bloom_student_lesson_summary(p_event uuid, p_student uuid, p_teacher uuid)
+create or replace function public.bloom_student_lesson_summary(p_event uuid, p_student uuid, p_teacher uuid, p_now timestamp)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'event_id', e.id, 'lesson_number', lp.lesson_number, 'date', e.date, 'start_time', e.start_time, 'end_time', e.end_time,
     'title', p.title, 'objectives', p.objectives, 'content_covered', p.content_covered,
     'class_name', cl.name,
-    'state', public.bloom_student_lesson_state(e.status, e.date, lp.completed),
+    'state', public.bloom_student_lesson_state(e.status, e.date, e.start_time, e.end_time, lp.completed, p_now),
     'attendance', public.bloom_student_attendance(e.id, p_student),
     'materials', jsonb_array_length(p.materials)
                  + (select count(*) from public.student_lesson_links l where l.event_id = e.id and l.kind = 'library'
@@ -638,6 +699,14 @@ declare
   v_letters jsonb; v_tokens jsonb; v_word text; v_try int; v_n int := 0;
 begin
   if p_type = 'memory' then v_limit := least(v_limit, 12); end if;
+  -- quiz de pares: só pares com resposta em texto (par só com imagem não vira alternativa vazia)
+  if p_type = 'quiz' and p_kind = 'pairs' then
+    select coalesce(jsonb_agg(x), '[]'::jsonb) into p_items from jsonb_array_elements(p_items) x
+     where length(btrim(coalesce(x ->> 'match', ''))) > 0;
+    if public.bloom_student_game_publish_error(p_type, p_kind, p_items) is not null then
+      p_items := '[]'::jsonb;  -- sem alternativas suficientes: tentativa vazia (game_empty)
+    end if;
+  end if;
   for it in select x from jsonb_array_elements(p_items) x order by random() limit v_limit loop
     v_n := v_n + 1;
     t1 := public.bloom_student_token(); t2 := public.bloom_student_token();
@@ -655,14 +724,16 @@ begin
     elsif p_type = 'quiz' then
       if p_kind = 'pairs' then
         select coalesce(jsonb_agg(o order by random()), '[]'::jsonb) into v_opts from (
-          select it ->> 'match' as o
+          select btrim(it ->> 'match') as o
           union all
-          (select m from (select distinct x ->> 'match' as m from jsonb_array_elements(p_items) x
-                           where coalesce(x ->> 'match', '') <> '' and public.bloom_student_norm(x ->> 'match') <> public.bloom_student_norm(it ->> 'match')) d
+          (select m from (select distinct on (public.bloom_student_norm(x ->> 'match')) btrim(x ->> 'match') as m
+                            from jsonb_array_elements(p_items) x
+                           where public.bloom_student_norm(x ->> 'match') <> public.bloom_student_norm(it ->> 'match')
+                           order by public.bloom_student_norm(x ->> 'match')) d
             order by random() limit 3)) s;
-        select (ord - 1)::int into v_idx from jsonb_array_elements_text(v_opts) with ordinality t(o, ord) where o = it ->> 'match' limit 1;
+        select (ord - 1)::int into v_idx from jsonb_array_elements_text(v_opts) with ordinality t(o, ord) where o = btrim(it ->> 'match') limit 1;
         v_payload := v_payload || jsonb_build_array(jsonb_build_object('id', t1, 'prompt', it ->> 'term', 'image_url', nullif(it ->> 'image_url', ''), 'options', v_opts));
-        v_review := v_review || jsonb_build_object(t1, jsonb_build_object('prompt', it ->> 'term', 'answer', it ->> 'match'));
+        v_review := v_review || jsonb_build_object(t1, jsonb_build_object('prompt', it ->> 'term', 'answer', btrim(it ->> 'match')));
       else
         v_opts := public.bloom_student_shuffle(it -> 'options');
         select (ord - 1)::int into v_idx from jsonb_array_elements_text(v_opts) with ordinality t(o, ord)
@@ -712,14 +783,30 @@ begin
     'payload', jsonb_build_object('items', v_payload));
 end $$;
 
--- Resultado de uma tentativa concluída (gabarito só se o professor permitir).
+-- Resumo das tentativas concluídas de um aluno num jogo: primeira, última e melhor nota, número de
+-- tentativas e se a melhor nota veio de uma tentativa feita depois de o gabarito ter sido liberado
+-- (best_with_answers) — nesse caso ela não representa o desempenho de primeira tentativa.
+create or replace function public.bloom_student_game_stats(p_game uuid, p_student uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'attempts', count(*),
+    'first_score', (array_agg(t.score order by t.attempt_no))[1],
+    'last_score', (array_agg(t.score order by t.finished_at desc, t.attempt_no desc))[1],
+    'best_score', max(t.score),
+    'best_with_answers', coalesce((array_agg(t.answers_known order by t.score desc, t.attempt_no))[1], false),
+    'last_at', max(t.finished_at))
+    from public.student_game_attempts t
+   where t.game_id = p_game and t.student_id = p_student and t.status = 'completed'
+$$;
+
+-- Resultado de uma tentativa concluída (gabarito só se o professor permitir; padrão: não).
 create or replace function public.bloom_student_attempt_result(p_attempt uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare a record; g record; v_show boolean; v_review jsonb := '[]'::jsonb; k text; v jsonb;
 begin
   select * into a from public.student_game_attempts where id = p_attempt;
   select * into g from public.student_games where id = a.game_id;
-  v_show := a.status = 'completed' and coalesce((g.settings ->> 'show_answers')::boolean, true);
+  v_show := a.status = 'completed' and coalesce((g.settings ->> 'show_answers')::boolean, false);
   if v_show then
     for k, v in select * from jsonb_each(a.state -> 'review') loop
       v_review := v_review || jsonb_build_array(jsonb_build_object(
@@ -732,7 +819,7 @@ begin
   end if;
   return jsonb_build_object('attempt_id', a.id, 'attempt_no', a.attempt_no, 'status', a.status,
     'total', a.total_items, 'correct', a.correct_count, 'errors', a.error_count, 'score', a.score,
-    'started_at', a.started_at, 'finished_at', a.finished_at,
+    'started_at', a.started_at, 'finished_at', a.finished_at, 'answers_known', a.answers_known,
     'review', case when v_show then v_review end);
 end $$;
 
@@ -740,9 +827,10 @@ end $$;
 -- Planos publicados, com o resumo da jornada.
 create or replace function public.student_portal_plans()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare c record;
+declare c record; v_now timestamp;
 begin
   select * into c from public.bloom_student_context();
+  v_now := public.bloom_student_local_now(c.teacher_id);
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'plan_id', pl.id, 'title', pl.title, 'description', pl.description,
@@ -753,11 +841,12 @@ begin
                  join public.calendar_events e on e.id = pe.event_id
                  left join public.lesson_plans lp on lp.event_id = e.id
                 where pe.event_id in (select public.bloom_student_visible_events(c.student_id, c.teacher_id))
-                  and public.bloom_student_lesson_state(e.status, e.date, lp.completed) = 'held'),
+                  and public.bloom_student_lesson_state(e.status, e.date, e.start_time, e.end_time, lp.completed, v_now) = 'held'),
       'next_date', (select min(e.date) from public.bloom_student_plan_events(pl.id) pe
                       join public.calendar_events e on e.id = pe.event_id
                      where pe.event_id in (select public.bloom_student_visible_events(c.student_id, c.teacher_id))
-                       and e.date >= current_date and coalesce(e.status, '') not in ('Cancelled', 'Canceled')))
+                       and v_now < public.bloom_student_lesson_end(e.date, e.start_time, e.end_time)
+                       and coalesce(e.status, '') not in ('Cancelled', 'Canceled')))
       order by pl.document_id is not null, pl.published_at desc)
       from public.student_learning_plans pl left join public.classes cl on cl.id = pl.class_id
      where pl.id in (select public.bloom_student_visible_plans(c.student_id, c.teacher_id))), '[]'::jsonb);
@@ -766,9 +855,10 @@ end $$;
 -- Jornada de um plano: só as lições publicadas e visíveis, em ordem.
 create or replace function public.student_portal_plan(p_plan uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare c record; pl record;
+declare c record; pl record; v_now timestamp;
 begin
   select * into c from public.bloom_student_context();
+  v_now := public.bloom_student_local_now(c.teacher_id);
   if p_plan is null or p_plan not in (select public.bloom_student_visible_plans(c.student_id, c.teacher_id)) then
     raise exception 'plan_not_found' using errcode = '42501';
   end if;
@@ -777,7 +867,7 @@ begin
     'plan', jsonb_build_object('plan_id', pl.id, 'title', pl.title, 'description', pl.description,
                                'class_name', pl.class_name, 'concluded', pl.document_id is not null),
     'lessons', coalesce((
-      select jsonb_agg(public.bloom_student_lesson_summary(pe.event_id, c.student_id, c.teacher_id)
+      select jsonb_agg(public.bloom_student_lesson_summary(pe.event_id, c.student_id, c.teacher_id, v_now)
                        order by e.date, e.start_time, pe.lesson_number)
         from public.bloom_student_plan_events(p_plan) pe join public.calendar_events e on e.id = pe.event_id
        where pe.event_id in (select public.bloom_student_visible_events(c.student_id, c.teacher_id))), '[]'::jsonb));
@@ -786,9 +876,10 @@ end $$;
 -- Tudo o que foi publicado numa aula.
 create or replace function public.student_portal_lesson(p_event uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare c record; p record; e record; v_plan jsonb;
+declare c record; p record; e record; v_plan jsonb; v_now timestamp;
 begin
   select * into c from public.bloom_student_context();
+  v_now := public.bloom_student_local_now(c.teacher_id);
   if p_event is null or p_event not in (select public.bloom_student_visible_events(c.student_id, c.teacher_id)) then
     raise exception 'lesson_not_found' using errcode = '42501';
   end if;
@@ -799,11 +890,13 @@ begin
    where pl.id in (select public.bloom_student_visible_plans(c.student_id, c.teacher_id))
      and exists (select 1 from public.bloom_student_plan_events(pl.id) pe where pe.event_id = p_event)
    limit 1;
-  return public.bloom_student_lesson_summary(p_event, c.student_id, c.teacher_id) || jsonb_build_object(
+  return public.bloom_student_lesson_summary(p_event, c.student_id, c.teacher_id, v_now) || jsonb_build_object(
     'plan', v_plan,
     'summary', p.summary, 'homework', p.homework, 'published_at', p.published_at,
     'delivery_mode', e.delivery_mode,
-    'location_link', case when e.date >= current_date then e.location_link end,
+    -- link só enquanto a aula não terminou (horário local do professor) e não foi cancelada
+    'location_link', case when v_now < public.bloom_student_lesson_end(e.date, e.start_time, e.end_time)
+                           and coalesce(e.status, '') not in ('Cancelled', 'Canceled') then e.location_link end,
     'links', p.materials,
     'library', coalesce((
       select jsonb_agg(jsonb_build_object('item_id', i.id, 'title', i.title, 'category', i.category,
@@ -821,9 +914,8 @@ begin
        where l.event_id = p_event and l.kind = 'activity'
          and a.id in (select public.bloom_student_visible_activities(c.student_id, c.teacher_id))), '[]'::jsonb),
     'game_items', coalesce((
-      select jsonb_agg(jsonb_build_object('game_id', g.id, 'title', g.title, 'game_type', g.game_type, 'due_at', g.due_at,
-                                          'attempts', (select count(*) from public.student_game_attempts t where t.game_id = g.id and t.student_id = c.student_id and t.status = 'completed'),
-                                          'best_score', (select max(t.score) from public.student_game_attempts t where t.game_id = g.id and t.student_id = c.student_id and t.status = 'completed'))
+      select jsonb_agg(jsonb_build_object('game_id', g.id, 'title', g.title, 'game_type', g.game_type, 'due_at', g.due_at)
+                       || public.bloom_student_game_stats(g.id, c.student_id)
                        order by l.position, l.created_at)
         from public.student_lesson_links l join public.student_games g on g.id = l.game_id
        where l.event_id = p_event and l.kind = 'game'
@@ -971,10 +1063,10 @@ begin
     select jsonb_agg(jsonb_build_object(
       'game_id', g.id, 'title', g.title, 'game_type', g.game_type, 'instructions', g.instructions, 'due_at', g.due_at,
       'max_attempts', (g.settings ->> 'max_attempts')::int, 'published_at', g.published_at,
-      'attempts', (select count(*) from public.student_game_attempts t where t.game_id = g.id and t.student_id = c.student_id and t.status = 'completed'),
+      'show_answers', coalesce((g.settings ->> 'show_answers')::boolean, false),
       'in_progress', exists (select 1 from public.student_game_attempts t where t.game_id = g.id and t.student_id = c.student_id and t.status = 'in_progress'),
-      'best_score', (select max(t.score) from public.student_game_attempts t where t.game_id = g.id and t.student_id = c.student_id and t.status = 'completed'),
       'last_played_at', (select max(t.finished_at) from public.student_game_attempts t where t.game_id = g.id and t.student_id = c.student_id))
+      || public.bloom_student_game_stats(g.id, c.student_id)
       order by g.due_at nulls last, g.published_at desc)
       from public.student_games g
      where g.id in (select public.bloom_student_visible_games(c.student_id, c.teacher_id))), '[]'::jsonb);
@@ -992,8 +1084,10 @@ begin
   select * into g from public.student_games where id = p_game;
   return jsonb_build_object('game_id', g.id, 'title', g.title, 'game_type', g.game_type, 'instructions', g.instructions,
     'due_at', g.due_at, 'max_attempts', (g.settings ->> 'max_attempts')::int, 'pair_mode', g.settings ->> 'pair_mode',
+    'show_answers', coalesce((g.settings ->> 'show_answers')::boolean, false),
     'attempts', coalesce((select jsonb_agg(jsonb_build_object('attempt_id', t.id, 'attempt_no', t.attempt_no, 'status', t.status,
                                     'score', t.score, 'correct', t.correct_count, 'errors', t.error_count, 'total', t.total_items,
+                                    'answers_known', t.answers_known,
                                     'started_at', t.started_at, 'finished_at', t.finished_at) order by t.attempt_no desc)
                           from public.student_game_attempts t where t.game_id = g.id and t.student_id = c.student_id), '[]'::jsonb));
 end $$;
@@ -1018,8 +1112,12 @@ begin
     select * into s from public.student_game_sets where id = g.set_id;
     v_built := public.bloom_student_game_build(g.game_type, s.kind, s.items, g.settings);
     if coalesce((v_built ->> 'total')::int, 0) = 0 then raise exception 'game_empty' using errcode = '22023'; end if;
-    insert into public.student_game_attempts (game_id, teacher_id, student_id, attempt_no, state, total_items, responses)
+    -- o aluno já pode conhecer o gabarito se concluiu uma tentativa com gabarito liberado (agora ou antes)
+    insert into public.student_game_attempts (game_id, teacher_id, student_id, attempt_no, state, total_items, answers_known, responses)
     values (p_game, g.teacher_id, c.student_id, v_done + 1, v_built, (v_built ->> 'total')::int,
+            exists (select 1 from public.student_game_attempts t
+                     where t.game_id = p_game and t.student_id = c.student_id and t.status = 'completed'
+                       and (t.answers_revealed or coalesce((g.settings ->> 'show_answers')::boolean, false))),
             case when g.game_type in ('memory', 'matching') then '{"matched": [], "moves": 0}'::jsonb else '{"answers": {}}'::jsonb end)
     returning * into a;
   end if;
@@ -1124,7 +1222,8 @@ begin
                     when a.state ->> 'type' in ('memory', 'matching')
                       then round(100.0 * a.correct_count / greatest(a.total_items + a.error_count, 1), 2)
                     else round(100.0 * a.correct_count / a.total_items, 2) end;
-    update public.student_game_attempts set status = 'completed', finished_at = now(), score = least(v_score, 100)
+    update public.student_game_attempts set status = 'completed', finished_at = now(), score = least(v_score, 100),
+           answers_revealed = coalesce((select (g.settings ->> 'show_answers')::boolean from public.student_games g where g.id = a.game_id), false)
      where id = a.id;
   end if;
   return public.bloom_student_attempt_result(a.id);
@@ -1147,9 +1246,10 @@ end $$;
 -- Progresso do aluno (mesmo nome e retorno da versão anterior, com mais contagens reais).
 create or replace function public.student_portal_progress()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare c record; v_ids uuid[]; v_events uuid[]; v_games uuid[];
+declare c record; v_ids uuid[]; v_events uuid[]; v_games uuid[]; v_now timestamp;
 begin
   select * into c from public.bloom_student_context();
+  v_now := public.bloom_student_local_now(c.teacher_id);
   select coalesce(array_agg(x), '{}') into v_ids from public.bloom_student_visible_activities(c.student_id, c.teacher_id) x;
   select coalesce(array_agg(x), '{}') into v_events from public.bloom_student_visible_events(c.student_id, c.teacher_id) x;
   select coalesce(array_agg(x), '{}') into v_games from public.bloom_student_visible_games(c.student_id, c.teacher_id) x;
@@ -1166,14 +1266,14 @@ begin
                                     where s.activity_id = a.id and s.student_id = c.student_id and s.status in ('submitted', 'graded'))),
     'lessons_published', cardinality(v_events),
     'lessons_held', (select count(*) from public.calendar_events e left join public.lesson_plans lp on lp.event_id = e.id
-                      where e.id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, lp.completed) = 'held'),
+                      where e.id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, e.start_time, e.end_time, lp.completed, v_now) = 'held'),
     'attendance', (select jsonb_build_object(
                      'present', count(*) filter (where x = 'present'), 'late', count(*) filter (where x = 'late'),
                      'absent', count(*) filter (where x = 'absent'), 'excused', count(*) filter (where x = 'excused'),
                      'not_recorded', count(*) filter (where x = 'not_recorded'))
                      from (select public.bloom_student_attendance(e.id, c.student_id) as x
                              from public.calendar_events e left join public.lesson_plans lp on lp.event_id = e.id
-                            where e.id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, lp.completed) in ('held', 'not_confirmed')) q
+                            where e.id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, e.start_time, e.end_time, lp.completed, v_now) in ('held', 'not_confirmed')) q
                     where x is not null),
     'games', jsonb_build_object(
       'available', cardinality(v_games),
@@ -1181,14 +1281,11 @@ begin
                   where t.student_id = c.student_id and t.game_id = any(v_games) and t.status = 'completed'),
       'attempts', (select count(*) from public.student_game_attempts t
                     where t.student_id = c.student_id and t.game_id = any(v_games) and t.status = 'completed'),
-      'results', coalesce((select jsonb_agg(jsonb_build_object('game_id', g.id, 'title', g.title, 'game_type', g.game_type,
-                                   'attempts', r.n, 'best_score', r.best, 'last_score', r.last_score, 'last_at', r.last_at) order by r.last_at desc)
+      'results', coalesce((select jsonb_agg(jsonb_build_object('game_id', g.id, 'title', g.title, 'game_type', g.game_type) || r.st
+                                   order by r.st ->> 'last_at' desc)
                              from public.student_games g
-                             join lateral (select count(*) as n, max(t.score) as best, max(t.finished_at) as last_at,
-                                                  (array_agg(t.score order by t.finished_at desc))[1] as last_score
-                                             from public.student_game_attempts t
-                                            where t.game_id = g.id and t.student_id = c.student_id and t.status = 'completed') r on r.n > 0
-                            where g.id = any(v_games)), '[]'::jsonb)),
+                             cross join lateral (select public.bloom_student_game_stats(g.id, c.student_id) as st) r
+                            where g.id = any(v_games) and (r.st ->> 'attempts')::int > 0), '[]'::jsonb)),
     'materials_viewed', (select count(*) from public.student_library_views v
                           where v.student_id = c.student_id
                             and v.item_id in (select public.bloom_student_visible_library(c.student_id, c.teacher_id))),
@@ -1204,12 +1301,42 @@ begin
        where s.student_id = c.student_id and s.teacher_id = c.teacher_id and s.status in ('submitted', 'graded')), '[]'::jsonb));
 end $$;
 
+-- Lista de aulas publicadas (mesma assinatura de 20261208120000): o link da aula agora segue o
+-- horário local do professor (antes: current_date do banco, em UTC, que escondia o link durante
+-- aulas noturnas no Brasil). O rollback restaura o corpo original.
+create or replace function public.student_portal_lessons()
+returns table (event_id uuid, lesson_date date, start_time time, end_time time, status text,
+               delivery_mode text, location_link text, class_name text, title text, summary text,
+               objectives text, content_covered text, homework text, materials jsonb, published_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+declare c record; v_now timestamp;
+begin
+  select * into c from public.bloom_student_context();
+  v_now := public.bloom_student_local_now(c.teacher_id);
+  return query
+  select e.id, e.date, e.start_time, e.end_time, e.status, e.delivery_mode,
+         case when v_now < public.bloom_student_lesson_end(e.date, e.start_time, e.end_time)
+                   and coalesce(e.status, '') not in ('Cancelled', 'Canceled') then e.location_link end,
+         cl.name, p.title, p.summary, p.objectives, p.content_covered, p.homework, p.materials, p.published_at
+    from public.student_lesson_publications p
+    join public.calendar_events e on e.id = p.event_id and e.teacher_id = c.teacher_id
+    left join public.classes cl on cl.id = e.class_id
+   where p.published and p.teacher_id = c.teacher_id
+     and ((e.class_id is null and e.student_id = c.student_id)
+          or (e.class_id is not null and exists (
+                select 1 from public.class_members m
+                 where m.class_id = e.class_id and m.student_id = c.student_id
+                   and e.date >= m.joined_at and (m.left_at is null or e.date <= m.left_at))))
+   order by e.date desc, e.start_time desc;
+end $$;
+
 -- 7. RPC do professor: acompanhamento por aluno ---------------------------------------------
 create or replace function public.student_portal_teacher_progress(p_student uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare v_me uuid := auth.uid(); v_events uuid[]; v_ids uuid[]; v_games uuid[];
+declare v_me uuid := auth.uid(); v_events uuid[]; v_ids uuid[]; v_games uuid[]; v_now timestamp;
 begin
   if v_me is null or public.bloom_is_student() then raise exception 'not_allowed' using errcode = '42501'; end if;
+  v_now := public.bloom_student_local_now(v_me);
   if not exists (select 1 from public.students s where s.id = p_student and s.teacher_id = v_me) then
     raise exception 'student_not_found' using errcode = '42501';
   end if;
@@ -1223,7 +1350,7 @@ begin
                      from public.attendance_records r where r.student_id = p_student and r.teacher_id = v_me),
     'lessons_published', cardinality(v_events),
     'lessons_held', (select count(*) from public.calendar_events e left join public.lesson_plans lp on lp.event_id = e.id
-                      where e.id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, lp.completed) = 'held'),
+                      where e.id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, e.start_time, e.end_time, lp.completed, v_now) = 'held'),
     'activities', jsonb_build_object(
       'assigned', cardinality(v_ids),
       'submitted', (select count(*) from public.student_activity_submissions s where s.student_id = p_student and s.activity_id = any(v_ids) and s.status in ('submitted', 'graded')),
@@ -1234,12 +1361,11 @@ begin
       'played', (select count(distinct t.game_id) from public.student_game_attempts t where t.student_id = p_student and t.teacher_id = v_me and t.status = 'completed'),
       'attempts', (select count(*) from public.student_game_attempts t where t.student_id = p_student and t.teacher_id = v_me and t.status = 'completed'),
       'results', coalesce((select jsonb_agg(jsonb_build_object('game_id', g.id, 'title', g.title, 'game_type', g.game_type,
-                                   'attempts', r.n, 'best_score', r.best, 'last_at', r.last_at) order by r.last_at desc)
+                                   'show_answers', coalesce((g.settings ->> 'show_answers')::boolean, false)) || r.st
+                                   order by r.st ->> 'last_at' desc)
                              from public.student_games g
-                             join lateral (select count(*) as n, max(t.score) as best, max(t.finished_at) as last_at
-                                             from public.student_game_attempts t
-                                            where t.game_id = g.id and t.student_id = p_student and t.status = 'completed') r on r.n > 0
-                            where g.teacher_id = v_me), '[]'::jsonb)),
+                             cross join lateral (select public.bloom_student_game_stats(g.id, p_student) as st) r
+                            where g.teacher_id = v_me and (r.st ->> 'attempts')::int > 0), '[]'::jsonb)),
     'materials', jsonb_build_object(
       'available', (select count(*) from public.bloom_student_visible_library(p_student, v_me)),
       'viewed', (select count(*) from public.student_library_views v where v.student_id = p_student and v.teacher_id = v_me)),
@@ -1247,7 +1373,7 @@ begin
                                 'lessons_published', (select count(*) from public.bloom_student_plan_events(pl.id) pe where pe.event_id = any(v_events)),
                                 'lessons_held', (select count(*) from public.bloom_student_plan_events(pl.id) pe
                                                    join public.calendar_events e on e.id = pe.event_id left join public.lesson_plans lp on lp.event_id = e.id
-                                                  where pe.event_id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, lp.completed) = 'held'))
+                                                  where pe.event_id = any(v_events) and public.bloom_student_lesson_state(e.status, e.date, e.start_time, e.end_time, lp.completed, v_now) = 'held'))
                                 order by pl.created_at)
                          from public.student_learning_plans pl
                         where pl.teacher_id = v_me
@@ -1264,7 +1390,9 @@ begin
     'public.bloom_student_visible_events(uuid, uuid)', 'public.bloom_student_visible_library(uuid, uuid)',
     'public.bloom_student_visible_games(uuid, uuid)', 'public.bloom_student_visible_plans(uuid, uuid)',
     'public.bloom_student_plan_events(uuid)', 'public.bloom_student_attendance(uuid, uuid)',
-    'public.bloom_student_lesson_summary(uuid, uuid, uuid)', 'public.bloom_student_attempt_result(uuid)',
+    'public.bloom_student_lesson_summary(uuid, uuid, uuid, timestamp)', 'public.bloom_student_attempt_result(uuid)',
+    'public.bloom_student_local_now(uuid)', 'public.bloom_student_game_stats(uuid, uuid)',
+    'public.bloom_student_game_publish_error(text, text, jsonb)',
     'public.bloom_student_game_build(text, text, jsonb, jsonb)', 'public.bloom_student_token()',
     'public.bloom_student_shuffle(jsonb)', 'public.bloom_student_plan_guard()', 'public.bloom_student_link_guard()',
     'public.bloom_student_game_set_guard()', 'public.bloom_student_game_guard()', 'public.bloom_student_game_delete_guard()',
@@ -1273,8 +1401,9 @@ begin
   end loop;
   -- Usadas em CHECK (quem grava precisa executar).
   foreach f in array array['public.bloom_student_valid_game_items(text, jsonb)', 'public.bloom_student_valid_game_settings(jsonb)',
-                           'public.bloom_student_game_compatible(text, text)', 'public.bloom_student_lesson_state(text, date, boolean)',
-                           'public.bloom_student_norm(text)'] loop
+                           'public.bloom_student_game_compatible(text, text)',
+                           'public.bloom_student_lesson_state(text, date, time, time, boolean, timestamp)',
+                           'public.bloom_student_lesson_end(date, time, time)', 'public.bloom_student_norm(text)'] loop
     execute format('revoke all on function %s from public, anon, bloom_student', f);
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;

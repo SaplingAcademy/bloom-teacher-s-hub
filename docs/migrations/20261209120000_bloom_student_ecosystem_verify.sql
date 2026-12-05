@@ -32,5 +32,21 @@ union all
 select 'exposicao_aluno', coalesce((select string_agg(kind || ' ' || object_name, ', ') from public.bloom_student_exposure()), '-'),
        case when exists (select 1 from public.bloom_student_exposure()) then 'EXPOSTO' else 'ok' end
 union all
+select 'fuso_professor', 'bloom_student_local_now / student_portal_lessons',
+       case when to_regprocedure('public.bloom_student_local_now(uuid)') is null then 'AUSENTE'
+            when position('current_date' in pg_get_functiondef('public.student_portal_lessons()'::regprocedure)) > 0 then 'USA_UTC'
+            else 'ok' end
+union all
+select 'jogo_publicado_travado', 'student_game_sets.items',
+       case when to_regprocedure('public.bloom_student_game_set_guard()') is null then 'AUSENTE'
+            when position('set_locked_published' in pg_get_functiondef('public.bloom_student_game_set_guard()'::regprocedure)) = 0 then 'SEM_TRAVA'
+            else 'ok' end
+union all
+select 'quiz_respostas_texto', 'quiz de pares exige 2 respostas em texto',
+       case when to_regprocedure('public.bloom_student_game_publish_error(text, text, jsonb)') is null then 'AUSENTE'
+            when public.bloom_student_game_publish_error('quiz', 'pairs',
+                   '[{"id":"a","term":"cat","image_url":"https://x.test/c.png"},{"id":"b","term":"dog","match":"cão"}]'::jsonb) is null then 'ACEITA_SEM_TEXTO'
+            else 'ok' end
+union all
 select 'portal_global', (select enabled::text from public.student_portal_settings limit 1),
        case when (select enabled from public.student_portal_settings limit 1) then 'LIGADO (conferir com o dono)' else 'ok' end;

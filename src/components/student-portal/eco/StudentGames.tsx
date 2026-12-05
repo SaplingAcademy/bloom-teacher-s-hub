@@ -56,9 +56,12 @@ export function StudentGames() {
                     {g.in_progress
                       ? t("studentEco.games.inProgress")
                       : g.attempts > 0
-                        ? tf("studentEco.games.bestScore", {
-                            score: Math.round(Number(g.best_score ?? 0)),
-                          })
+                        ? tf(
+                            g.best_with_answers
+                              ? "studentEco.games.bestAfterAnswers"
+                              : "studentEco.games.bestScore",
+                            { score: Math.round(Number(g.best_score ?? 0)) },
+                          )
                         : t("studentEco.games.notPlayed")}
                     {g.due_at
                       ? ` · ${tf("studentPortal.activities.due", { date: fmtDateTime(g.due_at) })}`
