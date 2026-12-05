@@ -6,13 +6,15 @@ import { Label } from "@/components/ui/label";
 import { useTurnstile } from "@/hooks/use-turnstile";
 import { supabase } from "@/lib/supabase";
 import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
-import { isStudentUser } from "@/lib/student-portal/activation";
+import { isStudentUser, studentEntrySession } from "@/lib/student-portal/activation";
 import { StudentAuthCard } from "./StudentAuthCard";
+import { TeacherSessionNotice } from "./TeacherSessionNotice";
 import { usePortalText, useStudentSession } from "./use-student-portal";
 
 export function StudentLogin() {
   const { t, lang } = usePortalText();
-  const { user, loading: sessionLoading, isStudent } = useStudentSession();
+  const { user, loading: sessionLoading } = useStudentSession();
+  const session = studentEntrySession(user, sessionLoading);
   const navigate = useNavigate();
   const turnstile = useTurnstile(readTurnstileSiteKey(), {
     action: "student_login",
@@ -23,7 +25,11 @@ export function StudentLogin() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!sessionLoading && user) return <Navigate to={isStudent ? "/aluno" : "/"} replace />;
+  // Aluno já conectado segue para o portal. Professor conectado NUNCA é levado ao Teacher's Hub
+  // a partir da tela do aluno: precisa sair antes de entrar como aluno.
+  if (session === "student") return <Navigate to="/aluno" replace />;
+  if (session === "teacher")
+    return <TeacherSessionNotice message={t("studentPortal.session.teacherLogin")} />;
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -35,8 +41,13 @@ export function StudentLogin() {
         withCaptcha({ email: email.trim(), password }, captchaToken),
       );
       if (signInError) throw signInError;
-      // Conta de professor entrou pelo portal do aluno: segue para o app do professor.
-      void navigate({ to: isStudentUser(data.user) ? "/aluno" : "/", replace: true });
+      // A tela do aluno só abre sessão de aluno: conta de professor é desconectada aqui mesmo.
+      if (!isStudentUser(data.user)) {
+        await supabase.auth.signOut();
+        setError(t("studentPortal.login.notStudent"));
+        return;
+      }
+      void navigate({ to: "/aluno", replace: true });
     } catch (err) {
       setError(isCaptchaError(err) ? t("authCaptcha.failed") : t("studentPortal.login.invalid"));
     } finally {
