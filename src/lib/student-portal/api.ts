@@ -21,7 +21,9 @@ export type LibraryCategory =
   | "grammar"
   | "games"
   | "videos"
-  | "useful_links";
+  | "useful_links"
+  | "audio"
+  | "study_guides";
 export type AnswerValue = string | number | boolean;
 export type Answers = Record<string, AnswerValue>;
 
@@ -39,7 +41,9 @@ export const LIBRARY_CATEGORIES: LibraryCategory[] = [
   "grammar",
   "games",
   "videos",
+  "audio",
   "useful_links",
+  "study_guides",
 ];
 export const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export const AGE_RANGES = ["kids", "teens", "adults", "all"] as const;
@@ -261,6 +265,10 @@ export interface TeacherLibraryItem {
   language: string | null;
   status: "draft" | "published" | "archived";
   audience: "assigned" | "all_my_students";
+  cover_image_url: string | null;
+  resource_type: "text" | "link" | "video" | "audio" | "study_guide" | "game_link";
+  estimated_minutes: number | null;
+  collection: string | null;
 }
 
 export const teacherPortalApi = {
@@ -341,7 +349,7 @@ export const teacherPortalApi = {
       await supabase
         .from("student_library_items")
         .select(
-          "id, title, description, category, content_type, url, body_text, cefr_level, age_range, skills, topic, language, status, audience",
+          "id, title, description, category, content_type, url, body_text, cefr_level, age_range, skills, topic, language, status, audience, cover_image_url, resource_type, estimated_minutes, collection",
         )
         .order("created_at", { ascending: false }),
     ) ?? [],
@@ -459,8 +467,11 @@ export const teacherPortalWrites = {
     unwrap(await supabase.from("student_activity_questions").delete().eq("id", id)),
   /** Sincroniza atribuições (aluno ou turma) sem recriar as que já existem. */
   syncAssignments: async (
-    table: "student_activity_assignments" | "student_library_assignments",
-    parentColumn: "activity_id" | "item_id",
+    table:
+      | "student_activity_assignments"
+      | "student_library_assignments"
+      | "student_game_assignments",
+    parentColumn: "activity_id" | "item_id" | "game_id",
     parentId: string,
     current: Array<Target & { id: string }>,
     wanted: Target[],

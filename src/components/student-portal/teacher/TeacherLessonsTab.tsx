@@ -161,7 +161,7 @@ export function TeacherLessonsTab() {
   );
 }
 
-function PublicationDialog({
+export function PublicationDialog({
   event,
   existing,
   plan,

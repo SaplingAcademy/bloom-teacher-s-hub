@@ -7,6 +7,8 @@ import {
   PortalLoading,
   StatusPill,
 } from "./PortalStates";
+import type { StudentEcoProgress } from "@/lib/student-portal/ecosystem";
+import { StudentEcoStats } from "./eco/StudentEcoStats";
 import { usePortalText, useStudentProgress } from "./use-student-portal";
 
 export function StudentProgress() {
@@ -51,7 +53,10 @@ export function StudentProgress() {
               />
             </div>
           )}
-          <p className="text-xs text-muted-foreground">{t("studentPortal.progress.note")}</p>
+          {"lessons_held" in progress.data && (
+            <StudentEcoStats data={progress.data as unknown as StudentEcoProgress} />
+          )}
+          <p className="text-xs text-muted-foreground">{t("studentEco.progress.note")}</p>
           <PortalCard>
             <h2 className="mb-4 font-outfit text-lg font-bold text-[#163020]">
               {t("studentPortal.progress.history")}

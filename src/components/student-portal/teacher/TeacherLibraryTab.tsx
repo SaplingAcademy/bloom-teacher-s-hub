@@ -59,6 +59,10 @@ const emptyDraft = (): Draft => ({
   language: null,
   status: "draft",
   audience: "assigned",
+  cover_image_url: null,
+  resource_type: "link",
+  estimated_minutes: null,
+  collection: null,
 });
 
 export function TeacherLibraryTab() {
@@ -102,6 +106,7 @@ export function TeacherLibraryTab() {
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{item.title}</span>
                   <span className="text-xs text-muted-foreground">
+                    {item.collection ? `${item.collection} · ` : ""}
                     {t(`studentPortal.library.categories.${item.category}`)}
                     {item.cefr_level ? ` · ${item.cefr_level}` : ""} ·{" "}
                     {t(`studentPortal.teacher.library.audience.${item.audience}`)}
@@ -155,6 +160,9 @@ function LibraryDialog({
       if (!draft.title.trim()) throw new Error("form:titleRequired");
       if (draft.content_type === "link" && !isSafeUrl(draft.url))
         throw new Error("form:urlInvalid");
+      if (draft.cover_image_url?.trim() && !isSafeUrl(draft.cover_image_url.trim()))
+        throw new Error("form:urlInvalid");
+      const minutes = draft.estimated_minutes ? Math.round(Number(draft.estimated_minutes)) : null;
       const values: Draft = {
         ...draft,
         status,
@@ -164,6 +172,15 @@ function LibraryDialog({
         description: draft.description?.trim() || null,
         topic: draft.topic?.trim() || null,
         language: draft.language?.trim() || null,
+        cover_image_url: draft.cover_image_url?.trim() || null,
+        collection: draft.collection?.trim() || null,
+        estimated_minutes: minutes && minutes >= 1 && minutes <= 600 ? minutes : null,
+        resource_type:
+          draft.content_type === "text"
+            ? "text"
+            : draft.resource_type === "text"
+              ? "link"
+              : draft.resource_type,
       };
       const itemId = await teacherPortalWrites.saveLibraryItem(id, values);
       await teacherPortalWrites.syncAssignments(
@@ -329,6 +346,61 @@ function LibraryDialog({
               value={draft.language ?? ""}
               onChange={(e) => set("language", e.target.value)}
             />
+          </div>
+          {draft.content_type === "link" && (
+            <div className="space-y-1.5">
+              <Label>{t("studentEco.teacher.library.resourceType")}</Label>
+              <Select
+                value={draft.resource_type}
+                onValueChange={(v) => set("resource_type", v as Draft["resource_type"])}
+              >
+                <SelectTrigger aria-label={t("studentEco.teacher.library.resourceType")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(["link", "video", "audio", "study_guide", "game_link"] as const).map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {t(`studentEco.library.resourceTypes.${r}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="lib-minutes">{t("studentEco.teacher.library.minutes")}</Label>
+            <Input
+              id="lib-minutes"
+              type="number"
+              min={1}
+              max={600}
+              value={draft.estimated_minutes ?? ""}
+              onChange={(e) =>
+                set("estimated_minutes", e.target.value ? Number(e.target.value) : null)
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lib-collection">{t("studentEco.teacher.library.collection")}</Label>
+            <Input
+              id="lib-collection"
+              maxLength={120}
+              value={draft.collection ?? ""}
+              onChange={(e) => set("collection", e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="lib-cover">{t("studentEco.teacher.library.cover")}</Label>
+            <Input
+              id="lib-cover"
+              type="url"
+              placeholder="https://"
+              value={draft.cover_image_url ?? ""}
+              onChange={(e) => set("cover_image_url", e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("studentEco.teacher.library.copyright")}
+            </p>
           </div>
           <fieldset className="space-y-2 sm:col-span-2">
             <legend className="text-sm font-medium">
