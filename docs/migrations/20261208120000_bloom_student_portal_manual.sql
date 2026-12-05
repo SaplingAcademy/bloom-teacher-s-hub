@@ -78,6 +78,18 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticator') then
     raise exception 'Bloom Student: papel authenticator (PostgREST) ausente';
   end if;
+  -- Supabase hospedado: o supautils só permite "GRANT <papel> TO authenticator" (papel reservado)
+  -- a quem tem os privilégios do papel privilegiado (supabase_privileged_role, do qual o postgres
+  -- é membro nas imagens atuais). Sem isso, aborta aqui com mensagem clara, antes de alterar algo.
+  if nullif(current_setting('supautils.privileged_role', true), '') is not null
+     and not exists (select 1 from pg_roles r where r.rolname = current_setting('supautils.privileged_role', true)
+                       and pg_has_role(current_user, r.oid, 'USAGE')) then
+    raise exception 'Bloom Student: % não tem os privilégios de % (supautils); não poderá conceder bloom_student ao authenticator. Rode no SQL Editor como postgres ou atualize o projeto antes de aplicar',
+      current_user, current_setting('supautils.privileged_role', true);
+  end if;
+  if not (select rolsuper or rolcreaterole from pg_roles where rolname = current_user) then
+    raise exception 'Bloom Student: % precisa de CREATEROLE para criar o papel bloom_student', current_user;
+  end if;
   -- Se o papel já existir, precisa ser exatamente o esperado: sem atributos e sem herdar outro papel.
   if exists (select 1 from pg_roles r where r.rolname = 'bloom_student'
                and (r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolcanlogin or r.rolreplication or r.rolbypassrls
@@ -117,7 +129,14 @@ begin
     create role bloom_student nologin noinherit;
   end if;
 end $$;
-grant bloom_student to authenticator;
+-- Postgres 16+: quem cria o papel (CREATEROLE) recebe ADMIN OPTION nele automaticamente, o que
+-- permite esta concessão; o supautils exige ainda o papel privilegiado (conferido acima).
+do $$
+begin
+  grant bloom_student to authenticator;
+exception when insufficient_privilege then
+  raise exception 'Bloom Student: sem permissão para "grant bloom_student to authenticator" (%). Nada foi alterado.', sqlerrm;
+end $$;
 grant usage on schema public to bloom_student;
 
 -- Aluno = claim role 'bloom_student', app_metadata.bloom_account = 'student' (só o service role

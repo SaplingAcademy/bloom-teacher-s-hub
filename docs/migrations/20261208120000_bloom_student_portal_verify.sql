@@ -9,7 +9,10 @@
 -- Antes de aplicar: "definer_publico" conta as RPCs SECURITY DEFINER de public executáveis por
 -- PUBLIC (serão convertidas) e "definer_sem_permissao" lista as que pertencem a outro dono
 -- (a migration aborta se o aluno puder executá-las). "schemas_api" mostra os schemas expostos
--- pelo PostgREST (pgrst.db_schemas), quando configurados no banco.
+-- pelo PostgREST (pgrst.db_schemas), quando configurados no banco. "pre_requisito" (antes de
+-- aplicar): o usuário precisa de CREATEROLE e dos privilégios do supautils.privileged_role, e
+-- "possivel_hook_de_token" lista funções que parecem um Custom Access Token Hook (se houver um
+-- ativo em Authentication → Hooks, ele precisa manter o claim role = 'bloom_student').
 -- Não devolve e-mails, códigos, IDs de pessoas nem corpos de funções.
 -- =========================================================================================
 with
@@ -105,6 +108,30 @@ union all
 select 6, 'papel_aluno', 'funcoes_convertidas',
        case when to_regclass('public.bloom_student_public_execute_backup') is null then '-'
             else regexp_replace(query_to_xml('select count(*) as n from public.bloom_student_public_execute_backup', false, false, '')::text, '^.*<n>([0-9]+)</n>.*$', '\1') end
+union all
+-- Pré-requisitos da concessão bloom_student → authenticator no Supabase hospedado (ver migration).
+select 0, 'pre_requisito', 'servidor_e_papel',
+       format('versao=%s | usuario=%s | createrole=%s | supautils.privileged_role=%s | usuario_privilegiado=%s',
+              current_setting('server_version'), current_user,
+              (select rolsuper or rolcreaterole from pg_roles where rolname = current_user),
+              coalesce(nullif(current_setting('supautils.privileged_role', true), ''), '-'),
+              coalesce((select pg_has_role(current_user, r.oid, 'USAGE')::text from pg_roles r
+                         where r.rolname = current_setting('supautils.privileged_role', true)), '-'))
+union all
+select 0, 'pre_requisito', 'authenticator_reservado',
+       coalesce((select x from unnest(string_to_array(replace(current_setting('supautils.reserved_roles', true), ' ', ''), ',')) x
+                  where x like 'authenticator%' limit 1), '-')
+       || ' (com * o papel privilegiado pode conceder papéis ao authenticator)'
+union all
+-- Um Custom Access Token Hook pode reescrever o claim role: precisa preservar "bloom_student".
+select 0, 'pre_requisito', 'possivel_hook_de_token',
+       coalesce((select string_agg(p.oid::regprocedure::text, ', ')
+                   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname not in ('pg_catalog', 'information_schema', 'auth', 'storage', 'extensions', 'graphql', 'graphql_public', 'realtime', 'vault', 'pgsodium')
+                    and p.pronargs = 1 and p.proargtypes[0] = 'jsonb'::regtype and p.prorettype = 'jsonb'::regtype
+                    and to_regrole('supabase_auth_admin') is not null
+                    and has_function_privilege('supabase_auth_admin', p.oid, 'EXECUTE')
+                    and not has_function_privilege('anon', p.oid, 'EXECUTE')), '-')
 union all
 select 7, 'schemas_api', 'pgrst.db_schemas',
        coalesce((select string_agg(substr(c, length('pgrst.db_schemas=') + 1), ' ')

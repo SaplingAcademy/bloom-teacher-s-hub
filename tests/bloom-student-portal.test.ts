@@ -255,6 +255,9 @@ describe("Bloom Student: isolamento por papel próprio", () => {
     );
     expect(migration).toContain("from public.bloom_student_exposure()");
     expect(migration).toContain("create role bloom_student nologin noinherit");
+    // Supabase hospedado: pré-checagem do supautils/CREATEROLE antes de qualquer alteração
+    expect(migration).toContain("current_setting('supautils.privileged_role', true)");
+    expect(migration).toContain("precisa de CREATEROLE");
   });
 
   it("detecta função SECURITY DEFINER nova sem revogar PUBLIC", () => {
