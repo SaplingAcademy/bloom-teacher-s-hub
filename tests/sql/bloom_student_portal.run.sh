@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testes LOCAIS do Bloom Student (20261208120000). Cria um Postgres descartável, aplica a cadeia
+# Testes LOCAIS do Bloom Student (20261208120000 e ecossistema 20261209120000). Cria um Postgres descartável, aplica a cadeia
 # de planos/cobrança, o bloqueio de gravações, a migration do portal (duas vezes), os testes,
 # o rollback (duas vezes) e os testes de rollback. NUNCA aponta para o Supabase.
 # Uso: tests/sql/bloom_student_portal.run.sh   Saída: linhas OK/FAIL; código 1 se houver FAIL.
@@ -44,6 +44,16 @@ OUT="$WORK/out"
 {
   psql_file "${TEST_FILE:-$T/bloom_student_portal.test.sql}"
   psql_file "$M/20261208120000_bloom_student_portal_verify.sql" | sed 's/^/VERIFY /' | grep -E 'resumo|auth_trigger|guarda|papel_aluno|schemas_api|pre_requisito' || true
+  # ecossistema (20261209120000) sobre o portal já testado: aplica duas vezes, testa, desfaz duas vezes
+  for f in "$T/bloom_student_ecosystem.seed.sql" "$M/20261209120000_bloom_student_ecosystem_manual.sql" \
+           "$M/20261209120000_bloom_student_ecosystem_manual.sql"; do
+    psql_file "$f" >/dev/null 2>"$WORK/err" || { echo "ERRO ao aplicar $(basename "$f")"; cat "$WORK/err"; }
+  done
+  psql_file "$T/bloom_student_ecosystem.test.sql"
+  psql_file "$M/20261209120000_bloom_student_ecosystem_verify.sql" | sed 's/^/VERIFY-ECO /'
+  psql_file "$M/20261209120000_bloom_student_ecosystem_rollback.sql" >/dev/null 2>&1
+  psql_file "$M/20261209120000_bloom_student_ecosystem_rollback.sql" >/dev/null 2>&1
+  psql_file "$T/bloom_student_ecosystem.rollback.test.sql"
   psql_file "$M/20261208120000_bloom_student_portal_rollback.sql" >/dev/null 2>&1
   psql_file "$M/20261208120000_bloom_student_portal_rollback.sql" >/dev/null 2>&1
   psql_file "$T/bloom_student_portal.rollback.test.sql"
