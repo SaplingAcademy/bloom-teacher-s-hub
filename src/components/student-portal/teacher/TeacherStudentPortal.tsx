@@ -1,11 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, CalendarDays, KeyRound, ListChecks, Lock } from "lucide-react";
+import {
+  BookOpen,
+  CalendarDays,
+  Gamepad2,
+  KeyRound,
+  ListChecks,
+  Lock,
+  Map as MapIcon,
+  Sprout,
+} from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { teacherPortalApi } from "@/lib/student-portal/api";
 import { usePortalText } from "../use-student-portal";
 import { TeacherAccessTab } from "./TeacherAccessTab";
 import { TeacherActivitiesTab } from "./TeacherActivitiesTab";
+import { TeacherGamesTab } from "./TeacherGamesTab";
+import { TeacherPlansTab } from "./TeacherPlansTab";
+import { TeacherProgressTab } from "./TeacherProgressTab";
 import { TeacherLessonsTab } from "./TeacherLessonsTab";
 import { TeacherLibraryTab } from "./TeacherLibraryTab";
 import { teacherKeys, useTeacherId } from "./shared";
@@ -46,6 +58,10 @@ export function TeacherStudentPortal() {
                 <KeyRound className="mr-1.5 h-4 w-4" aria-hidden />
                 {t("studentPortal.teacher.tabs.access")}
               </TabsTrigger>
+              <TabsTrigger value="plans">
+                <MapIcon className="mr-1.5 h-4 w-4" aria-hidden />
+                {t("studentEco.teacher.tabs.plans")}
+              </TabsTrigger>
               <TabsTrigger value="lessons">
                 <CalendarDays className="mr-1.5 h-4 w-4" aria-hidden />
                 {t("studentPortal.teacher.tabs.lessons")}
@@ -54,13 +70,24 @@ export function TeacherStudentPortal() {
                 <ListChecks className="mr-1.5 h-4 w-4" aria-hidden />
                 {t("studentPortal.teacher.tabs.activities")}
               </TabsTrigger>
+              <TabsTrigger value="games">
+                <Gamepad2 className="mr-1.5 h-4 w-4" aria-hidden />
+                {t("studentEco.teacher.tabs.games")}
+              </TabsTrigger>
               <TabsTrigger value="library">
                 <BookOpen className="mr-1.5 h-4 w-4" aria-hidden />
                 {t("studentPortal.teacher.tabs.library")}
               </TabsTrigger>
+              <TabsTrigger value="progress">
+                <Sprout className="mr-1.5 h-4 w-4" aria-hidden />
+                {t("studentEco.teacher.tabs.progress")}
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="access" className="pt-4">
               <TeacherAccessTab />
+            </TabsContent>
+            <TabsContent value="plans" className="pt-4">
+              <TeacherPlansTab />
             </TabsContent>
             <TabsContent value="lessons" className="pt-4">
               <TeacherLessonsTab />
@@ -68,8 +95,14 @@ export function TeacherStudentPortal() {
             <TabsContent value="activities" className="pt-4">
               <TeacherActivitiesTab />
             </TabsContent>
+            <TabsContent value="games" className="pt-4">
+              <TeacherGamesTab />
+            </TabsContent>
             <TabsContent value="library" className="pt-4">
               <TeacherLibraryTab />
+            </TabsContent>
+            <TabsContent value="progress" className="pt-4">
+              <TeacherProgressTab />
             </TabsContent>
           </Tabs>
         </>

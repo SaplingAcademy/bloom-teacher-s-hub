@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { BookOpen, CalendarDays, Home, ListChecks, LogOut, Sprout } from "lucide-react";
+import { BookOpen, CalendarDays, Gamepad2, Home, ListChecks, LogOut, Sprout } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { usePortalText, useStudentMe, useStudentSession } from "./use-student-portal";
@@ -9,6 +9,7 @@ const NAV = [
   { to: "/aluno", key: "home", icon: Home, exact: true },
   { to: "/aluno/aulas", key: "lessons", icon: CalendarDays },
   { to: "/aluno/atividades", key: "activities", icon: ListChecks },
+  { to: "/aluno/jogos", key: "games", icon: Gamepad2 },
   { to: "/aluno/biblioteca", key: "library", icon: BookOpen },
   { to: "/aluno/progresso", key: "progress", icon: Sprout },
 ] as const;
@@ -99,7 +100,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
         aria-label={t("studentPortal.nav.main")}
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[#163020]/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-5">
+        <ul className="mx-auto grid max-w-lg grid-cols-6">
           {NAV.map((item) => {
             const active = isActive(pathname, item.to, "exact" in item ? item.exact : false);
             const Icon = item.icon;
@@ -109,7 +110,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
                   to={item.to}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold",
+                    "flex flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold sm:text-[11px]",
                     active ? "text-[#163020]" : "text-muted-foreground",
                   )}
                 >
