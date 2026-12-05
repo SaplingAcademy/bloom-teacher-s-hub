@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 
 import { uiTranslations } from "../src/lib/i18n-ui";
-import { ecoErrorKey } from "../src/lib/student-portal/ecosystem";
+import { ecoErrorKey, summarizeAttempts } from "../src/lib/student-portal/ecosystem";
 import {
   buildGame,
   checkResponse,
@@ -16,6 +16,7 @@ import {
   isCompatible,
   localEngine,
   minItems,
+  publishError,
   validateItems,
   type ItemsPayload,
   type MatchingPayload,
@@ -186,6 +187,67 @@ describe("Bloom Games — motor", () => {
   });
 });
 
+describe("Bloom Games — revisão (quiz com imagens, gabarito e tentativas)", () => {
+  const PICS: PairItem[] = [
+    { id: "cat", term: "Cat", image_url: "https://img.test/cat.png" },
+    { id: "dog", term: "Dog", image_url: "https://img.test/dog.png" },
+    { id: "bird", term: "Bird", match: "Pássaro" },
+    { id: "cow", term: "Cow", match: "vaca" },
+    { id: "ox", term: "Ox", match: " Vaca " },
+  ];
+  it("quiz de pares exige duas respostas em texto diferentes; outros formatos não mudam", () => {
+    expect(
+      publishError(
+        "quiz",
+        "pairs",
+        PICS.filter((p) => p.id !== "bird"),
+      ),
+    ).toBe("quizNeedsTextAnswers");
+    expect(publishError("quiz", "pairs", PICS.slice(0, 2))).toBe("quizNeedsTextAnswers");
+    expect(publishError("quiz", "pairs", PICS)).toBeNull();
+    expect(publishError("memory", "pairs", PICS.slice(0, 2))).toBeNull();
+    expect(publishError("matching", "pairs", PICS.slice(0, 1))).toBe("notEnoughItems");
+    expect(publishError("word_order", "pairs", PICS)).toBe("incompatible");
+    expect(publishError("quiz", "pairs", PAIRS)).toBeNull();
+  });
+  it("quiz usa só pares com texto, sem alternativas vazias, repetidas ou com espaços", () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const g = buildGame("quiz", "pairs", PICS, {}, seeded(seed));
+      const rounds = (g.payload as ItemsPayload).items as QuizRound[];
+      expect(g.total).toBe(3);
+      for (const r of rounds) {
+        expect(r.options.length).toBeGreaterThanOrEqual(2);
+        expect(r.options.every((o) => o.length > 0 && o === o.trim())).toBe(true);
+        expect(new Set(r.options.map((o) => o.toLowerCase())).size).toBe(r.options.length);
+        expect(typeof g.key[r.id]).toBe("number");
+        expect(r.options[g.key[r.id] as number]).toBe(String(g.review[r.id].answer));
+      }
+    }
+    expect(buildGame("quiz", "pairs", PICS.slice(0, 3), {}, seeded()).total).toBe(0);
+    expect(buildGame("memory", "pairs", PICS, {}, seeded()).total).toBe(5);
+  });
+  it("resumo de tentativas: primeira, última, melhor e melhor depois do gabarito", () => {
+    const a = (attempt_no: number, score: number, answers_known: boolean) => ({
+      attempt_no,
+      status: "completed" as const,
+      score,
+      answers_known,
+      finished_at: `2026-12-0${attempt_no}T10:00:00Z`,
+    });
+    expect(summarizeAttempts([a(1, 40, false), a(2, 100, true), a(3, 70, true)])).toEqual({
+      attempts: 3,
+      first: 40,
+      last: 70,
+      best: 100,
+      bestWithAnswers: true,
+    });
+    expect(summarizeAttempts([a(1, 90, false), a(2, 90, true)]).bestWithAnswers).toBe(false);
+    expect(
+      summarizeAttempts([{ ...a(1, 0, false), status: "in_progress" as const }]).attempts,
+    ).toBe(0);
+  });
+});
+
 describe("Ecossistema — erros e textos", () => {
   it("códigos SQL viram chaves estáveis", () => {
     expect(ecoErrorKey(new Error("no_attempts_left"))).toBe("no_attempts_left");
@@ -278,6 +340,20 @@ describe("Ecossistema — migration", () => {
     "utf8",
   );
   const tables = [...sql.matchAll(/create table if not exists public\.(\w+)/g)].map((m) => m[1]);
+
+  it("revisão: gabarito desligado por padrão, conjunto travado, fuso do professor", () => {
+    expect(sql).toContain("coalesce((g.settings ->> 'show_answers')::boolean, false)");
+    expect(sql).not.toMatch(/show_answers'\)::boolean, true\)/);
+    expect(sql).toContain("raise exception 'set_locked_published'");
+    expect(sql).toContain(
+      "public.bloom_student_game_publish_error(new.game_type, s.kind, s.items)",
+    );
+    // datas locais nunca comparadas com o current_date (UTC) do banco
+    expect(sql.replace(/--.*$/gm, "")).not.toMatch(/current_date/);
+    expect(sql).toContain("now() at time zone coalesce(v_tz, 'America/Sao_Paulo')");
+    expect(rollback).toContain("drop function if exists public.bloom_student_game_publish_error");
+    expect(rollback).toMatch(/create or replace function public\.student_portal_lessons\(\)/);
+  });
 
   it("toda tabela nova é isolada do aluno, classificada no bloqueio e removida no rollback", () => {
     expect(tables).toHaveLength(10);

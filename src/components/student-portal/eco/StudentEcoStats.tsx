@@ -51,6 +51,9 @@ export function StudentEcoStats({ data }: { data: StudentEcoProgress }) {
                   last: Math.round(Number(r.last_score ?? 0)),
                   date: fmtDate(r.last_at),
                 })}
+                {r.attempts > 1 &&
+                  ` · ${tf("studentEco.games.firstScore", { score: Math.round(Number(r.first_score ?? 0)) })}`}
+                {r.best_with_answers && ` · ${t("studentEco.teacher.games.afterAnswers")}`}
               </p>
             </li>
           ))}

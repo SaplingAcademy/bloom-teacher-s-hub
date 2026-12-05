@@ -185,7 +185,7 @@ select pg_temp.t($$insert into public.student_game_sets (title, kind, items) val
 select pg_temp.expect(pg_temp.t($$insert into public.student_game_sets (title, kind, items) values ('x', 'questions', '[{"id":"q1","prompt":"?","options":["a","a"],"correct":0}]')$$) like '23514:%'
   and pg_temp.t($$insert into public.student_game_sets (title, kind, items) values ('x', 'pairs', '[{"id":"a b","term":"x","match":"y"}]')$$) like '23514:%',
   'Conjunto inválido recusado (opções repetidas, id inseguro)');
-select pg_temp.t(format($$insert into public.student_games (set_id, game_type, title, settings) values (%L, 'quiz', 'Food quiz', '{"max_attempts":2}') returning id$$, :'set_a')) as game_q \gset
+select pg_temp.t(format($$insert into public.student_games (set_id, game_type, title, settings) values (%L, 'quiz', 'Food quiz', '{"max_attempts":2,"show_answers":true}') returning id$$, :'set_a')) as game_q \gset
 select pg_temp.t(format($$insert into public.student_games (set_id, game_type, title) values (%L, 'memory', 'Food memory') returning id$$, :'set_a')) as game_m \gset
 select pg_temp.t(format($$insert into public.student_games (set_id, game_type, title) values (%L, 'unscramble', 'Food letters') returning id$$, :'set_a')) as game_u \gset
 select pg_temp.expect(pg_temp.t(format($$insert into public.student_games (set_id, game_type, title) values (%L, 'word_order', 'x') returning id$$, :'set_a')) ~ '^[0-9a-f-]{36}$'
@@ -282,6 +282,131 @@ select pg_temp.expect(pg_temp.s('e1', $$insert into public.student_library_saves
   and pg_temp.s('e1', $$select count(*)::text from public.student_games$$) like '42501:%'
   and pg_temp.s('e1', $$select count(*)::text from public.student_learning_plans$$) like '42501:%',
   'Aluno sem acesso direto a tabelas do ecossistema');
+\echo '--- Revisão: gabarito, tentativas, jogos publicados, quiz com imagens, fuso'
+-- gabarito desligado por padrão: memória (sem configuração) conclui sem revisão
+select pg_temp.s('e2', format('select public.student_portal_game_finish(%L)::text', :'att_m')) as fin_m \gset
+select pg_temp.expect((:'fin_m')::jsonb -> 'review' = 'null'::jsonb and (:'fin_m')::jsonb ->> 'status' = 'completed'
+  and pg_temp.s('e2', format('select public.student_portal_game(%L) ->> %L', :'game_m', 'show_answers')) = 'false',
+  'Gabarito desligado por padrão (show_answers = false): conclusão sem revisão');
+select pg_temp.expect(pg_temp.t(format($$select string_agg(answers_known::text || '/' || answers_revealed::text, ',' order by attempt_no) from public.student_game_attempts where game_id = %L$$, :'game_q')) = 'false/true,true/true',
+  'Tentativa iniciada depois de ver o gabarito fica marcada (answers_known); a primeira não');
+select pg_temp.s('e1', format($$select (select x from jsonb_array_elements(public.student_portal_games()) x where x ->> 'game_id' = %L)::text$$, :'game_q')) as st_q \gset
+select pg_temp.expect((:'st_q')::jsonb ->> 'attempts' = '2' and (:'st_q')::jsonb ->> 'first_score' = '25.00'
+  and (:'st_q')::jsonb ->> 'last_score' = '0.00' and (:'st_q')::jsonb ->> 'best_score' = '25.00'
+  and (:'st_q')::jsonb ->> 'best_with_answers' = 'false' and (:'st_q')::jsonb ->> 'show_answers' = 'true',
+  'Aluno: primeira, última e melhor nota e número de tentativas');
+-- verdadeiro/falso com gabarito liberado e tentativas ilimitadas: melhor nota depois do gabarito fica marcada
+select pg_temp.t($$insert into public.student_game_sets (title, kind, items) values ('TF', 'statements',
+  '[{"id":"s1","text":"Sky is blue","value":true},{"id":"s2","text":"Fish fly","value":false}]') returning id$$) as set_tf \gset
+select pg_temp.t(format($$insert into public.student_games (set_id, game_type, title, settings) values (%L, 'true_false', 'TF', '{"show_answers":true}') returning id$$, :'set_tf')) as game_tf \gset
+select pg_temp.t(format($$update public.student_games set status = 'published' where id = %L$$, :'game_tf')) as ignore \gset
+select pg_temp.t(format($$insert into public.student_game_assignments (game_id, student_id) values (%L, '00000000-0000-0000-0000-00000000006a')$$, :'game_tf')) as ignore \gset
+select pg_temp.s('e1', format('select public.student_portal_game_start(%L) ->> %L', :'game_tf', 'attempt_id')) as tf1 \gset
+select pg_temp.s('e1', format('select public.student_portal_game_finish(%L)::text', :'tf1')) as tf1_fin \gset
+select pg_temp.s('e1', format('select public.student_portal_game_start(%L) ->> %L', :'game_tf', 'attempt_id')) as tf2 \gset
+do $$
+declare k text; v text; r text; a uuid := (select id from public.student_game_attempts where status = 'in_progress' and attempt_no = 2
+                                             and game_id in (select id from public.student_games where game_type = 'true_false'));
+begin
+  for k, v in select e.key, e.value from public.student_game_attempts t, jsonb_each_text(t.state -> 'key') e where t.id = a loop
+    r := pg_temp.s('e1', format('select public.student_portal_game_answer(%L, %L, %L)::text', a, k, json_build_object('value', v::boolean)));
+  end loop;
+end $$;
+select pg_temp.s('e1', format('select public.student_portal_game_finish(%L)::text', :'tf2')) as tf2_fin \gset
+select pg_temp.t($$select (select x from jsonb_array_elements(public.student_portal_teacher_progress('00000000-0000-0000-0000-00000000006a') -> 'games' -> 'results') x
+                     where x ->> 'game_type' = 'true_false')::text$$) as tp_tf \gset
+select pg_temp.expect(jsonb_array_length((:'tf1_fin')::jsonb -> 'review') = 2 and (:'tf2_fin')::jsonb ->> 'score' = '100.00'
+  and (:'tf2_fin')::jsonb ->> 'answers_known' = 'true'
+  and (:'tp_tf')::jsonb ->> 'first_score' = '0.00' and (:'tp_tf')::jsonb ->> 'last_score' = '100.00'
+  and (:'tp_tf')::jsonb ->> 'best_score' = '100.00' and (:'tp_tf')::jsonb ->> 'attempts' = '2'
+  and (:'tp_tf')::jsonb ->> 'best_with_answers' = 'true',
+  'Professora: primeira (0), última e melhor (100) e tentativas; melhor nota marcada como obtida depois do gabarito');
+-- show_answers pode mudar no jogo publicado; o resto da configuração continua travado
+select pg_temp.expect(pg_temp.t(format($$update public.student_games set settings = settings || '{"show_answers":false}' where id = %L$$, :'game_q')) = 'ok'
+  and pg_temp.t(format($$update public.student_games set settings = settings || '{"max_attempts":5}' where id = %L$$, :'game_q')) like '42501:game_locked%'
+  and pg_temp.s('e1', format('select public.student_portal_game_attempt(%L) -> %L', :'att_q', 'review')) = 'null',
+  'Professora liga/desliga o gabarito do jogo publicado; demais configurações travadas');
+-- itens do conjunto travados enquanto houver jogo publicado que dependa dele
+select pg_temp.expect(pg_temp.t(format($$update public.student_game_sets set items = items || '[{"id":"tea","term":"Tea","match":"Chá"}]' where id = %L$$, :'set_a')) like '42501:set_locked_published%'
+  and pg_temp.t(format($$update public.student_game_sets set items = '[]' where id = %L$$, :'set_tf')) like '42501:set_locked_published%'
+  and pg_temp.t(format($$update public.student_game_sets set title = 'Food (A1)' where id = %L$$, :'set_a')) = 'ok',
+  'Itens do conjunto travados com jogo publicado (título pode mudar)');
+select pg_temp.t(format($$update public.student_games set status = 'unpublished' where id in (%L, %L)$$, :'game_q', :'game_m')) as ignore \gset
+select pg_temp.expect(pg_temp.t(format($$update public.student_game_sets set items = items || '[{"id":"tea","term":"Tea","match":"Chá"}]' where id = %L$$, :'set_a')) = 'ok'
+  and pg_temp.t(format($$select string_agg(score::text, ',' order by attempt_no) from public.student_game_attempts where game_id = %L$$, :'game_q')) = '25.00,0.00'
+  and pg_temp.t(format($$update public.student_games set status = 'published' where id = %L$$, :'game_q')) = 'ok',
+  'Despublicados os jogos, o conjunto volta a ser editável; tentativas preservadas; republicar valida de novo');
+-- quiz de pares só com imagem: sem alternativas vazias
+select pg_temp.t($$insert into public.student_game_sets (title, kind, items) values ('Pics', 'pairs',
+  '[{"id":"p1","term":"Cat","image_url":"https://img.test/cat.png"},{"id":"p2","term":"Dog","image_url":"https://img.test/dog.png"},
+    {"id":"p3","term":"Bird","match":"Pássaro"},{"id":"p4","term":"Cow","match":"vaca"},{"id":"p5","term":"Ox","match":" Vaca "}]') returning id$$) as set_pic \gset
+select pg_temp.t(format($$insert into public.student_games (set_id, game_type, title) values (%L, 'quiz', 'Pics quiz') returning id$$, :'set_pic')) as game_pq \gset
+select pg_temp.t(format($$insert into public.student_games (set_id, game_type, title) values (%L, 'memory', 'Pics memory') returning id$$, :'set_pic')) as game_pm \gset
+select pg_temp.expect(pg_temp.t(format($$update public.student_game_sets set items = '[{"id":"p1","term":"Cat","image_url":"https://img.test/cat.png"},{"id":"p3","term":"Bird","match":"Pássaro"},{"id":"p4","term":"Cow","match":"vaca"},{"id":"p5","term":"Ox","match":"VACA"}]' where id = %L$$, :'set_pic')) = 'ok'
+  and pg_temp.t(format($$update public.student_game_sets set items = '[{"id":"p1","term":"Cat","image_url":"https://img.test/cat.png"},{"id":"p2","term":"Dog","image_url":"https://img.test/dog.png"},{"id":"p4","term":"Cow","match":"vaca"},{"id":"p5","term":"Ox","match":" Vaca "}]' where id = %L$$, :'set_pic')) = 'ok'
+  and pg_temp.t(format($$update public.student_games set status = 'published' where id = %L$$, :'game_pq')) like '22023:game_quiz_needs_text_answers%'
+  and pg_temp.t(format($$update public.student_games set status = 'published' where id = %L$$, :'game_pm')) = 'ok',
+  'Quiz sem duas respostas em texto diferentes não publica; memória com o mesmo conjunto publica');
+select pg_temp.t(format($$update public.student_games set status = 'unpublished' where id = %L$$, :'game_pm')) as ignore \gset
+select pg_temp.t(format($$update public.student_game_sets set items = '[{"id":"p1","term":"Cat","image_url":"https://img.test/cat.png"},{"id":"p2","term":"Dog","image_url":"https://img.test/dog.png"},{"id":"p3","term":"Bird","match":"Pássaro"},{"id":"p4","term":"Cow","match":"vaca"},{"id":"p5","term":"Ox","match":" Vaca "}]' where id = %L$$, :'set_pic')) as ignore \gset
+select pg_temp.t(format($$update public.student_games set status = 'published' where id in (%L, %L)$$, :'game_pq', :'game_pm')) as ignore \gset
+select pg_temp.t(format($$insert into public.student_game_assignments (game_id, student_id) values (%L, '00000000-0000-0000-0000-00000000006a'), (%L, '00000000-0000-0000-0000-00000000006a')$$, :'game_pq', :'game_pm')) as ignore \gset
+select pg_temp.s('e1', format('select public.student_portal_game_start(%L)::text', :'game_pq')) as start_pq \gset
+select pg_temp.expect((:'start_pq')::jsonb ->> 'total' = '3'
+  and not exists (select 1 from jsonb_array_elements((:'start_pq')::jsonb -> 'payload' -> 'items') q, jsonb_array_elements(q -> 'options') o
+                   where jsonb_typeof(o) <> 'string' or btrim(o #>> '{}') = '')
+  and not exists (select 1 from jsonb_array_elements((:'start_pq')::jsonb -> 'payload' -> 'items') q
+                   where (select count(distinct lower(btrim(o))) from jsonb_array_elements_text(q -> 'options') o) <> jsonb_array_length(q -> 'options')
+                      or jsonb_array_length(q -> 'options') < 2)
+  and (select bool_and(jsonb_typeof(v) = 'number') from public.student_game_attempts a, jsonb_each(a.state -> 'key') e(k, v) where a.game_id = :'game_pq')
+  and not exists (select 1 from jsonb_array_elements((:'start_pq')::jsonb -> 'payload' -> 'items') q, jsonb_array_elements_text(q -> 'options') o where o <> btrim(o)),
+  'Quiz usa só pares com texto (3 de 5), sem alternativas vazias ou repetidas e com gabarito válido');
+select pg_temp.expect(jsonb_array_length((pg_temp.s('e1', format('select public.student_portal_game_start(%L)::text', :'game_pm')))::jsonb -> 'payload' -> 'cards') = 10,
+  'Memória com o mesmo conjunto continua usando todos os pares (inclusive imagens)');
+-- bloqueio por assinatura ligado: aluno continua jogando; professora sem assinatura não grava conteúdo de jogos
+update public.billing_settings set enforce_write_block = true;
+update public.teacher_subscriptions set requires_subscription = true, plan = 'free' where teacher_id = pg_temp.u('c2')::uuid;
+select pg_temp.s('e1', format('select public.student_portal_game_start(%L) ->> %L', :'game_tf', 'attempt_id')) as tf3 \gset
+select pg_temp.expect(:'tf3' ~ '^[0-9a-f-]{36}$'
+  and pg_temp.s('e1', format('select public.student_portal_game_finish(%L) ->> %L', :'tf3', 'answers_known')) = 'true'
+  and pg_temp.val('c2', false, $$insert into public.student_game_sets (title, kind, items) values ('x', 'statements', '[{"id":"a","text":"x","value":true}]')$$) like '42501:ACCESS_SUBSCRIPTION_REQUIRED%'
+  and pg_temp.t(format($$update public.student_games set settings = settings || '{"show_answers":true}' where id = %L returning 'ok'$$, :'game_q')) = 'ok',
+  'Bloqueio por assinatura ligado: aluno joga (tentativas isentas); professora sem assinatura bloqueada; com acesso continua');
+update public.billing_settings set enforce_write_block = false;
+update public.teacher_subscriptions set requires_subscription = false, plan = 'pro' where teacher_id = pg_temp.u('c2')::uuid;
+-- fuso do professor: aula acontecendo agora no horário de São Paulo
+update public.profiles set timezone = 'America/Sao_Paulo' where id = pg_temp.u('c1')::uuid;
+update public.calendar_events set date = ((now() at time zone 'America/Sao_Paulo') - interval '30 minutes')::date,
+       start_time = ((now() at time zone 'America/Sao_Paulo') - interval '30 minutes')::time,
+       end_time = ((now() at time zone 'America/Sao_Paulo') + interval '30 minutes')::time,
+       location_link = 'https://meet.test/aula'
+ where id = pg_temp.u('d3')::uuid;
+select pg_temp.expect(pg_temp.s('e1', $$select public.student_portal_lesson('00000000-0000-0000-0000-0000000000d3') ->> 'state'$$) = 'upcoming'
+  and pg_temp.s('e1', $$select public.student_portal_lesson('00000000-0000-0000-0000-0000000000d3') ->> 'location_link'$$) = 'https://meet.test/aula'
+  and pg_temp.s('e1', $$select location_link from public.student_portal_lessons() where event_id = '00000000-0000-0000-0000-0000000000d3'$$) = 'https://meet.test/aula',
+  'Aula em andamento no fuso do professor: "próxima" e com link (jornada e lista antiga)');
+update public.profiles set timezone = 'Asia/Tokyo' where id = pg_temp.u('c1')::uuid;
+select pg_temp.expect(pg_temp.s('e1', $$select public.student_portal_lesson('00000000-0000-0000-0000-0000000000d3') ->> 'state'$$) = 'not_confirmed'
+  and pg_temp.s('e1', $$select coalesce(public.student_portal_lesson('00000000-0000-0000-0000-0000000000d3') ->> 'location_link', 'sem')$$) = 'sem'
+  and pg_temp.s('e1', $$select coalesce(location_link, 'sem') from public.student_portal_lessons() where event_id = '00000000-0000-0000-0000-0000000000d3'$$) = 'sem',
+  'Mesmo horário lido em outro fuso do professor (12 h à frente): aula já terminou, sem link');
+update public.profiles set timezone = 'Marte/Base' where id = pg_temp.u('c1')::uuid;
+select pg_temp.expect(pg_temp.s('e1', $$select public.student_portal_lesson('00000000-0000-0000-0000-0000000000d3') ->> 'state'$$) = 'upcoming',
+  'Fuso inválido no perfil: usa America/Sao_Paulo (sem erro)');
+select pg_temp.expect(public.bloom_student_lesson_state('Scheduled', '2026-12-05', '21:00', '22:00', false, '2026-12-05 21:30') = 'upcoming'
+  and public.bloom_student_lesson_state('Scheduled', '2026-12-05', '21:00', '22:00', false, '2026-12-05 22:01') = 'not_confirmed'
+  and public.bloom_student_lesson_state('Scheduled', '2026-12-05', '23:30', '00:30', false, '2026-12-06 00:10') = 'upcoming'
+  and public.bloom_student_lesson_state('Scheduled', '2026-12-05', '23:30', '00:30', false, '2026-12-06 00:31') = 'not_confirmed'
+  and public.bloom_student_lesson_state('Scheduled', '2026-12-05', '10:00', null, false, '2026-12-05 23:59') = 'upcoming'
+  and public.bloom_student_lesson_state('Scheduled', '2026-12-05', '10:00', null, false, '2026-12-06 00:00') = 'not_confirmed'
+  and public.bloom_student_lesson_state('Completed', '2026-12-09', '10:00', '11:00', false, '2026-12-05 10:00') = 'held'
+  and public.bloom_student_lesson_state('Scheduled', '2026-12-05', '10:00', '11:00', true, '2026-12-05 10:30') = 'held'
+  and public.bloom_student_lesson_state('Cancelled', '2026-12-09', '10:00', '11:00', false, '2026-12-05 10:00') = 'cancelled',
+  'Situação da aula perto da meia-noite: 21h–22h, aula que atravessa a meia-noite, sem horário de término');
+update public.profiles set timezone = null where id = pg_temp.u('c1')::uuid;
+update public.calendar_events set date = current_date + 7, start_time = '10:00', end_time = null, location_link = null
+ where id = pg_temp.u('d3')::uuid;
+
 \echo '--- Exclusão em cascata'
 delete from public.students where id = '00000000-0000-0000-0000-00000000006b';
 select pg_temp.expect(not exists (select 1 from public.student_game_attempts where student_id = '00000000-0000-0000-0000-00000000006b')

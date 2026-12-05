@@ -52,6 +52,31 @@ begin
        where s.student_id = c.student_id and s.teacher_id = c.teacher_id and s.status in ('submitted', 'graded')), '[]'::jsonb));
 end $$;
 
+-- student_portal_lessons: corpo original de 20261208120000 (o ecossistema passou a usar o fuso do professor)
+create or replace function public.student_portal_lessons()
+returns table (event_id uuid, lesson_date date, start_time time, end_time time, status text,
+               delivery_mode text, location_link text, class_name text, title text, summary text,
+               objectives text, content_covered text, homework text, materials jsonb, published_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+declare c record;
+begin
+  select * into c from public.bloom_student_context();
+  return query
+  select e.id, e.date, e.start_time, e.end_time, e.status, e.delivery_mode,
+         case when e.date >= current_date then e.location_link end,
+         cl.name, p.title, p.summary, p.objectives, p.content_covered, p.homework, p.materials, p.published_at
+    from public.student_lesson_publications p
+    join public.calendar_events e on e.id = p.event_id and e.teacher_id = c.teacher_id
+    left join public.classes cl on cl.id = e.class_id
+   where p.published and p.teacher_id = c.teacher_id
+     and ((e.class_id is null and e.student_id = c.student_id)
+          or (e.class_id is not null and exists (
+                select 1 from public.class_members m
+                 where m.class_id = e.class_id and m.student_id = c.student_id
+                   and e.date >= m.joined_at and (m.left_at is null or e.date <= m.left_at))))
+   order by e.date desc, e.start_time desc;
+end $$;
+
 create or replace function public.bloom_student_rpcs()
 returns setof regprocedure language sql stable set search_path = '' as $$
   select unnest(array[
@@ -79,7 +104,8 @@ begin
     'public.student_portal_game(uuid)', 'public.student_portal_game_start(uuid)',
     'public.student_portal_game_answer(uuid, text, jsonb)', 'public.student_portal_game_finish(uuid)',
     'public.student_portal_game_attempt(uuid)', 'public.student_portal_teacher_progress(uuid)',
-    'public.bloom_student_lesson_summary(uuid, uuid, uuid)', 'public.bloom_student_attempt_result(uuid)',
+    'public.bloom_student_lesson_summary(uuid, uuid, uuid, timestamp)', 'public.bloom_student_attempt_result(uuid)',
+    'public.bloom_student_local_now(uuid)', 'public.bloom_student_game_stats(uuid, uuid)',
     'public.bloom_student_visible_events(uuid, uuid)', 'public.bloom_student_visible_library(uuid, uuid)',
     'public.bloom_student_visible_games(uuid, uuid)', 'public.bloom_student_visible_plans(uuid, uuid)',
     'public.bloom_student_plan_events(uuid)', 'public.bloom_student_attendance(uuid, uuid)',
@@ -117,7 +143,10 @@ drop function if exists public.bloom_student_game_assignment_guard();
 drop function if exists public.bloom_student_valid_game_items(text, jsonb);
 drop function if exists public.bloom_student_valid_game_settings(jsonb);
 drop function if exists public.bloom_student_game_compatible(text, text);
+drop function if exists public.bloom_student_lesson_state(text, date, time, time, boolean, timestamp);
 drop function if exists public.bloom_student_lesson_state(text, date, boolean);
+drop function if exists public.bloom_student_lesson_end(date, time, time);
+drop function if exists public.bloom_student_game_publish_error(text, text, jsonb);
 drop function if exists public.bloom_student_norm(text);
 
 -- 4. Colunas acrescentadas -------------------------------------------------------------------

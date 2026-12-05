@@ -20,6 +20,8 @@ import { teacherPortalWrites } from "@/lib/student-portal/api";
 import {
   ecoErrorKey,
   teacherEcoApi,
+  summarizeAttempts,
+  type GameAttemptRow,
   type GameRow,
   type GameSetRow,
 } from "@/lib/student-portal/ecosystem";
@@ -30,8 +32,8 @@ import {
   emptyItem,
   isCompatible,
   localEngine,
-  minItems,
   PAIR_MODES,
+  publishError,
   SET_KINDS,
   validateItems,
   type GameSettings,
@@ -189,6 +191,10 @@ export function TeacherGamesTab() {
       {setEditing && (
         <SetDialog
           set={setEditing === "new" ? null : setEditing}
+          locked={
+            setEditing !== "new" &&
+            games.data.some((g) => g.set_id === setEditing.id && g.status === "published")
+          }
           onClose={() => setSetEditing(null)}
         />
       )}
@@ -204,7 +210,16 @@ export function TeacherGamesTab() {
 }
 
 // ---------- conjunto de conteúdo ----------
-function SetDialog({ set, onClose }: { set: GameSetRow | null; onClose: () => void }) {
+function SetDialog({
+  set,
+  locked,
+  onClose,
+}: {
+  set: GameSetRow | null;
+  /** Usado por jogo publicado: itens travados (o banco também recusa). */
+  locked: boolean;
+  onClose: () => void;
+}) {
   const { t } = usePortalText();
   const invalidate = useInvalidatePortal();
   const onError = useEcoError();
@@ -216,6 +231,10 @@ function SetDialog({ set, onClose }: { set: GameSetRow | null; onClose: () => vo
   const save = useMutation({
     mutationFn: async () => {
       if (!title.trim()) throw new Error("form:titleRequired");
+      if (set && locked) {
+        await teacherEcoApi.saveSet(set.id, { title: title.trim() });
+        return;
+      }
       const clean = cleanItems(kind, items);
       const err = validateItems(kind, clean);
       if (err) throw new Error(`form:${err}`);
@@ -250,6 +269,14 @@ function SetDialog({ set, onClose }: { set: GameSetRow | null; onClose: () => vo
           <DialogTitle>{t("studentEco.teacher.games.setDialog")}</DialogTitle>
           <DialogDescription>{t("studentEco.teacher.games.setHint")}</DialogDescription>
         </DialogHeader>
+        {locked && (
+          <p
+            role="status"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          >
+            {t("studentEco.teacher.games.setLockedHint")}
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="set-title">{t("studentPortal.teacher.lessons.titleLabel")}</Label>
@@ -277,168 +304,170 @@ function SetDialog({ set, onClose }: { set: GameSetRow | null; onClose: () => vo
             </select>
           </div>
         </div>
-        <ol className="space-y-2">
-          {items.map((it, i) => (
-            <li key={it.id} className="flex items-start gap-2 rounded-xl border p-2">
-              <span className="mt-2 w-6 text-right text-xs text-muted-foreground">{i + 1}</span>
-              <div className="grid flex-1 gap-2 sm:grid-cols-2">
-                {kind === "pairs" && (
-                  <>
-                    <Input
-                      aria-label={t("studentEco.teacher.games.term")}
-                      placeholder={t("studentEco.teacher.games.term")}
-                      maxLength={200}
-                      value={(it as PairItem).term}
-                      onChange={(e) => update(i, { term: e.target.value })}
-                    />
-                    <Input
-                      aria-label={t("studentEco.teacher.games.match")}
-                      placeholder={t("studentEco.teacher.games.match")}
-                      maxLength={200}
-                      value={(it as PairItem).match ?? ""}
-                      onChange={(e) => update(i, { match: e.target.value })}
-                    />
-                    <Input
-                      className="sm:col-span-2"
-                      type="url"
-                      aria-label={t("studentEco.teacher.games.imageUrl")}
-                      placeholder={t("studentEco.teacher.games.imageUrl")}
-                      value={(it as PairItem).image_url ?? ""}
-                      onChange={(e) => update(i, { image_url: e.target.value })}
-                    />
-                  </>
-                )}
-                {kind === "questions" && (
-                  <div className="space-y-2 sm:col-span-2">
-                    <Input
-                      aria-label={t("studentPortal.teacher.activities.prompt")}
-                      placeholder={t("studentPortal.teacher.activities.prompt")}
-                      maxLength={500}
-                      value={(it as QuestionItem).prompt}
-                      onChange={(e) => update(i, { prompt: e.target.value })}
-                    />
-                    {(it as QuestionItem).options.map((o, oi) => (
-                      <div key={oi} className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name={`correct-${it.id}`}
-                          checked={(it as QuestionItem).correct === oi}
-                          onChange={() => update(i, { correct: oi })}
-                          aria-label={t("studentPortal.teacher.activities.correct")}
-                        />
-                        <Input
-                          aria-label={`${t("studentPortal.teacher.activities.option").replace("{n}", String(oi + 1))}`}
-                          maxLength={200}
-                          value={o}
-                          onChange={(e) =>
-                            update(i, {
-                              options: (it as QuestionItem).options.map((x, xi) =>
-                                xi === oi ? e.target.value : x,
-                              ),
-                            })
-                          }
-                        />
-                        {(it as QuestionItem).options.length > 2 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("studentPortal.common.delete")}
-                            onClick={() => {
-                              const q = it as QuestionItem;
-                              const options = q.options.filter((_, xi) => xi !== oi);
+        <fieldset disabled={locked} className="contents">
+          <ol className="space-y-2">
+            {items.map((it, i) => (
+              <li key={it.id} className="flex items-start gap-2 rounded-xl border p-2">
+                <span className="mt-2 w-6 text-right text-xs text-muted-foreground">{i + 1}</span>
+                <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                  {kind === "pairs" && (
+                    <>
+                      <Input
+                        aria-label={t("studentEco.teacher.games.term")}
+                        placeholder={t("studentEco.teacher.games.term")}
+                        maxLength={200}
+                        value={(it as PairItem).term}
+                        onChange={(e) => update(i, { term: e.target.value })}
+                      />
+                      <Input
+                        aria-label={t("studentEco.teacher.games.match")}
+                        placeholder={t("studentEco.teacher.games.match")}
+                        maxLength={200}
+                        value={(it as PairItem).match ?? ""}
+                        onChange={(e) => update(i, { match: e.target.value })}
+                      />
+                      <Input
+                        className="sm:col-span-2"
+                        type="url"
+                        aria-label={t("studentEco.teacher.games.imageUrl")}
+                        placeholder={t("studentEco.teacher.games.imageUrl")}
+                        value={(it as PairItem).image_url ?? ""}
+                        onChange={(e) => update(i, { image_url: e.target.value })}
+                      />
+                    </>
+                  )}
+                  {kind === "questions" && (
+                    <div className="space-y-2 sm:col-span-2">
+                      <Input
+                        aria-label={t("studentPortal.teacher.activities.prompt")}
+                        placeholder={t("studentPortal.teacher.activities.prompt")}
+                        maxLength={500}
+                        value={(it as QuestionItem).prompt}
+                        onChange={(e) => update(i, { prompt: e.target.value })}
+                      />
+                      {(it as QuestionItem).options.map((o, oi) => (
+                        <div key={oi} className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name={`correct-${it.id}`}
+                            checked={(it as QuestionItem).correct === oi}
+                            onChange={() => update(i, { correct: oi })}
+                            aria-label={t("studentPortal.teacher.activities.correct")}
+                          />
+                          <Input
+                            aria-label={`${t("studentPortal.teacher.activities.option").replace("{n}", String(oi + 1))}`}
+                            maxLength={200}
+                            value={o}
+                            onChange={(e) =>
                               update(i, {
-                                options,
-                                correct: Math.min(
-                                  q.correct > oi ? q.correct - 1 : q.correct,
-                                  options.length - 1,
+                                options: (it as QuestionItem).options.map((x, xi) =>
+                                  xi === oi ? e.target.value : x,
                                 ),
-                              });
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden />
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                    {(it as QuestionItem).options.length < 6 && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          update(i, { options: [...(it as QuestionItem).options, ""] })
-                        }
+                              })
+                            }
+                          />
+                          {(it as QuestionItem).options.length > 2 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={t("studentPortal.common.delete")}
+                              onClick={() => {
+                                const q = it as QuestionItem;
+                                const options = q.options.filter((_, xi) => xi !== oi);
+                                update(i, {
+                                  options,
+                                  correct: Math.min(
+                                    q.correct > oi ? q.correct - 1 : q.correct,
+                                    options.length - 1,
+                                  ),
+                                });
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                      {(it as QuestionItem).options.length < 6 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            update(i, { options: [...(it as QuestionItem).options, ""] })
+                          }
+                        >
+                          <Plus className="mr-1 h-4 w-4" aria-hidden />
+                          {t("studentPortal.teacher.activities.addOption")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {kind === "sentences" && (
+                    <>
+                      <Input
+                        aria-label={t("studentEco.teacher.games.sentence")}
+                        placeholder={t("studentEco.teacher.games.sentence")}
+                        maxLength={300}
+                        value={(it as SentenceItem).text}
+                        onChange={(e) => update(i, { text: e.target.value })}
+                      />
+                      <Input
+                        aria-label={t("studentEco.game.hint")}
+                        placeholder={t("studentEco.teacher.games.hintOptional")}
+                        maxLength={200}
+                        value={(it as SentenceItem).hint ?? ""}
+                        onChange={(e) => update(i, { hint: e.target.value })}
+                      />
+                    </>
+                  )}
+                  {kind === "statements" && (
+                    <>
+                      <Input
+                        aria-label={t("studentEco.teacher.games.statement")}
+                        placeholder={t("studentEco.teacher.games.statement")}
+                        maxLength={300}
+                        value={(it as StatementItem).text}
+                        onChange={(e) => update(i, { text: e.target.value })}
+                      />
+                      <select
+                        aria-label={t("studentPortal.teacher.activities.correct")}
+                        value={String((it as StatementItem).value)}
+                        onChange={(e) => update(i, { value: e.target.value === "true" })}
+                        className="h-10 rounded-md border bg-background px-3 text-sm"
                       >
-                        <Plus className="mr-1 h-4 w-4" aria-hidden />
-                        {t("studentPortal.teacher.activities.addOption")}
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {kind === "sentences" && (
-                  <>
-                    <Input
-                      aria-label={t("studentEco.teacher.games.sentence")}
-                      placeholder={t("studentEco.teacher.games.sentence")}
-                      maxLength={300}
-                      value={(it as SentenceItem).text}
-                      onChange={(e) => update(i, { text: e.target.value })}
-                    />
-                    <Input
-                      aria-label={t("studentEco.game.hint")}
-                      placeholder={t("studentEco.teacher.games.hintOptional")}
-                      maxLength={200}
-                      value={(it as SentenceItem).hint ?? ""}
-                      onChange={(e) => update(i, { hint: e.target.value })}
-                    />
-                  </>
-                )}
-                {kind === "statements" && (
-                  <>
-                    <Input
-                      aria-label={t("studentEco.teacher.games.statement")}
-                      placeholder={t("studentEco.teacher.games.statement")}
-                      maxLength={300}
-                      value={(it as StatementItem).text}
-                      onChange={(e) => update(i, { text: e.target.value })}
-                    />
-                    <select
-                      aria-label={t("studentPortal.teacher.activities.correct")}
-                      value={String((it as StatementItem).value)}
-                      onChange={(e) => update(i, { value: e.target.value === "true" })}
-                      className="h-10 rounded-md border bg-background px-3 text-sm"
-                    >
-                      <option value="true">{t("studentEco.game.true")}</option>
-                      <option value="false">{t("studentEco.game.false")}</option>
-                    </select>
-                  </>
-                )}
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t("studentPortal.common.delete")}
-                disabled={items.length <= 1}
-                onClick={() => setItems(items.filter((_, j) => j !== i))}
-              >
-                <Trash2 className="h-4 w-4" aria-hidden />
-              </Button>
-            </li>
-          ))}
-        </ol>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          disabled={items.length >= 60}
-          onClick={() => setItems([...items, emptyItem(kind)])}
-        >
-          <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-          {t("studentEco.teacher.games.addItem")}
-        </Button>
+                        <option value="true">{t("studentEco.game.true")}</option>
+                        <option value="false">{t("studentEco.game.false")}</option>
+                      </select>
+                    </>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("studentPortal.common.delete")}
+                  disabled={items.length <= 1}
+                  onClick={() => setItems(items.filter((_, j) => j !== i))}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ol>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            disabled={items.length >= 60}
+            onClick={() => setItems([...items, emptyItem(kind)])}
+          >
+            <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+            {t("studentEco.teacher.games.addItem")}
+          </Button>
+        </fieldset>
         {kind === "pairs" && (
           <p className="text-xs text-muted-foreground">{t("studentEco.teacher.games.imageHint")}</p>
         )}
@@ -447,7 +476,7 @@ function SetDialog({ set, onClose }: { set: GameSetRow | null; onClose: () => vo
             <Button
               variant="ghost"
               className="mr-auto text-destructive"
-              disabled={remove.isPending}
+              disabled={remove.isPending || locked}
               onClick={() =>
                 globalThis.confirm(t("studentEco.teacher.games.deleteSetConfirm")) &&
                 remove.mutate()
@@ -489,7 +518,8 @@ function GameDialog({
     game_type: (game?.game_type ?? compatibleTypes(sets[0]?.kind ?? "pairs")[0]) as GameType,
     max_attempts: game?.settings.max_attempts ? String(game.settings.max_attempts) : "",
     item_limit: game?.settings.item_limit ? String(game.settings.item_limit) : "",
-    show_answers: game?.settings.show_answers ?? true,
+    // gabarito ao final: desligado por padrão (o professor decide liberar)
+    show_answers: game?.settings.show_answers ?? false,
     pair_mode: game?.settings.pair_mode ?? "",
     due_at: game?.due_at ? game.due_at.slice(0, 16) : "",
   });
@@ -524,8 +554,10 @@ function GameDialog({
   const persist = async (status?: GameRow["status"], copy = false) => {
     if (!form.title.trim()) throw new Error("form:titleRequired");
     if (!set || !isCompatible(form.game_type, set.kind)) throw new Error("form:incompatible");
-    if (status === "published" && set.items.length < minItems(form.game_type, set.kind))
-      throw new Error("form:notEnoughItems");
+    if (status === "published") {
+      const err = publishError(form.game_type, set.kind, set.items);
+      if (err) throw new Error(`form:${err}`);
+    }
     const base = {
       title: form.title.trim(),
       instructions: form.instructions.trim() || null,
@@ -547,7 +579,8 @@ function GameDialog({
       await teacherEcoApi.updateGame(
         id,
         locked
-          ? base
+          ? // publicado: só a exibição do gabarito pode mudar nas configurações
+            { ...base, settings: { ...game!.settings, show_answers: form.show_answers } }
           : { ...base, set_id: set.id, game_type: form.game_type, settings: settings() },
       );
     }
@@ -682,6 +715,13 @@ function GameDialog({
                   </option>
                 ))}
               </select>
+              {form.game_type === "quiz" && set?.kind === "pairs" && (
+                <p className="text-xs text-muted-foreground">
+                  {publishError("quiz", "pairs", set.items)
+                    ? t("studentEco.teacher.games.validation.quizNeedsTextAnswers")
+                    : t("studentEco.teacher.games.quizTextOnlyHint")}
+                </p>
+              )}
             </div>
             {set?.kind === "pairs" && (
               <div className="space-y-1.5">
@@ -737,14 +777,18 @@ function GameDialog({
                 onChange={(e) => setForm({ ...form, due_at: e.target.value })}
               />
             </div>
-            <Label className="flex items-center gap-2 font-normal sm:col-span-2">
-              <Checkbox
-                checked={form.show_answers}
-                disabled={locked}
-                onCheckedChange={(v) => setForm({ ...form, show_answers: v === true })}
-              />
-              {t("studentEco.teacher.games.showAnswers")}
-            </Label>
+            <div className="space-y-1 sm:col-span-2">
+              <Label className="flex items-center gap-2 font-normal">
+                <Checkbox
+                  checked={form.show_answers}
+                  onCheckedChange={(v) => setForm({ ...form, show_answers: v === true })}
+                />
+                {t("studentEco.teacher.games.showAnswers")}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {t("studentEco.teacher.games.showAnswersHint")}
+              </p>
+            </div>
             <div className="space-y-2 sm:col-span-2">
               <p className="text-sm font-semibold">
                 {t("studentPortal.teacher.activities.assign")}
@@ -767,24 +811,35 @@ function GameDialog({
                     {t("studentEco.teacher.games.noResults")}
                   </p>
                 ) : (
-                  <ul className="divide-y rounded-xl border text-sm">
-                    {(attempts.data ?? []).map((a) => (
-                      <li
-                        key={a.id}
-                        className="flex flex-wrap items-center justify-between gap-2 p-2"
-                      >
-                        <span>
-                          {studentName.get(a.student_id) ?? "—"} ·{" "}
-                          {tf("studentEco.games.attemptN", { n: a.attempt_no })}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {a.status === "completed"
-                            ? `${Math.round(Number(a.score ?? 0))}% · ${tf("studentEco.game.resultLine", { correct: a.correct_count, total: a.total_items, errors: a.error_count })} · ${fmtDateTime(a.finished_at)}`
-                            : t("studentEco.games.inProgress")}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <AttemptSummary attempts={attempts.data ?? []} names={studentName} />
+                    <ul className="divide-y rounded-xl border text-sm">
+                      {(attempts.data ?? []).map((a) => (
+                        <li
+                          key={a.id}
+                          className="flex flex-wrap items-center justify-between gap-2 p-2"
+                        >
+                          <span>
+                            {studentName.get(a.student_id) ?? "—"} ·{" "}
+                            {tf("studentEco.games.attemptN", { n: a.attempt_no })}
+                            {a.answers_known && (
+                              <span
+                                title={t("studentEco.teacher.games.afterAnswersHint")}
+                                className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900"
+                              >
+                                {t("studentEco.teacher.games.afterAnswers")}
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {a.status === "completed"
+                              ? `${Math.round(Number(a.score ?? 0))}% · ${tf("studentEco.game.resultLine", { correct: a.correct_count, total: a.total_items, errors: a.error_count })} · ${fmtDateTime(a.finished_at)}`
+                              : t("studentEco.games.inProgress")}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </div>
             )}
@@ -854,5 +909,55 @@ function GameDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Por aluno: número de tentativas e primeira, última e melhor nota (tentativas concluídas). */
+function AttemptSummary({
+  attempts,
+  names,
+}: {
+  attempts: GameAttemptRow[];
+  names: Map<string, string>;
+}) {
+  const { t, tf } = usePortalText();
+  const byStudent = new Map<string, GameAttemptRow[]>();
+  for (const a of attempts)
+    if (a.status === "completed")
+      byStudent.set(a.student_id, [...(byStudent.get(a.student_id) ?? []), a]);
+  if (byStudent.size === 0) return null;
+  const pct = (v: number | null) => Math.round(Number(v ?? 0));
+  return (
+    <div className="rounded-xl border bg-muted/30 p-2 text-sm">
+      <p className="mb-1 text-xs font-semibold text-muted-foreground">
+        {t("studentEco.teacher.games.summary")}
+      </p>
+      <ul className="space-y-1">
+        {[...byStudent.entries()].map(([studentId, list]) => {
+          const s = summarizeAttempts(list);
+          return (
+            <li key={studentId} className="flex flex-wrap items-center justify-between gap-2">
+              <span>{names.get(studentId) ?? "—"}</span>
+              <span className="text-muted-foreground">
+                {tf("studentEco.teacher.games.summaryLine", {
+                  n: s.attempts,
+                  first: pct(s.first),
+                  last: pct(s.last),
+                  best: pct(s.best),
+                })}
+                {s.bestWithAnswers && (
+                  <span
+                    title={t("studentEco.teacher.games.afterAnswersHint")}
+                    className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900"
+                  >
+                    {t("studentEco.teacher.games.afterAnswers")}
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

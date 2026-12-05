@@ -113,6 +113,9 @@ export interface StudentLessonDetail extends StudentLessonSummary {
     due_at: string | null;
     attempts: number;
     best_score: number | null;
+    first_score: number | null;
+    last_score: number | null;
+    best_with_answers: boolean;
   }>;
 }
 export interface StudentLibraryEntry {
@@ -164,9 +167,15 @@ export interface StudentGameSummary {
   due_at: string | null;
   max_attempts: number | null;
   published_at: string | null;
+  show_answers: boolean;
   attempts: number;
   in_progress: boolean;
   best_score: number | null;
+  /** Primeira, última e melhor nota (tentativas concluídas). */
+  first_score: number | null;
+  last_score: number | null;
+  /** A melhor nota veio de uma tentativa feita depois de o gabarito ter sido liberado. */
+  best_with_answers: boolean;
   last_played_at: string | null;
 }
 export interface StudentGameDetail {
@@ -177,6 +186,7 @@ export interface StudentGameDetail {
   due_at: string | null;
   max_attempts: number | null;
   pair_mode: string | null;
+  show_answers: boolean;
   attempts: Array<{
     attempt_id: string;
     attempt_no: number;
@@ -185,6 +195,7 @@ export interface StudentGameDetail {
     correct: number;
     errors: number;
     total: number;
+    answers_known: boolean;
     started_at: string;
     finished_at: string | null;
   }>;
@@ -223,7 +234,9 @@ export interface StudentEcoProgress {
       game_type: GameType;
       attempts: number;
       best_score: number | null;
+      first_score: number | null;
       last_score: number | null;
+      best_with_answers: boolean;
       last_at: string | null;
     }>;
   };
@@ -373,6 +386,8 @@ export interface GameAttemptRow {
   correct_count: number;
   error_count: number;
   score: number | null;
+  /** Começou quando o aluno já podia conhecer o gabarito (tentativa anterior com gabarito liberado). */
+  answers_known: boolean;
   started_at: string;
   finished_at: string | null;
 }
@@ -389,8 +404,12 @@ export interface TeacherStudentProgress {
       game_id: string;
       title: string;
       game_type: GameType;
+      show_answers: boolean;
       attempts: number;
       best_score: number | null;
+      first_score: number | null;
+      last_score: number | null;
+      best_with_answers: boolean;
       last_at: string | null;
     }>;
   };
@@ -410,7 +429,7 @@ const PLAN_COLS =
 const GAME_COLS =
   "id, set_id, game_type, title, instructions, settings, status, due_at, origin, approved_at, published_at, created_at";
 const ATTEMPT_COLS =
-  "id, game_id, student_id, attempt_no, status, total_items, correct_count, error_count, score, started_at, finished_at";
+  "id, game_id, student_id, attempt_no, status, total_items, correct_count, error_count, score, answers_known, started_at, finished_at";
 
 export const teacherEcoApi = {
   plans: async () =>
@@ -530,7 +549,8 @@ export const teacherEcoApi = {
     ) ?? [],
   saveSet: async (
     id: string | null,
-    values: { title: string; kind: SetKind; items: SetItem[] },
+    // com jogo publicado usando o conjunto, só o título pode mudar (itens travados no banco)
+    values: { title: string; kind?: SetKind; items?: SetItem[] },
   ) => {
     if (id) {
       unwrap(await supabase.from("student_game_sets").update(values).eq("id", id));
@@ -601,6 +621,34 @@ export const teacherEcoApi = {
     ),
 };
 
+/**
+ * Resumo das tentativas concluídas de um aluno (mesmas regras de bloom_student_game_stats no banco):
+ * primeira (menor número), última (término mais recente), melhor nota e se a melhor veio de uma
+ * tentativa feita depois de o gabarito ter sido liberado.
+ */
+export function summarizeAttempts(
+  list: Pick<GameAttemptRow, "attempt_no" | "status" | "score" | "answers_known" | "finished_at">[],
+) {
+  const done = list.filter((a) => a.status === "completed");
+  if (done.length === 0)
+    return { attempts: 0, first: null, last: null, best: null, bestWithAnswers: false };
+  const byNo = [...done].sort((a, b) => a.attempt_no - b.attempt_no);
+  const byEnd = [...done].sort(
+    (a, b) =>
+      (b.finished_at ?? "").localeCompare(a.finished_at ?? "") || b.attempt_no - a.attempt_no,
+  );
+  const byScore = [...done].sort(
+    (a, b) => Number(b.score ?? -1) - Number(a.score ?? -1) || a.attempt_no - b.attempt_no,
+  );
+  return {
+    attempts: done.length,
+    first: byNo[0].score,
+    last: byEnd[0].score,
+    best: byScore[0].score,
+    bestWithAnswers: Boolean(byScore[0].answers_known),
+  };
+}
+
 /** Erros do ecossistema → chave estável de tradução (códigos vindos das funções SQL). */
 export function ecoErrorKey(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -613,7 +661,9 @@ export function ecoErrorKey(error: unknown): string {
     "game_locked",
     "game_set_incompatible",
     "game_not_enough_items",
+    "game_quiz_needs_text_answers",
     "set_kind_locked",
+    "set_locked_published",
     "folder_name_taken",
     "folder_name_invalid",
     "folder_limit",

@@ -26,3 +26,5 @@ begin
     insert into public.bloom_write_gate_exemptions (table_name, reason) values (t, 'tabela simulada de teste') on conflict do nothing;
   end loop;
 end $$;
+-- fuso do professor (em produção: public.profiles.timezone, lido pelo Teacher's Hub)
+alter table public.profiles add column if not exists timezone text;

@@ -123,9 +123,19 @@ export function TeacherProgressTab() {
                     <span className="text-muted-foreground">
                       {tf("studentEco.teacher.progress.gameLine", {
                         n: r.attempts,
+                        first: Math.round(Number(r.first_score ?? 0)),
+                        last: Math.round(Number(r.last_score ?? 0)),
                         best: Math.round(Number(r.best_score ?? 0)),
                         date: fmtDate(r.last_at),
                       })}
+                      {r.best_with_answers && (
+                        <span
+                          title={t("studentEco.teacher.games.afterAnswersHint")}
+                          className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900"
+                        >
+                          {t("studentEco.teacher.games.afterAnswers")}
+                        </span>
+                      )}
                     </span>
                   </li>
                 ))}

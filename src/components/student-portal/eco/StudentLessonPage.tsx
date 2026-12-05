@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, BookOpen, Gamepad2, Link2, ListChecks, Video } from "lucide-react";
 import { PortalCard, PortalError, PortalLoading, StatusPill } from "../PortalStates";
-import { localToday, usePortalText } from "../use-student-portal";
+import { usePortalText } from "../use-student-portal";
 import { useLesson } from "../use-student-eco";
 import { LibraryItemDialog } from "./LibraryItemDialog";
 import { AttendanceText, ExternalLink, GameTypeBadge, LessonStatePill } from "./shared";
@@ -40,7 +40,8 @@ export function StudentLessonPage({ eventId }: { eventId: string }) {
         <p className="mt-1 whitespace-pre-line text-[15px] text-foreground/90">{text}</p>
       </div>
     ) : null;
-  const isUpcoming = l.date >= localToday() && l.state !== "cancelled";
+  // "próxima" vem do servidor, no fuso do professor (o relógio do aparelho pode estar em outro fuso)
+  const isUpcoming = l.state === "upcoming";
 
   return (
     <div className="space-y-5">
@@ -211,9 +212,12 @@ export function StudentLessonPage({ eventId }: { eventId: string }) {
                   <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <GameTypeBadge type={g.game_type} />
                     {g.attempts > 0
-                      ? tf("studentEco.games.bestScore", {
-                          score: Math.round(Number(g.best_score ?? 0)),
-                        })
+                      ? tf(
+                          g.best_with_answers
+                            ? "studentEco.games.bestAfterAnswers"
+                            : "studentEco.games.bestScore",
+                          { score: Math.round(Number(g.best_score ?? 0)) },
+                        )
                       : t("studentEco.games.notPlayed")}
                   </span>
                 </Link>
