@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, startTransition } from "react";
 import { coursePeriodFromStudent } from "@/lib/lesson-plan-period";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "@/hooks/use-language";
+import { StudentsToolbar } from "@/components/students/StudentsToolbar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { t as i18nT } from "@/lib/i18n";
 import { usePlan } from "@/hooks/use-plan";
@@ -54,7 +55,6 @@ import { latestStudentColor, setStudentColorHandlers } from "@/lib/student-color
 import { StudentColorField } from "@/components/bloom/StudentColorField";
 import {
   Users,
-  Search,
   Plus,
   ChevronLeft,
   Phone,
@@ -2724,152 +2724,118 @@ function StudentsPage() {
             }
           />
 
-          {/* VIEW TAB SELECTOR */}
-          <div className="flex items-center gap-2 border-b border-border pb-3 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setActiveViewTab("all_students")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeViewTab === "all_students"
-                  ? "bg-[#163020] text-[#F4EBE1] shadow-sm"
-                  : "bg-card text-muted-foreground hover:bg-secondary/40 border border-border/60"
-              }`}
-            >
-              <Users className="h-4 w-4" />
-              <span>{tr("auditUi.allStudents")} ({activeStudents.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveViewTab("individual_students")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeViewTab === "individual_students"
-                  ? "bg-[#163020] text-[#F4EBE1] shadow-sm"
-                  : "bg-card text-muted-foreground hover:bg-secondary/40 border border-border/60"
-              }`}
-            >
-              <User className="h-4 w-4" />
-              <span>
-                {tr("auditUi.individualStudents")} ({individualActiveStudents.length})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveViewTab("classes")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeViewTab === "classes"
-                  ? "bg-[#163020] text-[#F4EBE1] shadow-sm"
-                  : "bg-card text-muted-foreground hover:bg-secondary/40 border border-border/60"
-              }`}
-            >
-              <Users className="h-4 w-4" />
-              <span>{tr("auditUi.classesPairs")} ({classesList.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveViewTab("inactive")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeViewTab === "inactive"
-                  ? "bg-[#163020] text-[#F4EBE1] shadow-sm"
-                  : "bg-card text-muted-foreground hover:bg-secondary/40 border border-border/60"
-              }`}
-            >
-              <UserX className="h-4 w-4" />
-              <span>Inativos ({inactiveStudents.length})</span>
-            </button>
-          </div>
-
-          {/* SEARCH & FILTERS BAR */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#163020] bg-[#163020] p-4 text-[#F4EBE1] shadow-[var(--shadow-sm)] md:flex-row md:items-center">
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                className="pl-10 h-10 rounded-xl bg-white text-stone-900 border-stone-200 placeholder:text-stone-400"
-              />
-            </div>
-
-            {/* Level Filter */}
-            <Select value={selectedLevel} onValueChange={setSelectedLevel}>
-              <SelectTrigger className="h-10 rounded-xl md:w-36 bg-white text-stone-900 border-stone-200">
-                <SelectValue placeholder={t.filterLevel} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">{t.filterLevel}</SelectItem>
-                {levelFilterOptions.map((option) => (
-                  <SelectItem key={option.id} value={option.id}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {/* Focus Filter */}
-            <Select
-              value={selectedFocus}
-              onValueChange={(val) => {
-                if (val === "CONFIGURE_LANGUAGES") {
-                  navigate({ to: "/settings" });
-                } else {
-                  setSelectedFocus(val);
-                }
-              }}
-            >
-              <SelectTrigger className="h-10 rounded-xl md:w-44 bg-white text-stone-900 border-stone-200">
-                <SelectValue placeholder={t.filterFocus} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">{t.filterFocus}</SelectItem>
-                {hasConfiguredLanguages ? (
-                  teacherLanguages.map((langItem) => (
-                    <SelectItem key={langItem} value={langItem}>
-                      {formatLanguageLabel(langItem, lang)}
-                    </SelectItem>
-                  ))
-                ) : languagesLoading ? null : (
-                  <SelectItem value="CONFIGURE_LANGUAGES" className="text-amber-700 font-semibold">
-                    {tr("auditUi.configureLanguages")}
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-
-            {/* Status Filter */}
-            <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-              <SelectTrigger className="h-10 rounded-xl md:w-40 bg-white text-stone-900 border-stone-200">
-                <SelectValue placeholder={t.filterStatus} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">{t.filterStatus}</SelectItem>
-                <SelectItem value="Active">{t.active}</SelectItem>
-                <SelectItem value="Paused">{t.paused}</SelectItem>
-                <SelectItem value="Trial">{t.trial}</SelectItem>
-                <SelectItem value="Lead">{t.lead}</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Sorting */}
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-semibold text-[#F4EBE1] whitespace-nowrap">
-                {t.sortLabel}:
-              </span>
-              <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger className="h-10 rounded-xl w-44 bg-white text-stone-900 border-stone-200">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">{t.sortByActive}</SelectItem>
-                  <SelectItem value="alpha">{t.sortByAlpha}</SelectItem>
-                  <SelectItem value="created">{t.sortByCreated}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          {/* SEARCH, CATEGORIES & FILTERS (single toolbar) */}
+          <StudentsToolbar
+            search={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder={t.searchPlaceholder}
+            activeCategory={activeViewTab}
+            onCategoryChange={setActiveViewTab}
+            categories={[
+              { id: "all_students", label: tr("auditUi.allStudents"), count: activeStudents.length, icon: Users },
+              { id: "individual_students", label: tr("auditUi.individualStudents"), count: individualActiveStudents.length, icon: User },
+              { id: "classes", label: tr("auditUi.classesPairs"), count: classesList.length, icon: Users },
+              { id: "inactive", label: tr("studentsToolbar.inactive"), count: inactiveStudents.length, icon: UserX },
+            ]}
+            activeFilterCount={
+              [selectedLevel !== "ALL", selectedFocus !== "ALL", selectedStatus !== "ALL", sortBy !== "active"].filter(Boolean).length
+            }
+            onClearFilters={() => {
+              setSelectedLevel("ALL");
+              setSelectedFocus("ALL");
+              setSelectedStatus("ALL");
+              setSortBy("active");
+            }}
+            filterFields={[
+              {
+                id: "level",
+                label: tr("studentsToolbar.level"),
+                control: (
+                    <Select value={selectedLevel} onValueChange={setSelectedLevel}>
+                      <SelectTrigger className="h-9 w-full rounded-xl bg-card">
+                        <SelectValue placeholder={t.filterLevel} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">{t.filterLevel}</SelectItem>
+                        {levelFilterOptions.map((option) => (
+                          <SelectItem key={option.id} value={option.id}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                ),
+              },
+              {
+                id: "language",
+                label: tr("studentsToolbar.language"),
+                control: (
+                    <Select
+                      value={selectedFocus}
+                      onValueChange={(val) => {
+                        if (val === "CONFIGURE_LANGUAGES") {
+                          navigate({ to: "/settings" });
+                        } else {
+                          setSelectedFocus(val);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-9 w-full rounded-xl bg-card">
+                        <SelectValue placeholder={t.filterFocus} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">{t.filterFocus}</SelectItem>
+                        {hasConfiguredLanguages ? (
+                          teacherLanguages.map((langItem) => (
+                            <SelectItem key={langItem} value={langItem}>
+                              {formatLanguageLabel(langItem, lang)}
+                            </SelectItem>
+                          ))
+                        ) : languagesLoading ? null : (
+                          <SelectItem value="CONFIGURE_LANGUAGES" className="text-amber-700 font-semibold">
+                            {tr("auditUi.configureLanguages")}
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                ),
+              },
+              {
+                id: "status",
+                label: tr("studentsToolbar.status"),
+                control: (
+                    <Select value={selectedStatus} onValueChange={setSelectedStatus}>
+                      <SelectTrigger className="h-9 w-full rounded-xl bg-card">
+                        <SelectValue placeholder={t.filterStatus} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">{t.filterStatus}</SelectItem>
+                        <SelectItem value="Active">{t.active}</SelectItem>
+                        <SelectItem value="Paused">{t.paused}</SelectItem>
+                        <SelectItem value="Trial">{t.trial}</SelectItem>
+                        <SelectItem value="Lead">{t.lead}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                ),
+              },
+              {
+                id: "sort",
+                label: tr("studentsToolbar.sort"),
+                control: (
+                    <Select value={sortBy} onValueChange={setSortBy}>
+                      <SelectTrigger className="h-9 w-full rounded-xl bg-card">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="active">{t.sortByActive}</SelectItem>
+                        <SelectItem value="alpha">{t.sortByAlpha}</SelectItem>
+                        <SelectItem value="created">{t.sortByCreated}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                ),
+              },
+            ]}
+          />
 
           {/* GRID OF CLASSES & GROUPS OR INDIVIDUAL STUDENTS */}
           {activeViewTab === "classes" ? (
