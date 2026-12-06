@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getNavGroups, hiddenNavItems, isNavItemActive, navSections } from "../src/lib/navigation";
+import { getNavGroups, hiddenNavItems, isNavItemActive, navSections, studentPortalNavItem } from "../src/lib/navigation";
 
 describe("top navigation (mega menu groups)", () => {
   it("shows every module exactly once, nothing removed", () => {
@@ -41,5 +41,19 @@ describe("top navigation (mega menu groups)", () => {
     const menuIds = [...getNavGroups().flatMap((g) => g.items), ...navSections.flatMap((s) => s.items)].map((i) => i.id);
     expect(menuIds).not.toContain("placement");
     expect(hiddenNavItems.map((i) => [i.id, i.to])).toEqual([["placement", "/placement"]]);
+  });
+
+  it("Student Portal is hidden by default and shown right after Workspace only when authorized", () => {
+    const ids = (opts?: { studentPortal?: boolean }) => getNavGroups(undefined, opts).map((g) => [g.id, g.items.map((i) => i.id)]);
+    expect(ids().flat(2)).not.toContain("studentPortal");
+    expect(ids({ studentPortal: false })).toEqual(ids());
+    expect(ids({ studentPortal: true })).toEqual([
+      ["management", ["today", "calendar", "students", "leads"]],
+      ["business", ["finance", "growth", "workspaceHub", "studentPortal"]],
+      ["resources", ["resources", "community", "academy", "marketplace"]],
+    ]);
+    expect(navSections.flatMap((s) => s.items).map((i) => i.id)).not.toContain("studentPortal");
+    expect(studentPortalNavItem.to).toBe("/portal-aluno");
+    expect(isNavItemActive(studentPortalNavItem, "/portal-aluno")).toBe(true);
   });
 });

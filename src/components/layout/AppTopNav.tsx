@@ -7,6 +7,7 @@ import { AccountMenuPanel } from "@/components/layout/SidebarAccountMenu";
 import { TeacherAvatarContent, useTeacherIdentity } from "@/components/layout/TeacherAvatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePlan } from "@/hooks/use-plan";
+import { useStudentPortalAccess } from "@/hooks/use-student-portal-access";
 import { useLanguage } from "@/hooks/use-language";
 import { ACADEMY_PUBLISHED } from "@/lib/academy-access";
 import { getNavGroups, isNavItemActive, type NavItem } from "@/lib/navigation";
@@ -83,7 +84,8 @@ export function AppTopNav() {
   const { t } = useLanguage();
   const { isSuperAdmin } = usePlan();
   const view = useNavItemView();
-  const groups = getNavGroups();
+  const studentPortal = useStudentPortalAccess();
+  const groups = getNavGroups(undefined, { studentPortal });
   const [open, setOpen] = useState(false);
   // "hover": opened by the mouse over the tab (auto-closes on leave); "click": opened by click,
   // tap or keyboard (stays until toggled, Esc, outside click or navigation).
