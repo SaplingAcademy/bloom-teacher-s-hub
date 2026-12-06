@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTurnstile } from "@/hooks/use-turnstile";
 import { supabase } from "@/lib/supabase";
-import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
+import { isCaptchaError, passwordSignInCredentials, readTurnstileSiteKey } from "@/lib/turnstile";
 import { isStudentUser, studentEntrySession } from "@/lib/student-portal/activation";
 import { StudentAuthCard } from "./StudentAuthCard";
 import { TeacherSessionNotice } from "./TeacherSessionNotice";
@@ -38,7 +38,8 @@ export function StudentLogin() {
     try {
       const captchaToken = await turnstile.getToken();
       const { data, error: signInError } = await supabase.auth.signInWithPassword(
-        withCaptcha({ email: email.trim(), password }, captchaToken),
+        // o token vai em options.captchaToken (no nível de cima o supabase-js o ignora)
+        passwordSignInCredentials(email.trim(), password, captchaToken),
       );
       if (signInError) throw signInError;
       // A tela do aluno só abre sessão de aluno: conta de professor é desconectada aqui mesmo.
