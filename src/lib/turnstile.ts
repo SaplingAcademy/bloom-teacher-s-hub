@@ -51,6 +51,19 @@ export function withCaptcha<T extends object>(options: T, token: string | null |
   return token ? { ...options, captchaToken: token } : options;
 }
 
+/**
+ * Credentials for `supabase.auth.signInWithPassword` with the CAPTCHA token where supabase-js reads
+ * it: `options.captchaToken` (sent as `gotrue_meta_security.captcha_token`). A top-level
+ * `captchaToken` is silently ignored, so Supabase rejects the sign-in with `captcha_failed`. Pure.
+ */
+export function passwordSignInCredentials(
+  email: string,
+  password: string,
+  token: string | null | undefined,
+): { email: string; password: string; options: { captchaToken?: string } } {
+  return { email, password, options: withCaptcha({}, token) };
+}
+
 /** Whether a Supabase Auth error was caused by the CAPTCHA check (missing, expired or invalid token). */
 export function isCaptchaError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;

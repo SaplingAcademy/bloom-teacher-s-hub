@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTurnstile } from "@/hooks/use-turnstile";
 import { supabase } from "@/lib/supabase";
-import { readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
+import { passwordSignInCredentials, readTurnstileSiteKey } from "@/lib/turnstile";
 import {
   isStudentUser,
   normalizeStudentCode,
@@ -61,7 +61,7 @@ export function StudentActivate() {
       try {
         const captchaToken = await turnstile.getToken();
         const { data, error: signInError } = await supabase.auth.signInWithPassword(
-          withCaptcha({ email: result.email, password }, captchaToken),
+          passwordSignInCredentials(result.email, password, captchaToken),
         );
         if (signInError) throw signInError;
         // só segue para o portal com uma sessão de aluno; nunca para o Teacher's Hub
