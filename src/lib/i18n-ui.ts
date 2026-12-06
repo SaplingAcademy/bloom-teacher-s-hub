@@ -1666,6 +1666,7 @@ export const uiTranslations = {
       "settingsSaveError": "Não foi possível salvar. Tente novamente.",
       "loadError": "Não foi possível carregar os lembretes."
     },
+    "studentsToolbar": { "categories": "Categorias", "inactive": "Inativos", "filters": "Filtros", "filtersActive": "{0} filtros ativos", "clear": "Limpar filtros", "level": "Nível", "language": "Idioma", "status": "Status", "sort": "Ordenação" },
     "packageRenewal": {
       "errDueDate": "Informe o dia e a data do primeiro vencimento.",
       "errInstallments": "Informe o número de parcelas.",
@@ -3419,6 +3420,7 @@ export const uiTranslations = {
       "settingsSaveError": "Could not save. Please try again.",
       "loadError": "Could not load the reminders."
     },
+    "studentsToolbar": { "categories": "Categories", "inactive": "Inactive", "filters": "Filters", "filtersActive": "{0} active filters", "clear": "Clear filters", "level": "Level", "language": "Language", "status": "Status", "sort": "Sort by" },
     "packageRenewal": {
       "errDueDate": "Enter the due day and the first due date.",
       "errInstallments": "Enter the number of installments.",
