@@ -16,6 +16,7 @@ import {
   Settings,
   ShieldCheck,
   GraduationCap,
+  School,
   type LucideIcon,
 } from "lucide-react";
 
@@ -165,6 +166,19 @@ export const placementNav: NavItem = {
 };
 export const hiddenNavItems: NavItem[] = [placementNav];
 
+/**
+ * Bloom Student management. Kept out of `navSections` so it is never shown by default: the menu
+ * adds it (business column, right after Workspace) only when `student_portal_available()` confirms
+ * the teacher may manage the portal. The route and the database keep enforcing access on their own.
+ */
+export const studentPortalNavItem: NavItem = {
+  id: "studentPortal",
+  label: "Student Portal",
+  to: "/portal-aluno",
+  icon: School,
+  description: "Bloom Student",
+};
+
 export const allNavItems: NavItem[] = [...navSections.flatMap((s) => s.items), ...bottomNav, ...accountNav, ...hiddenNavItems];
 
 /**
@@ -183,7 +197,10 @@ export type NavGroup = { id: string; items: NavItem[] };
  * Resolves navGroups to NavItems from navSections (same routes, icons and flags). Items that are
  * not listed in any group are appended to the last group instead of disappearing.
  */
-export function getNavGroups(sections: NavSection[] = navSections): NavGroup[] {
+export function getNavGroups(
+  sections: NavSection[] = navSections,
+  options: { studentPortal?: boolean } = {},
+): NavGroup[] {
   const all = sections.flatMap((s) => s.items);
   const byId = new Map(all.map((item) => [item.id, item]));
   const groups = navGroups.map((g) => ({
@@ -193,6 +210,13 @@ export function getNavGroups(sections: NavSection[] = navSections): NavGroup[] {
   const listed = new Set(groups.flatMap((g) => g.items.map((i) => i.id)));
   const rest = all.filter((item) => !listed.has(item.id));
   if (rest.length) groups[groups.length - 1].items.push(...rest);
+  if (options.studentPortal) {
+    const business = groups.find((g) => g.id === "business");
+    if (business) {
+      const after = business.items.findIndex((item) => item.id === "workspaceHub");
+      business.items.splice(after === -1 ? business.items.length : after + 1, 0, studentPortalNavItem);
+    }
+  }
   return groups;
 }
 

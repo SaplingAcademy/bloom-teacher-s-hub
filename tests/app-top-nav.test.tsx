@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ pathname: "/finance", superAdmin: false, lang: "pt" as "pt" | "en" }));
+const mocks = vi.hoisted(() => ({ pathname: "/finance", superAdmin: false, portal: false, lang: "pt" as "pt" | "en" }));
 
 vi.mock("@tanstack/react-router", () => ({
   useRouterState: (opts: { select: (s: { location: { pathname: string } }) => unknown }) =>
@@ -12,6 +12,7 @@ vi.mock("@tanstack/react-router", () => ({
     createElement("a", { href: to, ...rest, onClick: (e: MouseEvent) => { (rest as any).onClick?.(e); e.preventDefault(); } }, children),
 }));
 vi.mock("@/hooks/use-plan", () => ({ usePlan: () => ({ isSuperAdmin: mocks.superAdmin }) }));
+vi.mock("@/hooks/use-student-portal-access", () => ({ useStudentPortalAccess: () => mocks.portal }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { email: "ana@escola.com" }, profile: { full_name: "Ana Lima", avatar_url: null }, signOut: vi.fn() }),
 }));
@@ -32,6 +33,7 @@ let container: HTMLDivElement;
 beforeEach(() => {
   mocks.pathname = "/finance";
   mocks.superAdmin = false;
+  mocks.portal = false;
   mocks.lang = "pt";
   container = document.createElement("div");
   document.body.append(container);
@@ -100,6 +102,24 @@ describe("AppTopNav mega menu", () => {
     // 20 × 20 icons
     expect([...panel().querySelectorAll("li svg")].every((svg) => svg.getAttribute("class")!.includes("h-5 w-5"))).toBe(true);
     click(panel().querySelector('a[href="/students"]')!);
+    expect(isOpen()).toBe(false);
+  });
+
+  it("shows Portal do Aluno right after Workspace only when the portal is available, linking to /portal-aluno", () => {
+    render();
+    click(tab());
+    expect(panel().querySelector('a[href="/portal-aluno"]')).toBeNull();
+    click(tab());
+    mocks.portal = true;
+    mocks.pathname = "/portal-aluno";
+    render();
+    click(tab());
+    const business = [...panel().querySelectorAll("section")][1];
+    expect([...business.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Financeiro", "Crescimento", "Workspace", "Portal do Aluno"]);
+    const link = business.querySelector<HTMLAnchorElement>('a[href="/portal-aluno"]')!;
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(link.querySelector("svg")!.getAttribute("class")).toContain("h-5 w-5");
+    click(link);
     expect(isOpen()).toBe(false);
   });
 
