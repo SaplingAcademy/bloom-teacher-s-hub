@@ -49,6 +49,8 @@ export function CheckoutReturnPage() {
         .from("billing_subscriptions")
         .select("status, dev_mode")
         .eq("teacher_id", user!.id)
+        // a second subscription marked 'duplicate' never represents the teacher's subscription
+        .neq("status", "duplicate")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();

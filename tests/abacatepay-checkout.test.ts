@@ -3,11 +3,14 @@ import {
   CheckoutError,
   buildSubscriptionCheckoutRequest,
   cancelProSubscription,
+  CHECKOUT_CLAIM_RETRIES,
   getBillingOverview,
+  parseCheckoutClaim,
   parseCreatedCheckout,
   readCheckoutConfig,
   startProCheckout,
   summarizeSubscription,
+  type CheckoutClaim,
   type CheckoutConfig,
   type CheckoutDeps,
   type CurrentSubscription,
@@ -20,6 +23,7 @@ import {
 } from "@/lib/billing/checkout-return";
 
 const TEACHER = "11111111-1111-4111-8111-111111111111";
+const LEASE = "22222222-2222-4222-8222-222222222222";
 const env = {
   BILLING_CHECKOUT_ENABLED: "true",
   ABACATEPAY_API_KEY: "abc_dev_chave_de_teste",
@@ -65,6 +69,9 @@ function deps(overrides: Partial<CheckoutDeps> = {}) {
     teacherAccess: vi.fn(async () => ({ source: "none" as const, hasAccess: false })),
     createCheckout: vi.fn(async () => created({ amount: 8900 })),
     registerCheckout: vi.fn(async () => undefined),
+    claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "create", lease: LEASE })),
+    releaseClaim: vi.fn(async () => undefined),
+    sleep: vi.fn(async () => undefined),
     trialEligible: vi.fn(async () => false),
     currentSubscription: vi.fn(async (): Promise<CurrentSubscription | null> => null),
     setCancelRequest: vi.fn(async () => true),
@@ -623,5 +630,148 @@ describe("trial overview and summary", () => {
       inTrial: false,
       hasAccess: false,
     });
+  });
+});
+
+describe("one subscription per teacher (checkout claim)", () => {
+  const trialDeps = (overrides: Partial<CheckoutDeps> = {}) =>
+    deps({
+      config: {
+        ok: true,
+        config: { ...config, trialProductId: "prod_trial" },
+      },
+      trialEligible: vi.fn(async () => true),
+      ...overrides,
+    });
+
+  it("reserves the creation, registers with the lease and the checkout URL", async () => {
+    const d = trialDeps();
+    expect(await startProCheckout(AUTH, "CARD", "https://app.bloom.test", d)).toEqual({
+      url: "https://app.abacatepay.com/pay/bill_abc123xyz",
+    });
+    expect(d.claimCheckout).toHaveBeenCalledWith(
+      { teacherId: TEACHER, method: "CARD", withTrial: true },
+      expect.anything(),
+    );
+    expect(d.registerCheckout.mock.calls[0][0]).toMatchObject({
+      teacherId: TEACHER,
+      lease: LEASE,
+      withTrial: true,
+      checkout: {
+        checkoutId: "bill_abc123xyz",
+        url: "https://app.abacatepay.com/pay/bill_abc123xyz",
+      },
+    });
+    expect(d.createCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it("another tab or a repeated click reuses the pending checkout (no new checkout)", async () => {
+    const d = trialDeps({
+      claimCheckout: vi.fn(
+        async (): Promise<CheckoutClaim> => ({
+          action: "reuse",
+          checkoutId: "bill_pendente",
+          url: "https://app.abacatepay.com/pay/bill_pendente",
+        }),
+      ),
+    });
+    expect(await startProCheckout(AUTH, "CARD", "https://app.bloom.test", d)).toEqual({
+      url: "https://app.abacatepay.com/pay/bill_pendente",
+    });
+    expect(d.createCheckout).not.toHaveBeenCalled();
+    expect(d.registerCheckout).not.toHaveBeenCalled();
+  });
+
+  it("two simultaneous clicks: the second waits for the first and gets the same page", async () => {
+    const answers: CheckoutClaim[] = [
+      { action: "busy" },
+      { action: "busy" },
+      { action: "reuse", checkoutId: "bill_1", url: "https://app.abacatepay.com/pay/bill_1" },
+    ];
+    const d = trialDeps({ claimCheckout: vi.fn(async () => answers.shift()!) });
+    expect(await startProCheckout(AUTH, "CARD", "https://app.bloom.test", d)).toEqual({
+      url: "https://app.abacatepay.com/pay/bill_1",
+    });
+    expect(d.sleep).toHaveBeenCalledTimes(2);
+    expect(d.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("still busy after waiting: asks to retry, never creates a second checkout", async () => {
+    const d = trialDeps({
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "busy" })),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://app.bloom.test", d))).toBe(
+      "CHECKOUT_IN_PROGRESS",
+    );
+    expect(d.claimCheckout).toHaveBeenCalledTimes(CHECKOUT_CLAIM_RETRIES + 1);
+    expect(d.createCheckout).not.toHaveBeenCalled();
+    expect(checkoutErrorKey(new Error("CHECKOUT_IN_PROGRESS"))).toBe(
+      "billingCheckout.errors.inProgress",
+    );
+  });
+
+  it("a live subscription found by the database refuses the checkout", async () => {
+    const d = trialDeps({
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "already_subscribed" })),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://app.bloom.test", d))).toBe(
+      "CHECKOUT_ALREADY_SUBSCRIBED",
+    );
+    expect(d.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("releases the reservation when AbacatePay or the registration fails", async () => {
+    const failing = trialDeps({
+      createCheckout: vi.fn(async () => {
+        throw new CheckoutError("CHECKOUT_PROVIDER_ERROR");
+      }),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://app.bloom.test", failing))).toBe(
+      "CHECKOUT_PROVIDER_ERROR",
+    );
+    expect(failing.releaseClaim).toHaveBeenCalledWith(
+      { teacherId: TEACHER, lease: LEASE },
+      expect.anything(),
+    );
+    const unregistered = trialDeps({
+      registerCheckout: vi.fn(async () => {
+        throw new CheckoutError("CHECKOUT_REGISTER_FAILED");
+      }),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://app.bloom.test", unregistered))).toBe(
+      "CHECKOUT_REGISTER_FAILED",
+    );
+    expect(unregistered.releaseClaim).toHaveBeenCalledTimes(1);
+  });
+
+  it("without the migration (legacy) keeps the previous flow and registration", async () => {
+    const d = trialDeps({
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "legacy" })),
+    });
+    await startProCheckout(AUTH, "CARD", "https://app.bloom.test", d);
+    expect(d.registerCheckout.mock.calls[0][0]).toMatchObject({ lease: null });
+    expect(d.releaseClaim).not.toHaveBeenCalled();
+  });
+
+  it("parses the database decision strictly (never a foreign URL)", () => {
+    expect(parseCheckoutClaim({ action: "create", lease: LEASE })).toEqual({
+      action: "create",
+      lease: LEASE,
+    });
+    expect(() =>
+      parseCheckoutClaim({
+        action: "reuse",
+        checkout_id: "bill_x",
+        url: "https://evil.example.com/x",
+      }),
+    ).toThrow();
+    expect(() => parseCheckoutClaim({ action: "create", lease: "nope" })).toThrow();
+    expect(() => parseCheckoutClaim(null)).toThrow();
+  });
+
+  it("price and trial stay R$ 89/month and 4 days", async () => {
+    const d = trialDeps();
+    const overview = await getBillingOverview(AUTH, d);
+    expect(overview.checkout).toMatchObject({ available: true, priceCents: 8900, trialDays: 4 });
   });
 });
