@@ -3,7 +3,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   CloudOff,
   Download,
   Eye,
@@ -30,6 +29,7 @@ import { useTeacherIdentity } from "@/components/layout/TeacherAvatar";
 import { listStudentContracts } from "@/lib/student-contracts";
 import {
   buildReceiptModel,
+  formatBRL,
   emptyReceipt,
   RECEIPT_LIMITS,
   RECEIPT_PAYMENT_METHODS,
@@ -41,6 +41,7 @@ import {
 import { renderReceiptPdf } from "@/lib/receipt-pdf";
 import { ReceiptDocument } from "@/components/resources/ReceiptDocument";
 import { ReceiptIdentityFields } from "@/components/resources/ReceiptIdentityFields";
+import { ReceiptPayerField } from "@/components/resources/ReceiptPayerField";
 import {
   advanceNextNumber,
   defaultReceiptPreferences,
@@ -49,17 +50,44 @@ import {
   validateBranding,
   RECEIPT_PALETTES,
   type ReceiptImage,
+  type ReceiptIssuer,
   type ReceiptPreferences,
 } from "@/lib/receipt-branding";
 import { fetchReceiptPreferences, saveReceiptPreferences, type ReceiptPreferencesSave } from "@/lib/receipt-preferences";
 import { ensureSignatureFonts, renderTypedSignature } from "@/lib/receipt-images";
+import {
+  fetchStudentReceiptInvoices,
+  formatAmountInput,
+  formatMonthKey,
+  receiptMonthKey,
+  suggestReceiptAmount,
+  type ReceiptInvoice,
+} from "@/lib/receipt-finance";
 import { cn } from "@/lib/utils";
 
 const MANUAL = "__manual__";
+const formatDueDate = (ymd: string, lang: "pt" | "en") => {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Intl.DateTimeFormat(lang === "pt" ? "pt-BR" : "en-US").format(new Date(y, m - 1, d));
+};
 type GeneratorTab = "data" | "customize" | "preview";
 /** Signature problems live in the "Personalizar" tab; every other missing item is a receipt field. */
 type MissingKey = ReceiptField | "signatureName" | "signatureImage";
 const ISSUER_FIELDS: ReceiptField[] = ["issuerName", "issuerDocument", "issuerEmail", "issuerPhone", "issuerCity"];
+/** Receipt issuer fields ↔ the issuer saved in the receipt preferences. */
+const ISSUER_KEYS: Record<string, keyof ReceiptIssuer> = {
+  issuerName: "name", issuerDocument: "document", issuerEmail: "email", issuerPhone: "phone", issuerCity: "city",
+};
+const issuerOf = (d: ReceiptData): ReceiptIssuer => ({
+  name: d.issuerName, document: d.issuerDocument, email: d.issuerEmail, phone: d.issuerPhone, city: d.issuerCity,
+});
+const issuerFields = (i: ReceiptIssuer) => ({
+  issuerName: i.name, issuerDocument: i.document, issuerEmail: i.email, issuerPhone: i.phone, issuerCity: i.city,
+});
+type FinanceState =
+  | { studentId: string; status: "loading" }
+  | { studentId: string; status: "ok"; invoices: ReceiptInvoice[] }
+  | { studentId: string; status: "error" };
 /** Order in which the readiness summary lists problems (same order as the form). */
 const FIELD_ORDER: ReceiptField[] = [
   "payerName", "payerDocument", "amount", "paymentDate", "description", "paymentMethodOther", "period", "number", ...ISSUER_FIELDS,
@@ -82,9 +110,11 @@ export function contractPayer(
 }
 
 /**
- * Receipt generator: form + live A4 preview + PDF download. It only reads data to prefill the form
- * (teacher identity, the teacher's students and the selected student's current contract signer) and
- * never writes anything: no payment is marked as received and no charge or transaction is created.
+ * Receipt generator: form + live A4 preview + PDF download. It reads data only to prefill the form
+ * (teacher identity, the teacher's students, the selected student's current contract signer and
+ * Finance installments for the amount suggestion). Its only write is the teacher's own receipt
+ * preferences (settings.receipt_preferences): no payment is marked as received and no charge,
+ * installment or transaction is created or changed.
  */
 export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t, lang } = useLanguage();
@@ -105,19 +135,24 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
   const [fit, setFit] = useState<"page" | "width">("page");
   const customizeRef = useRef<HTMLDivElement>(null);
   const selection = useRef(0);
+  // Finance installments of the linked student (read-only) and the amount the generator filled in
+  // itself, so a value the teacher typed is never replaced silently.
+  const [finance, setFinance] = useState<FinanceState | null>(null);
+  const autoAmount = useRef<string | null>(null);
 
   // Identity/numbering preferences (settings.receipt_preferences). "unavailable"/"error" keep the
   // generator fully usable with the legacy suggested number; nothing else is persisted.
   const [prefs, setPrefs] = useState<ReceiptPreferences>(defaultReceiptPreferences);
   const [prefsStatus, setPrefsStatus] = useState<"loading" | "ok" | "unavailable" | "error">("loading");
   const [saveState, setSaveState] = useState<ReceiptPreferencesSave | "saving" | "idle">("idle");
-  const [nextInput, setNextInput] = useState("1");
+  const [nextInput, setNextInput] = useState("0");
   const [typedSignature, setTypedSignature] = useState<ReceiptImage | null>(null);
   const prefsDirty = useRef(false);
   const saveChain = useRef<Promise<unknown>>(Promise.resolve());
   const loadAttempt = useRef(0);
-  /** Legacy suggestion of the receipt opened last, to know whether the teacher edited the number. */
+  /** Values the receipt opened with, to know whether the teacher edited them before prefs loaded. */
   const emptyNumber = useRef("");
+  const emptyIssuer = useRef<ReceiptIssuer | null>(null);
 
   const persist = (next: ReceiptPreferences) => {
     if (!user?.id || prefsStatus !== "ok") return;
@@ -133,8 +168,11 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     if (!open) return;
     const fresh = emptyReceipt(lang, { name: identity.name ?? "", email: identity.email });
     emptyNumber.current = fresh.number;
+    emptyIssuer.current = issuerOf(fresh);
     setData(fresh);
     setStudentId(MANUAL);
+    setFinance(null);
+    autoAmount.current = null;
     setContractError(false);
     setShowErrors(false);
     setTab("data");
@@ -143,12 +181,17 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     setSaveState("idle");
     prefsDirty.current = false;
     void ensureSignatureFonts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Preferences load once the generator is open and the session user is known. Waiting for the user
+  // id (instead of reading it only at open) avoids reporting "unavailable" when the generator opens
+  // before the auth session has finished loading.
+  useEffect(() => {
+    if (!open) return;
     const attempt = ++loadAttempt.current;
-    if (!user?.id) {
-      setPrefsStatus("unavailable");
-      return;
-    }
     setPrefsStatus("loading");
+    if (!user?.id) return; // session still loading: this effect runs again with the user id
     void fetchReceiptPreferences(user.id)
       .catch(() => ({ status: "error" as const, prefs: defaultReceiptPreferences() }))
       .then((result) => {
@@ -156,14 +199,22 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
         setPrefs(result.prefs);
         setNextInput(String(result.prefs.nextNumber));
         setPrefsStatus(result.status);
-        // The sequence only replaces the legacy suggestion while the teacher hasn't typed a number.
+        // Saved values only replace the opening values the teacher hasn't edited yet.
         if (result.status === "ok") {
           const suggestion = suggestedReceiptNumber(result.prefs);
-          setData((d) => (d.number === emptyNumber.current ? { ...d, number: suggestion } : d));
+          const saved = result.prefs.issuer;
+          setData((d) => {
+            let next = d.number === emptyNumber.current ? { ...d, number: suggestion } : d;
+            const opening = emptyIssuer.current;
+            if (saved && opening && JSON.stringify(issuerOf(next)) === JSON.stringify(opening)) {
+              next = { ...next, ...issuerFields(saved) };
+            }
+            return next;
+          });
+          if (saved) setIssuerOpen(!saved.name.trim());
         }
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, user?.id]);
 
   // Debounced auto-save of identity/numbering changes made by the teacher.
   useEffect(() => {
@@ -199,7 +250,12 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     setPrefs(update);
   };
 
-  const set = <K extends ReceiptField>(key: K, value: ReceiptData[K]) => setData((d) => ({ ...d, [key]: value }));
+  const set = <K extends ReceiptField>(key: K, value: ReceiptData[K]) => {
+    setData((d) => ({ ...d, [key]: value }));
+    // Issuer details are saved for the next receipts (receipt preferences only, never the profile).
+    const issuerKey = ISSUER_KEYS[key];
+    if (issuerKey) updatePrefs((p) => ({ ...p, issuer: { ...(p.issuer ?? issuerOf(data)), [issuerKey]: String(value) } }));
+  };
   const errors = validateReceipt(data);
   const brandingErrors = validateBranding(prefs, nextInput);
   const model = useMemo(() => buildReceiptModel(data, lang, t), [data, lang, t]);
@@ -209,7 +265,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
   const changeNextNumber = (value: string) => {
     setNextInput(value);
     const v = value.trim();
-    if (!/^\d+$/.test(v) || Number(v) < 1 || !Number.isSafeInteger(Number(v))) return;
+    if (!/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))) return;
     const previous = suggestedReceiptNumber(prefs);
     updatePrefs((p) => ({ ...p, nextNumber: Number(v) }));
     // Follow the new base while the current number is still the untouched suggestion.
@@ -220,10 +276,20 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     setStudentId(id);
     setContractError(false);
     const attempt = ++selection.current;
+    // An amount the generator filled for the previous student never carries over; a typed one stays.
+    const previousAuto = autoAmount.current;
+    autoAmount.current = null;
+    if (previousAuto !== null) setData((d) => (d.amount === previousAuto ? { ...d, amount: "" } : d));
+    setFinance(id === MANUAL || !user?.id ? null : { studentId: id, status: "loading" });
     if (id === MANUAL) return;
     const student = students.find((s) => s.id === id);
     if (!student) return;
     setData((d) => ({ ...d, payerName: student.name, payerDocument: "" }));
+    if (user?.id) {
+      void fetchStudentReceiptInvoices(user.id, id)
+        .then((invoices) => attempt === selection.current && setFinance({ studentId: id, status: "ok", invoices }))
+        .catch(() => attempt === selection.current && setFinance({ studentId: id, status: "error" }));
+    }
     try {
       // The current contract's signer (guardian/company) is who pays; keep everything editable.
       const contracts = await listStudentContracts(id);
@@ -239,10 +305,26 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     }
   };
 
+  // Amount suggestion from the linked student's installments for the reference month. It fills the
+  // amount only while it is empty or still holds the previous suggestion.
+  const monthKey = receiptMonthKey(data.period, data.paymentDate);
+  const amountSuggestion = finance?.status === "ok" ? suggestReceiptAmount(finance.invoices, monthKey) : null;
+  const suggestedAmount = amountSuggestion ? formatAmountInput(amountSuggestion.amountCents, lang) : "";
+  useEffect(() => {
+    if (!finance || finance.status === "loading") return;
+    const untouched = !data.amount.trim() || (autoAmount.current !== null && data.amount === autoAmount.current);
+    if (!untouched) return;
+    autoAmount.current = suggestedAmount || null;
+    if (data.amount !== suggestedAmount) setData((d) => ({ ...d, amount: suggestedAmount }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finance, suggestedAmount]);
+
+  const unlinkStudent = () => void selectStudent(MANUAL);
+  const linkedStudent = studentId === MANUAL ? null : (students.find((s) => s.id === studentId) ?? null);
 
   const B = (k: string) => t(`receiptBranding.${k}`);
   const fieldLabel = (key: MissingKey) =>
-    key === "number" ? B("currentNumber") : key === "signatureName" ? B("typedName") : key === "signatureImage" ? B("signatureImage") : R(key);
+    key === "number" ? B("currentNumber") : key === "payerName" ? B("nameLabel") : key === "signatureName" ? B("typedName") : key === "signatureImage" ? B("signatureImage") : R(key);
 
   // Everything that blocks the PDF, in form order. The sequence's next number never blocks it.
   const missing: MissingKey[] = [
@@ -355,68 +437,122 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     .filter(Boolean)
     .join(" · ");
 
+  // What the amount suggestion is based on. An installment that merely exists in Finance is never
+  // presented as received: only one recorded as paid is described as paid.
+  const monthLabel = monthKey ? formatMonthKey(monthKey, lang) : "";
+  const financeText = (() => {
+    if (!finance) return null;
+    if (finance.status === "loading") return { tone: "muted", text: B("financeLoading") };
+    if (finance.status === "error") return { tone: "warn", text: B("financeError") };
+    if (!amountSuggestion) return { tone: "muted", text: B("financeNone").replace("{period}", monthLabel) };
+    const base = B(amountSuggestion.paid ? "financePaid" : "financeOpen").replace("{period}", monthLabel);
+    const rule = amountSuggestion.paid
+      ? B("financeRulePaid")
+      : B("financeRuleDue").replace("{date}", amountSuggestion.dueDate ? formatDueDate(amountSuggestion.dueDate, lang) : "—");
+    const multiple = amountSuggestion.matches > 1
+      ? ` ${B("financeMultiple").replace("{n}", String(amountSuggestion.matches)).replace("{rule}", rule)}`
+      : "";
+    return { tone: amountSuggestion.paid ? "ok" : "warn", text: base + multiple };
+  })();
+  const amountDiffers = Boolean(suggestedAmount) && data.amount.trim() !== suggestedAmount;
+  const financeHint = financeText ? (
+    <div id="receipt-amount-hint" className="space-y-0.5" data-testid="receipt-amount-hint">
+      <p
+        role="status"
+        className={cn(
+          "text-[11px] leading-snug",
+          financeText.tone === "ok" ? "text-primary" : financeText.tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
+        )}
+      >
+        {financeText.text}
+      </p>
+      {amountDiffers && (
+        <button
+          type="button"
+          onClick={() => {
+            autoAmount.current = suggestedAmount;
+            setData((d) => ({ ...d, amount: suggestedAmount }));
+          }}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md text-[11px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+          {B("financeUse").replace("{amount}", formatBRL(amountSuggestion!.amountCents, lang))}
+        </button>
+      )}
+    </div>
+  ) : undefined;
+
   const dataPanel = (
     <div className="space-y-4">
-      {card(B("sectionPayer"), (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="min-w-0 space-y-1 sm:col-span-2">
-            <Label htmlFor="receipt-student" className="text-xs font-semibold text-foreground">{R("student")}</Label>
-            <Select value={studentId} onValueChange={(v) => void selectStudent(v)}>
-              <SelectTrigger id="receipt-student" className="h-10 rounded-xl text-sm"><SelectValue placeholder={R("studentPlaceholder")} /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={MANUAL}>{R("manual")}</SelectItem>
-                {students.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
+      {/* One continuous block, in filling order: who paid, how much, for what, when and how. */}
+      <section className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-sm)] sm:grid-cols-2">
+        {field("payerName", B("nameLabel"), (
+          <ReceiptPayerField
+            id="receipt-payerName"
+            value={data.payerName}
+            onChange={(v) => set("payerName", v)}
+            students={students}
+            linkedName={linkedStudent?.name ?? null}
+            onPick={(id) => void selectStudent(id)}
+            onUnlink={unlinkStudent}
+            placeholder={B("namePlaceholder")}
+            listLabel={B("studentsList")}
+            linkedLabel={B("linkedStudent")}
+            unlinkLabel={B("unlinkStudent")}
+            invalid={Boolean(errorText("payerName"))}
+            describedBy={errorText("payerName") ? "receipt-payerName-error" : undefined}
+            maxLength={RECEIPT_LIMITS.name}
+          />
+        ), (studentsError || contractError) ? (
+          <>
             {studentsError && <p role="alert" className="text-[11px] text-destructive">{R("studentsError")}</p>}
             {contractError && <p role="status" className="text-[11px] text-muted-foreground">{R("contractError")}</p>}
+          </>
+        ) : undefined)}
+        {field("payerDocument", R("payerDocument"), text("payerDocument", RECEIPT_LIMITS.document, { autoComplete: "off" }))}
+        {field("amount", R("amount"), (
+          <div className="relative">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-semibold text-muted-foreground" aria-hidden="true">
+              {lang === "pt" ? "R$" : "$"}
+            </span>
+            {text("amount", 16, {
+              inputMode: "decimal",
+              placeholder: R("amountPlaceholder"),
+              "aria-describedby": errorText("amount") ? "receipt-amount-error" : financeHint ? "receipt-amount-hint" : undefined,
+              className: cn("h-10 rounded-xl pl-10 text-sm font-semibold tabular-nums", errorText("amount") && "border-destructive"),
+            })}
           </div>
-          {field("payerName", R("payerName"), text("payerName", RECEIPT_LIMITS.name, { autoComplete: "off" }))}
-          {field("payerDocument", R("payerDocument"), text("payerDocument", RECEIPT_LIMITS.document, { autoComplete: "off" }))}
-        </div>
-      ))}
-
-      {card(B("sectionPayment"), (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {field("amount", R("amount"), (
-            <div className="relative">
-              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-semibold text-muted-foreground" aria-hidden="true">
-                {lang === "pt" ? "R$" : "$"}
-              </span>
-              {text("amount", 16, { inputMode: "decimal", placeholder: R("amountPlaceholder"), className: cn("h-10 rounded-xl pl-10 text-sm font-semibold tabular-nums", errorText("amount") && "border-destructive") })}
-            </div>
-          ))}
-          {field("paymentDate", R("paymentDate"), text("paymentDate", 10, { type: "date" }))}
-          {field("description", R("description"), (
-            <Textarea
-              id="receipt-description"
-              value={data.description}
-              maxLength={RECEIPT_LIMITS.description}
-              rows={2}
-              placeholder={R("descriptionPlaceholder")}
-              onChange={(e) => set("description", e.target.value)}
-              aria-invalid={Boolean(errorText("description"))}
-              aria-describedby={errorText("description") ? "receipt-description-error" : undefined}
-              className={cn("min-h-[64px] rounded-xl text-sm", errorText("description") && "border-destructive")}
-            />
-          ), (
-            <p className="text-right text-[11px] text-muted-foreground tabular-nums">
-              {R("counter").replace("{count}", String(data.description.length)).replace("{max}", String(RECEIPT_LIMITS.description))}
-            </p>
-          ), "sm:col-span-2")}
-          {field("paymentMethod", R("paymentMethod"), (
-            <Select value={data.paymentMethod} onValueChange={(v) => set("paymentMethod", v as ReceiptData["paymentMethod"])}>
-              <SelectTrigger id="receipt-paymentMethod" className="h-10 rounded-xl text-sm"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {RECEIPT_PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{t(`receiptDoc.methods.${m}`)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          ))}
-          {field("period", R("period"), text("period", RECEIPT_LIMITS.period))}
-          {data.paymentMethod === "other" &&
-            field("paymentMethodOther", R("paymentMethodOther"), text("paymentMethodOther", RECEIPT_LIMITS.methodOther), undefined, "sm:col-span-2")}
-        </div>
-      ))}
+        ), financeHint)}
+        {field("paymentDate", R("paymentDate"), text("paymentDate", 10, { type: "date" }))}
+        {field("description", R("description"), (
+          <Textarea
+            id="receipt-description"
+            value={data.description}
+            maxLength={RECEIPT_LIMITS.description}
+            rows={2}
+            placeholder={R("descriptionPlaceholder")}
+            onChange={(e) => set("description", e.target.value)}
+            aria-invalid={Boolean(errorText("description"))}
+            aria-describedby={errorText("description") ? "receipt-description-error" : undefined}
+            className={cn("min-h-[64px] rounded-xl text-sm", errorText("description") && "border-destructive")}
+          />
+        ), (
+          <p className="text-right text-[11px] text-muted-foreground tabular-nums">
+            {R("counter").replace("{count}", String(data.description.length)).replace("{max}", String(RECEIPT_LIMITS.description))}
+          </p>
+        ), "sm:col-span-2")}
+        {field("paymentMethod", R("paymentMethod"), (
+          <Select value={data.paymentMethod} onValueChange={(v) => set("paymentMethod", v as ReceiptData["paymentMethod"])}>
+            <SelectTrigger id="receipt-paymentMethod" className="h-10 rounded-xl text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {RECEIPT_PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{t(`receiptDoc.methods.${m}`)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        ))}
+        {field("period", R("period"), text("period", RECEIPT_LIMITS.period))}
+        {data.paymentMethod === "other" &&
+          field("paymentMethodOther", R("paymentMethodOther"), text("paymentMethodOther", RECEIPT_LIMITS.methodOther), undefined, "sm:col-span-2")}
+      </section>
 
       {card(B("sectionNumbering"), (
         <div className="space-y-3">
@@ -494,29 +630,6 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
         </button>
       ))}
 
-      {/* Appearance stays one click away without taking room from the receipt data. */}
-      <button
-        type="button"
-        onClick={() => setTab("customize")}
-        className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-border bg-card/60 p-3 text-left transition-colors hover:border-primary/50 hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: palette.accent, color: palette.accentText }}>
-          <Palette className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{B("appearance")}</span>
-          <span className="block truncate text-sm text-foreground">
-            {[
-              B(`templates.${prefs.template}`),
-              prefs.logo ? B("withLogo") : B("noLogo"),
-              B(`signatureModes.${prefs.signature.mode}`),
-            ].join(" · ")}
-          </span>
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
-          {B("tabCustomize")} <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-        </span>
-      </button>
     </div>
   );
 
@@ -531,14 +644,15 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-full max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:h-[94vh] sm:max-h-[94vh] sm:rounded-2xl">
-        <DialogHeader className="shrink-0 border-b border-border px-5 py-3.5 pr-12 text-left">
+        <DialogHeader className="shrink-0 space-y-0 border-b border-border px-5 py-3 pr-12 text-left">
           <DialogTitle className="flex items-center gap-2 font-display text-lg font-bold">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <ReceiptText className="h-4.5 w-4.5" aria-hidden="true" />
             </span>
             {R("title")}
           </DialogTitle>
-          <DialogDescription className="text-xs">{R("subtitle")}</DialogDescription>
+          {/* Kept for screen readers only: the visible header is just the icon and the title. */}
+          <DialogDescription className="sr-only">{R("subtitle")}</DialogDescription>
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.95fr)]">

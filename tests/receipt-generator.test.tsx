@@ -16,7 +16,8 @@ vi.mock("@/lib/supabase", () => {
     const chain: any = {};
     for (const m of ["select", "eq", "order", "limit", "maybeSingle", "single"]) chain[m] = (..._a: unknown[]) => { db.calls.push(`${table}.${m}`); return chain; };
     for (const m of ["insert", "update", "upsert", "delete"]) chain[m] = (..._a: unknown[]) => { db.calls.push(`WRITE ${table}.${m}`); return chain; };
-    chain.then = (resolve: (v: unknown) => void) => (db.gate ?? Promise.resolve()).then(() => resolve({ data: db.contracts, error: null }));
+    chain.then = (resolve: (v: unknown) => void) =>
+      (db.gate ?? Promise.resolve()).then(() => resolve({ data: table === "student_contracts" ? db.contracts : table === "invoices" ? [] : [{ teacher_id: "t1" }], error: null }));
     return chain;
   };
   return {
@@ -65,10 +66,9 @@ async function type(id: string, value: string) {
 const button = (text: string) => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
 const open = () => act(async () => root.render(createElement(ReceiptGenerator, { open: true, onOpenChange: () => {} })));
 async function pickStudent(name: string) {
-  const trigger = document.getElementById("receipt-student")!;
-  await act(async () => { trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })); });
+  await type("receipt-payerName", name.slice(0, 3));
   const option = [...document.body.querySelectorAll("[role=option]")].find((o) => o.textContent === name) as HTMLElement;
-  await act(async () => { option.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerType: "mouse" })); option.click(); });
+  await act(async () => { option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); option.click(); });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 }
 const guardian = { status: "active", signer_type: "guardian", signer_name: "Patrícia Ferreira", signer_document: "987.654.321-00" };
@@ -124,9 +124,11 @@ describe("ReceiptGenerator", () => {
     await act(async () => button("Baixar PDF").click());
     expect(save).toHaveBeenCalledTimes(1);
     expect(db.calls).toContain("from student_contracts");
-    // Reads: the contract and the teacher's receipt preferences. The only write is the receipt
-    // sequence in settings.receipt_preferences (never invoices, payments or other Finance data).
-    expect(db.calls.every((c) => /^(from |WRITE )?(student_contracts|settings)\b/.test(c))).toBe(true);
+    // Reads: the contract, the student's installments (amount suggestion) and the teacher's receipt
+    // preferences. The only write is the receipt sequence in settings.receipt_preferences (never
+    // invoices, payments or other Finance data).
+    expect(db.calls).toContain("from invoices");
+    expect(db.calls.every((c) => /^(from |WRITE )?(student_contracts|invoices|settings)\b/.test(c))).toBe(true);
     expect(db.calls.filter((c) => c.startsWith("WRITE"))).toEqual(["WRITE settings.update"]);
   });
 

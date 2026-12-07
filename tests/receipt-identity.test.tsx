@@ -15,14 +15,22 @@ const db = vi.hoisted(() => ({
   readError: null as null | { code: string; message: string },
   updates: [] as unknown[],
   writes: [] as string[],
+  reads: [] as string[],
+  students: [] as { id: string; name: string }[],
+  contracts: [] as any[],
+  invoices: [] as any[],
 }));
 vi.mock("@/lib/supabase", () => {
   const builder = (table: string): any => {
     let op = "select";
     let payload: unknown = null;
     const chain: any = {};
-    for (const m of ["select", "eq", "order", "limit", "maybeSingle", "single"])
-      chain[m] = () => chain;
+    const filters: Record<string, unknown> = {};
+    for (const m of ["select", "order", "limit", "maybeSingle", "single"]) chain[m] = () => chain;
+    chain.eq = (column: string, value: unknown) => {
+      filters[column] = value;
+      return chain;
+    };
     chain.update = (value: unknown) => {
       op = "update";
       payload = value;
@@ -36,6 +44,13 @@ vi.mock("@/lib/supabase", () => {
       return chain;
     };
     chain.then = (resolve: (v: unknown) => void) => {
+      db.reads.push(table);
+      if (table === "invoices")
+        return resolve({
+          data: db.invoices.filter((i) => i.student_id === filters.student_id),
+          error: null,
+        });
+      if (table === "student_contracts") return resolve({ data: db.contracts, error: null });
       if (table !== "settings") return resolve({ data: [], error: null });
       if (op === "update") {
         db.updates.push(payload);
@@ -58,7 +73,7 @@ vi.mock("@/hooks/use-language", () => ({
   useLanguage: () => ({ lang: "pt", t: (k: string) => translate(k, "pt") }),
 }));
 vi.mock("@/hooks/use-students-query", () => ({
-  useStudentsQuery: () => ({ students: [], error: null }),
+  useStudentsQuery: () => ({ students: db.students, error: null }),
 }));
 vi.mock("@/components/layout/TeacherAvatar", () => ({
   useTeacherIdentity: () => ({
@@ -103,6 +118,10 @@ beforeEach(() => {
   db.readError = null;
   db.updates = [];
   db.writes = [];
+  db.reads = [];
+  db.students = [];
+  db.contracts = [];
+  db.invoices = [];
   pdf.save.mockClear();
   pdf.render.mockClear();
   container = document.createElement("div");
@@ -281,7 +300,7 @@ describe("Gerador de recibos: identidade e numeração", () => {
     await open();
     expect(byTestId("receipt-prefs-status")!.textContent).toContain("ainda não podem ser salvas");
     expect(input("receipt-nextNumber")).toBeNull();
-    expect(input("receipt-number").value).toMatch(/^\d{8}-\d{4}$/); // legacy suggestion kept
+    expect(input("receipt-number").value).toBe("0"); // never a date/time code
     await fillRequired();
     await click(byTestId("receipt-template-orange")!);
     await click(button("Baixar PDF"));
@@ -350,6 +369,191 @@ describe("Gerador de recibos: fluxo e prontidão", () => {
     await type(input("receipt-issuerName"), "");
     await click(button("Baixar PDF"));
     expect(document.getElementById("receipt-issuer")!.hidden).toBe(false);
+  });
+});
+
+describe("Gerador de recibos: emitente salvo e número inicial", () => {
+  const issuer = () => document.getElementById("receipt-issuer")!;
+
+  it("abre com os dados do emitente salvos, preenchidos e recolhidos", async () => {
+    db.saved = saved({
+      issuer: {
+        name: "Escola Bloom Ltda",
+        document: "12.345.678/0001-90",
+        email: "contato@bloom.com",
+        phone: "(11) 99999-0000",
+        city: "São Paulo/SP",
+      },
+    });
+    await open();
+    expect(input("receipt-issuerName").value).toBe("Escola Bloom Ltda");
+    expect(input("receipt-issuerDocument").value).toBe("12.345.678/0001-90");
+    expect(input("receipt-issuerCity").value).toBe("São Paulo/SP");
+    expect(issuer().hidden).toBe(true);
+    expect(document.body.textContent).toContain("Escola Bloom Ltda · 12.345.678/0001-90");
+    expect(preview().textContent).toContain("Escola Bloom Ltda");
+  });
+
+  it("salva alterações do emitente nas preferências do recibo (nunca no perfil)", async () => {
+    db.saved = saved();
+    await open();
+    await click(button("Editar"));
+    await type(input("receipt-issuerDocument"), "123.456.789-00");
+    await type(input("receipt-issuerCity"), "Recife/PE");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 800));
+    });
+    expect(db.updates.at(-1)).toMatchObject({
+      receipt_preferences: {
+        issuer: {
+          name: "Mariana Albuquerque",
+          email: "mariana@escola.com",
+          document: "123.456.789-00",
+          city: "Recife/PE",
+        },
+      },
+    });
+    expect(db.writes.every((w) => w.startsWith("settings."))).toBe(true);
+  });
+
+  it("sem sequência salva o número começa em 0 e o próximo passa a 1", async () => {
+    await open();
+    expect(input("receipt-number").value).toBe("0");
+    expect(input("receipt-nextNumber").value).toBe("0");
+    await fillRequired();
+    await click(button("Baixar PDF"));
+    expect(pdf.save).toHaveBeenCalledWith("recibo-0-ana-lima.pdf");
+    await flush();
+    expect(db.updates.at(-1)).toMatchObject({ receipt_preferences: { nextNumber: 1 } });
+    expect(input("receipt-nextNumber").value).toBe("1");
+  });
+
+  it("respeita a sequência já salva", async () => {
+    db.saved = saved({ nextNumber: 42 });
+    await open();
+    expect(input("receipt-number").value).toBe("42");
+  });
+});
+
+describe("Gerador de recibos: campo Nome e valor sugerido pelo Financeiro", () => {
+  const amount = () => input("receipt-amount").value;
+  const hint = () => byTestId("receipt-amount-hint")?.textContent ?? "";
+  async function pick(name: string) {
+    await type(input("receipt-payerName"), name.slice(0, 3));
+    const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find(
+      (o) => o.textContent === name,
+    )!;
+    await act(async () => {
+      option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      option.click();
+    });
+    await flush();
+  }
+  const lucas = [
+    {
+      id: "i-dez",
+      student_id: "s1",
+      amount_cents: 64000,
+      status: "pending",
+      due_date: "2026-12-10",
+    },
+    {
+      id: "i-nov",
+      student_id: "s1",
+      amount_cents: 60000,
+      status: "paid",
+      due_date: "2026-11-10",
+      paid_at: "2026-11-08T12:00:00Z",
+    },
+    {
+      id: "i-x",
+      student_id: "s1",
+      amount_cents: 99900,
+      status: "cancelled",
+      due_date: "2026-12-05",
+    },
+  ];
+
+  beforeEach(() => {
+    db.saved = saved();
+    db.students = [
+      { id: "s1", name: "Lucas Ferreira" },
+      { id: "s2", name: "Bia Souza" },
+    ];
+    db.invoices = [
+      ...lucas,
+      {
+        id: "i-bia",
+        student_id: "s2",
+        amount_cents: 45000,
+        status: "paid",
+        due_date: "2026-12-05",
+      },
+    ];
+  });
+
+  it("aluno cadastrado: preenche a parcela do período e acompanha a mudança de período", async () => {
+    await open();
+    await type(input("receipt-period"), "dezembro de 2026");
+    expect(document.querySelector("label[for=receipt-payerName]")!.textContent).toBe("Nome");
+    await pick("Lucas Ferreira");
+    expect(input("receipt-payerName").value).toBe("Lucas Ferreira");
+    expect(document.body.textContent).toContain("Aluno: Lucas Ferreira");
+    expect(amount()).toBe("640,00");
+    // Exists in Finance but is not recorded as paid: suggestion only, never "paid".
+    expect(hint()).toContain("ainda não registrada como paga");
+
+    await type(input("receipt-period"), "Novembro/2026");
+    expect(amount()).toBe("600,00");
+    expect(hint()).toContain("registrada como paga");
+    expect(preview().textContent).toContain("seiscentos reais");
+    expect(db.reads).toContain("invoices");
+    expect(db.writes.filter((w) => !w.startsWith("settings."))).toEqual([]);
+  });
+
+  it("valor alterado à mão não é sobrescrito; 'Usar valor do Financeiro' restaura", async () => {
+    await open();
+    await type(input("receipt-period"), "dezembro de 2026");
+    await pick("Lucas Ferreira");
+    await type(input("receipt-amount"), "700,00");
+    await type(input("receipt-period"), "novembro de 2026");
+    expect(amount()).toBe("700,00");
+    await click(button("Usar valor do Financeiro"));
+    expect(amount()).toBe("600,00");
+  });
+
+  it("troca de aluno não mantém o valor do anterior; aluno sem parcela deixa vazio", async () => {
+    await open();
+    await type(input("receipt-period"), "dezembro de 2026");
+    await pick("Lucas Ferreira");
+    expect(amount()).toBe("640,00");
+    await type(input("receipt-payerName"), "");
+    await pick("Bia Souza");
+    expect(amount()).toBe("450,00");
+    expect(hint()).toContain("registrada como paga");
+
+    db.invoices = [];
+    await type(input("receipt-payerName"), "");
+    await pick("Lucas Ferreira");
+    expect(amount()).toBe("");
+    expect(hint()).toContain("Nenhuma parcela de dezembro de 2026");
+  });
+
+  it("pagador manual: nome livre, sem consultar o Financeiro; desvincular limpa o valor sugerido", async () => {
+    await open();
+    await type(input("receipt-payerName"), "Empresa Acme");
+    expect(document.querySelectorAll("[role=option]")).toHaveLength(0);
+    expect(byTestId("receipt-amount-hint")).toBeNull();
+    expect(db.reads).not.toContain("invoices");
+
+    await type(input("receipt-period"), "dezembro de 2026");
+    await type(input("receipt-payerName"), "");
+    await pick("Lucas Ferreira");
+    expect(amount()).toBe("640,00");
+    await click(document.querySelector<HTMLElement>("[aria-label='Desvincular aluno']")!);
+    expect(amount()).toBe("");
+    expect(byTestId("receipt-amount-hint")).toBeNull();
+    expect(input("receipt-payerName").value).toBe("Lucas Ferreira");
   });
 });
 

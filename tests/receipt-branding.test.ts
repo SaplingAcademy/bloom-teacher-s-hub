@@ -47,6 +47,19 @@ describe("receipt preferences normalization", () => {
     ).toEqual(defaultReceiptPreferences());
     expect(normalizeReceiptPreferences(null)).toEqual(defaultReceiptPreferences());
     expect(normalizeReceiptPreferences({ nextNumber: "7" }).nextNumber).toBe(7);
+    // A saved sequence is kept as is; a new account starts at 0.
+    expect(normalizeReceiptPreferences({ nextNumber: 0 }).nextNumber).toBe(0);
+    expect(defaultReceiptPreferences().nextNumber).toBe(0);
+  });
+
+  it("keeps the saved issuer as plain, size-capped strings", () => {
+    expect(normalizeReceiptPreferences({}).issuer).toBeNull();
+    expect(normalizeReceiptPreferences({ issuer: "Mariana" }).issuer).toBeNull();
+    expect(
+      normalizeReceiptPreferences({
+        issuer: { name: "Mariana", document: 123, email: "m@x.com", city: "x".repeat(200) },
+      }).issuer,
+    ).toEqual({ name: "Mariana", document: "", email: "m@x.com", phone: "", city: "x".repeat(60) });
   });
 
   it("accepts only PNG/JPEG uploads up to 5 MB", () => {
@@ -106,7 +119,12 @@ describe("receipt numbering", () => {
     expect(advanceNextNumber(3, "10")).toBe(11); // manual jump forward continues from there
     expect(advanceNextNumber(5, "2")).toBe(5); // re-issuing an old number keeps the sequence
     expect(advanceNextNumber(5, "2024/A")).toBe(5); // custom text keeps the sequence
-    expect(validateBranding(defaultReceiptPreferences(), "0")).toEqual({
+    expect(advanceNextNumber(0, "0")).toBe(1); // first receipt of a new sequence
+    expect(validateBranding(defaultReceiptPreferences(), "0")).toEqual({});
+    expect(validateBranding(defaultReceiptPreferences(), "-1")).toEqual({
+      nextNumber: "invalidNumber",
+    });
+    expect(validateBranding(defaultReceiptPreferences(), "")).toEqual({
       nextNumber: "invalidNumber",
     });
     expect(validateBranding(defaultReceiptPreferences(), "12")).toEqual({});

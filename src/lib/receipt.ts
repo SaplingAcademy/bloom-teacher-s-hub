@@ -49,10 +49,6 @@ export function localYmd(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** Suggested, editable receipt number (no database sequence in this version). */
-export function suggestReceiptNumber(now = new Date()): string {
-  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-}
 
 export function defaultReferencePeriod(lang: ReceiptLang, now = new Date()): string {
   const month = new Intl.DateTimeFormat(lang === "pt" ? "pt-BR" : "en-US", { month: "long" }).format(now);
@@ -61,7 +57,8 @@ export function defaultReferencePeriod(lang: ReceiptLang, now = new Date()): str
 
 export function emptyReceipt(lang: ReceiptLang, issuer: { name?: string; email?: string } = {}, now = new Date()): ReceiptData {
   return {
-    number: suggestReceiptNumber(now),
+    // A receipt starts at 0 until the teacher's saved sequence says otherwise (never a date/time code).
+    number: "0",
     payerName: "",
     payerDocument: "",
     amount: "",
