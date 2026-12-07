@@ -17,10 +17,13 @@ export function isMissingReceiptColumn(
   error: { code?: string; message?: string } | null | undefined,
 ): boolean {
   if (!error) return false;
+  // Only a genuinely missing column: a constraint or permission error that merely mentions the
+  // column (e.g. 23514 on settings_receipt_preferences_size) is a save error, not "unavailable".
+  if (error.code === "42703" || error.code === "PGRST204") return true;
   return (
-    error.code === "42703" ||
-    error.code === "PGRST204" ||
-    /receipt_preferences/.test(error.message ?? "")
+    !error.code &&
+    /receipt_preferences/.test(error.message ?? "") &&
+    /does not exist|could not find/i.test(error.message ?? "")
   );
 }
 

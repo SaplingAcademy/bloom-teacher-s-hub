@@ -82,9 +82,29 @@ export interface ReceiptPreferences {
     typedName: string;
     typedFont: SignatureFont;
   };
-  /** Number suggested for the next receipt (integer ≥ 1). */
+  /** Number suggested for the next receipt (integer ≥ 0; a new account starts at 0). */
   nextNumber: number;
+  /** Teacher's issuer details saved for the next receipts (null = not saved yet: profile prefill). */
+  issuer: ReceiptIssuer | null;
 }
+
+/** Issuer block of the receipt, saved only in the receipt preferences (never in profiles). */
+export interface ReceiptIssuer {
+  name: string;
+  document: string;
+  email: string;
+  phone: string;
+  city: string;
+}
+
+/** Same limits as the receipt form (RECEIPT_LIMITS in receipt.ts). */
+export const RECEIPT_ISSUER_LIMITS: Record<keyof ReceiptIssuer, number> = {
+  name: 120,
+  document: 24,
+  email: 80,
+  phone: 30,
+  city: 60,
+};
 
 export const RECEIPT_IMAGE_MAX_CHARS = 450_000;
 export const RECEIPT_TYPED_NAME_MAX = 60;
@@ -95,7 +115,8 @@ export function defaultReceiptPreferences(): ReceiptPreferences {
     template: "green",
     logo: null,
     signature: { mode: "none", image: null, typedName: "", typedFont: "greatVibes" },
-    nextNumber: 1,
+    nextNumber: 0,
+    issuer: null,
   };
 }
 
@@ -126,9 +147,23 @@ const oneOf = <T extends string>(list: readonly T[], value: unknown, fallback: T
 
 export function normalizeNextNumber(value: unknown): number {
   const n = typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : value;
-  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= RECEIPT_NEXT_NUMBER_MAX
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= RECEIPT_NEXT_NUMBER_MAX
     ? n
-    : 1;
+    : 0;
+}
+
+export function normalizeReceiptIssuer(value: unknown): ReceiptIssuer | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const r = value as Record<string, unknown>;
+  const pick = (k: keyof ReceiptIssuer) =>
+    typeof r[k] === "string" ? (r[k] as string).slice(0, RECEIPT_ISSUER_LIMITS[k]) : "";
+  return {
+    name: pick("name"),
+    document: pick("document"),
+    email: pick("email"),
+    phone: pick("phone"),
+    city: pick("city"),
+  };
 }
 
 /** Stored JSON → safe preferences. Anything unknown or unsafe falls back to its default. */
@@ -149,6 +184,7 @@ export function normalizeReceiptPreferences(raw: unknown): ReceiptPreferences {
       typedFont: oneOf(SIGNATURE_FONTS, sig.typedFont, base.signature.typedFont),
     },
     nextNumber: normalizeNextNumber(r.nextNumber),
+    issuer: normalizeReceiptIssuer(r.issuer),
   };
 }
 
@@ -168,7 +204,7 @@ export function validateBranding(
     errors.signatureImage = "required";
   if (nextNumberInput !== undefined) {
     const v = nextNumberInput.trim();
-    if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > RECEIPT_NEXT_NUMBER_MAX)
+    if (!/^\d+$/.test(v) || Number(v) < 0 || Number(v) > RECEIPT_NEXT_NUMBER_MAX)
       errors.nextNumber = "invalidNumber";
   }
   return errors;
@@ -181,7 +217,7 @@ export function suggestedReceiptNumber(prefs: Pick<ReceiptPreferences, "nextNumb
 
 /**
  * Sequence after a receipt is issued: a plain integer number at or above the sequence moves it to
- * that number + 1 (1 → suggests 2, then 3…). Custom text numbers ("2024/A") or lower numbers
+ * that number + 1 (0 → suggests 1, then 2…). Custom text numbers ("2024/A") or lower numbers
  * (re-issuing an old receipt) leave the sequence unchanged.
  */
 export function advanceNextNumber(current: number, issuedNumber: string): number {
