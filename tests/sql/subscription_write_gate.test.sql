@@ -55,15 +55,49 @@ create function pg_temp.gate(p text) returns text language sql as $$
 create function pg_temp.enforce(p_on boolean) returns void language sql as $$
   update public.billing_settings set enforce_write_block = p_on $$;
 
-\echo '--- Aplicação: nada muda nos dados nem no comportamento'
+\echo '--- Aplicação: dados preservados; só o backfill intencional de 20261212120000 muda contas elegíveis'
 select pg_temp.expect(not exists (
   select 1 from public.zz_test_snapshot s
-   where s.hash is distinct from case s.tabela
-     when 'teacher_subscriptions' then (select md5(string_agg(t::text, '|' order by t.teacher_id)) from public.teacher_subscriptions t)
+   where s.tabela <> 'teacher_subscriptions'
+     and s.hash is distinct from case s.tabela
      when 'billing_subscriptions' then (select md5(string_agg(b::text, '|' order by b.id)) from public.billing_subscriptions b)
      when 'students' then (select md5(string_agg(x::text, '|' order by x.id)) from public.students x)
      when 'storage.objects' then (select md5(string_agg(o::text, '|' order by o.id)) from storage.objects o) end),
-  'Migration (aplicada duas vezes) não alterou dados de professores, cobrança, alunos nem arquivos');
+  'Migrations (aplicadas duas vezes) não alteraram cobrança, alunos nem arquivos');
+select pg_temp.expect((select count(*) from public.zz_test_snapshot_teachers) = (select count(*) from public.teacher_subscriptions)
+  and not exists (select 1 from public.zz_test_snapshot_teachers z
+                   left join public.teacher_subscriptions t on t.teacher_id = z.teacher_id where t.teacher_id is null),
+  'Nenhuma conta de professor criada ou removida pelas migrations');
+select pg_temp.expect(not exists (
+  select 1 from public.zz_test_snapshot_teachers z join public.teacher_subscriptions t using (teacher_id)
+   where not z.backfill_eligible and to_jsonb(t) is distinct from z.row_before),
+  'Contas não elegíveis (existente, Pro manual, super_admin, sem assinatura, teste vencido, paga) permanecem idênticas');
+select pg_temp.expect((select array_agg(teacher_id order by teacher_id) from public.zz_test_snapshot_teachers where backfill_eligible)
+    = array[pg_temp.u('d1')::uuid],
+  'Elegível ao backfill: somente a conta com teste grátis de produção vigente (t)');
+select pg_temp.expect(not exists (
+  select 1 from public.zz_test_snapshot_teachers z join public.teacher_subscriptions t using (teacher_id)
+   where z.backfill_eligible
+     and not (t.plan = 'pro' and t.access_source = 'paid' and t.upgrade_acknowledged_at is not null
+              and t.upgrade_source = 'purchase' and t.upgraded_to_plan = 'pro'
+              and (to_jsonb(t) - array['plan','access_source','updated_at','free_since','upgraded_at','upgrade_source','upgraded_to_plan','upgrade_free_seconds','upgrade_student_count','upgrade_acknowledged_at'])
+                = (z.row_before - array['plan','access_source','updated_at','free_since','upgraded_at','upgrade_source','upgraded_to_plan','upgrade_free_seconds','upgrade_student_count','upgrade_acknowledged_at']))),
+  'Conta elegível recebeu Pro (plan pro, access_source paid, registro de upgrade já reconhecido); demais campos intactos');
+select pg_temp.expect(public.teacher_has_pro_access(pg_temp.u('d1')::uuid)
+  and public.teacher_has_pro_access(pg_temp.u('b1')::uuid) and public.teacher_has_pro_access(pg_temp.u('11')::uuid)
+  and not public.teacher_has_pro_access(pg_temp.u('a1')::uuid) and not public.teacher_has_pro_access(pg_temp.u('e1')::uuid)
+  and not public.teacher_has_pro_access(pg_temp.u('f1')::uuid),
+  'Pro efetivo: teste vigente, Pro manual e paga sim; existente free, sem assinatura e teste vencido não');
+select pg_temp.expect(pg_temp.run_as('authenticated', pg_temp.u('e1'),
+    $$update public.teacher_subscriptions set plan = 'pro', access_source = 'paid' where teacher_id = auth.uid()$$) <> 'ok'
+  or (select plan = 'free' from public.teacher_subscriptions where teacher_id = pg_temp.u('e1')::uuid),
+  'Professor não concede Pro a si mesmo');
+select pg_temp.expect(pg_temp.run_as('authenticated', pg_temp.u('e1'),
+    $$select public.billing_teacher_access('00000000-0000-0000-0000-0000000000d1'::uuid, now())$$) like '42501:%'
+  and pg_temp.run_as('authenticated', pg_temp.u('e1'),
+    $$select public.apply_plan_purchase(auth.uid(), 'pro')$$) like '42501:%'
+  and pg_temp.run_as('anon', null, $$select public.billing_trial_access('trialing', null, now() + interval '1 day', null, now())$$) like '42501:%',
+  'Isolamento: professor não lê o acesso de outro nem chama a concessão; anon sem acesso à regra do teste');
 select pg_temp.expect((select enforce_write_block = false from public.billing_settings), 'Interruptor criado desligado (FALSE)');
 select pg_temp.expect(pg_temp.gate('a1') = 'ok' and pg_temp.gate('b1') = 'ok' and pg_temp.gate('c1') = 'ok'
   and pg_temp.gate('d1') = 'trial' and pg_temp.gate('11') = 'ok'
