@@ -124,8 +124,10 @@ describe("ReceiptGenerator", () => {
     await act(async () => button("Baixar PDF").click());
     expect(save).toHaveBeenCalledTimes(1);
     expect(db.calls).toContain("from student_contracts");
-    expect(db.calls.every((c) => c.startsWith("from student_contracts") || c.startsWith("student_contracts."))).toBe(true);
-    expect(db.calls.filter((c) => c.startsWith("WRITE"))).toEqual([]);
+    // Reads: the contract and the teacher's receipt preferences. The only write is the receipt
+    // sequence in settings.receipt_preferences (never invoices, payments or other Finance data).
+    expect(db.calls.every((c) => /^(from |WRITE )?(student_contracts|settings)\b/.test(c))).toBe(true);
+    expect(db.calls.filter((c) => c.startsWith("WRITE"))).toEqual(["WRITE settings.update"]);
   });
 
   it("never pairs the student's name with an unnamed guardian's document", async () => {
