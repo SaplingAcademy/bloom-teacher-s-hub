@@ -49,7 +49,9 @@ describe("Recursos e Modelos — Novo Teste de Nivelamento shortcut", () => {
   it("leaves the other quick actions with their library classification", async () => {
     await renderPage();
     const quick = document.querySelector('[data-testid="resources-placement-shortcut"]')!.parentElement!;
-    const others = Array.from(quick.children).filter((el) => el.getAttribute("data-testid") !== "resources-placement-shortcut");
+    // The Progress Report card opens the operational Progress module, not a SOON template.
+    const modules = ["resources-placement-shortcut", "resources-progress-report"];
+    const others = Array.from(quick.children).filter((el) => !modules.includes(el.getAttribute("data-testid") ?? ""));
     expect(others.length).toBeGreaterThan(0);
     for (const el of others) {
       expect(el.querySelector('[data-testid="library-soon-badge"]')).not.toBeNull();
