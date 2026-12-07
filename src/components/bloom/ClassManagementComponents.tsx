@@ -1,4 +1,5 @@
 import { fmt } from "@/lib/i18n";
+import { LessonLocationLine } from "@/components/bloom/LessonLocationLine";
 import { currentLanguage, reportUserError, toUserMessage } from "@/lib/user-error";
 import { t as i18nT } from "@/lib/i18n";
 import { useState, useEffect } from "react";
@@ -971,16 +972,12 @@ export function ClassDetailsView({
                     <span>{formatStatus(sch.delivery_mode)}</span>
                     <span>{sch.duration} min</span>
                   </div>
-                  {sch.location_link && (
-                    <a
-                      href={sch.location_link}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-emerald-800 hover:underline font-bold text-[11px] block truncate pt-1"
-                    >
-                      {sch.location_link}
-                    </a>
-                  )}
+                  <LessonLocationLine
+                    mode={sch.delivery_mode}
+                    link={sch.location_link}
+                    label={t("lessonDelivery.joinCall")}
+                    className="pt-1"
+                  />
                 </div>
               ))}
             </div>
