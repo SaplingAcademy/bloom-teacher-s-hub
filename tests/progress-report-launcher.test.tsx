@@ -140,12 +140,21 @@ const existing = {
   notes: null,
 };
 
+const olderRecords = [1, 2, 3, 4].map((n) => ({
+  ...existing,
+  id: `RO${n}`,
+  event_id: `EO${n}`,
+  lesson_date: `2026-10-0${n}`,
+  content_covered: null,
+}));
+
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   document.body.innerHTML = "";
   mocks.soon = true;
   mocks.realText = false;
-  mocks.fetchRecords.mockReset().mockResolvedValue([existing]);
+  // Já com o mínimo de 5 lições avaliadas: o módulo completo aparece no modal.
+  mocks.fetchRecords.mockReset().mockResolvedValue([existing, ...olderRecords]);
   mocks.fetchLessons.mockReset().mockResolvedValue([
     { event_id: "E2", date: "2026-11-09", class_id: null },
     { event_id: "E1", date: "2026-11-02", class_id: null },
@@ -173,7 +182,7 @@ describe("Novo Relatório de Progresso: reaproveita o módulo de Progresso", () 
     await chooseOption(q("[data-testid=progress-report-student]")!, "Ana Souza");
     expect(q("[data-testid=student-progress]")).not.toBeNull();
     expect(mocks.fetchRecords).toHaveBeenCalledWith("t1", "s1");
-    expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(5);
     expect(document.body.textContent).toContain("Past simple");
     expect(
       q<HTMLAnchorElement>("[data-testid=progress-report-open-profile]")!.getAttribute("href"),
@@ -199,7 +208,7 @@ describe("Novo Relatório de Progresso: reaproveita o módulo de Progresso", () 
       "s1",
       expect.objectContaining({ ratings: expect.objectContaining({ effort: 4 }) }),
     );
-    expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(2);
+    expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(6);
 
     await act(async () =>
       [...document.querySelectorAll("button")]
@@ -222,7 +231,7 @@ describe("Novo Relatório de Progresso: reaproveita o módulo de Progresso", () 
       "s1",
       expect.objectContaining({ ratings: expect.objectContaining({ pronunciation: 2 }) }),
     );
-    expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(2);
+    expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(6);
   });
 });
 
@@ -247,41 +256,38 @@ describe("Orientação quando o aluno ainda não tem 5 avaliações", () => {
     expect(dialog.getAttribute("aria-describedby")).toBeNull();
   });
 
-  it("com menos de 5 avaliações cita o aluno, mostra registradas e faltantes e leva ao perfil", async () => {
+  it("com menos de 5 lições avaliadas mostra só o seletor, o card guiado e o CTA do perfil", async () => {
     mocks.realText = true;
     mocks.fetchRecords.mockResolvedValue([]);
-    await openFor();
+    await openFor("Ana Souza");
     const box = q("[data-testid=progress-report-needs-evaluations]")!;
     expect(box).not.toBeNull();
-    expect(box.textContent).toContain(
-      "Ana Souza ainda não possui o mínimo de 5 avaliações de aula para gerar o relatório de progresso.",
+    expect(box.querySelector("h3")!.textContent).toBe(
+      "Ana ainda não tem 5 lições avaliadas para gerar o relatório de progresso.",
     );
-    expect(q("[data-testid=progress-report-needs-count]")!.textContent).toContain(
-      "Avaliações registradas: 0 de 5.",
-    );
-    expect(q("[data-testid=progress-report-needs-remaining]")!.textContent).toBe(
-      "Faltam 5 avaliações para liberar o relatório.",
-    );
-    expect(box.textContent).toContain("Vamos resolver isso juntos");
-    expect(box.textContent).toContain("aba Progresso");
+    expect(q("[data-testid=progress-report-needs-count]")!.textContent).toBe("0 de 5 concluídas");
+    expect(box.textContent).toContain("Vamos resolver isso:");
     const links = document.querySelectorAll("[data-testid=progress-report-open-profile]");
-    expect(links).toHaveLength(1); // CTA único dentro do aviso
+    expect(links).toHaveLength(1); // CTA único dentro do card
     expect(box.contains(links[0])).toBe(true);
     expect(links[0].getAttribute("href")).toBe("/students?studentId=s1&tab=Progress");
-    // O módulo de Progresso continua logo abaixo para registrar avaliações.
-    expect(q("[data-testid=student-progress]")).not.toBeNull();
+    expect(links[0].textContent).toContain("Abrir no perfil do aluno");
+    // Seletor e voltar continuam; o módulo de Progresso e textos extras somem.
+    expect(q("[data-testid=progress-report-student]")).not.toBeNull();
+    expect(buttonByText("Voltar para Recursos e Modelos")).toBeTruthy();
+    expect(q("[data-testid=student-progress]")).toBeNull();
+    expect(q("[data-testid=progress-report-generate]")).toBeNull();
+    expect(q("[data-testid=progress-lesson-picker]")).toBeNull();
+    expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("Os registros ficam no perfil do aluno");
   });
 
-  it("conta as avaliações já registradas e usa o singular quando falta 1", async () => {
+  it("conta as lições já avaliadas no card", async () => {
     mocks.realText = true;
     mocks.fetchRecords.mockResolvedValue(rated(4));
     await openFor();
-    expect(q("[data-testid=progress-report-needs-count]")!.textContent).toContain(
-      "Avaliações registradas: 4 de 5.",
-    );
-    expect(q("[data-testid=progress-report-needs-remaining]")!.textContent).toBe(
-      "Falta 1 avaliação para liberar o relatório.",
-    );
+    expect(q("[data-testid=progress-report-needs-count]")!.textContent).toBe("4 de 5 concluídas");
+    expect(q("[data-testid=student-progress]")).toBeNull();
   });
 
   it("aluno com 5 ou mais avaliações segue o fluxo normal, sem o aviso", async () => {
@@ -291,6 +297,7 @@ describe("Orientação quando o aluno ainda não tem 5 avaliações", () => {
     const link = q("[data-testid=progress-report-open-profile]")!;
     expect(link.getAttribute("href")).toBe("/students?studentId=s1&tab=Progress");
     expect(q("[data-testid=progress-report-generate]")).not.toBeNull();
+    expect(q("[data-testid=student-progress]")).not.toBeNull();
   });
 });
 
