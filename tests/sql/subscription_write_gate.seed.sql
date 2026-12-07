@@ -114,3 +114,11 @@ create table public.zz_test_snapshot as
   union all select 'billing_subscriptions', md5(string_agg(b::text, '|' order by b.id)) from public.billing_subscriptions b
   union all select 'students', md5(string_agg(s::text, '|' order by s.id)) from public.students s
   union all select 'storage.objects', md5(string_agg(o::text, '|' order by o.id)) from storage.objects o;
+-- fotografia linha a linha das contas, com a elegibilidade ao backfill de 20261212120000
+-- (teste grátis de produção vigente em conta ainda free): só essas linhas podem mudar
+create table public.zz_test_snapshot_teachers as
+  select t.teacher_id, to_jsonb(t) as row_before,
+         exists (select 1 from public.billing_subscriptions b
+                  where b.teacher_id = t.teacher_id and b.dev_mode = false and b.status = 'trialing'
+                    and b.trial_ends_at > now()) and t.plan = 'free' as backfill_eligible
+    from public.teacher_subscriptions t;

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Testes LOCAIS do bloqueio de gravações por assinatura (20261207120000).
 # Cria um Postgres descartável (initdb em diretório temporário), aplica a cadeia de migrations
-# de planos e cobrança, a migration desta etapa (duas vezes: idempotência), os testes, o
+# de planos e cobrança, a migration desta etapa e a do Pro no teste grátis (20261212120000,
+# cujo backfill concede Pro às contas com teste vigente) — cada uma duas vezes: idempotência —, os testes, o
 # rollback e os testes de rollback. NUNCA aponta para o Supabase.
 # Uso: tests/sql/subscription_write_gate.run.sh   (precisa de initdb/pg_ctl/psql 14+ no PATH
 # ou em /usr/lib/postgresql/<versão>/bin). Saída: linhas OK/FAIL; código 1 se houver FAIL.
@@ -37,7 +38,9 @@ for f in \
   "$M/20261206120000_abacatepay_card_trial_manual.sql" \
   "$T/subscription_write_gate.seed.sql" \
   "$M/20261207120000_subscription_write_gate_manual.sql" \
-  "$M/20261207120000_subscription_write_gate_manual.sql"; do
+  "$M/20261207120000_subscription_write_gate_manual.sql" \
+  "$M/20261212120000_trial_pro_access_manual.sql" \
+  "$M/20261212120000_trial_pro_access_manual.sql"; do
   psql_file "$f" >/dev/null 2>"$WORK/err" || { echo "ERRO ao aplicar $(basename "$f")"; cat "$WORK/err"; exit 1; }
 done
 
