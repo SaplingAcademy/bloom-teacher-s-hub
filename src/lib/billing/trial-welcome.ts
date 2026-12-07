@@ -40,8 +40,9 @@ export async function fetchConfirmedTrial(teacherId: string): Promise<ConfirmedT
 }
 
 /**
- * Shown once per confirmed trial: production row in 'trialing' with a future end, an account
- * that is not Pro (manual or paid) and a plan already loaded, and not seen for this trial yet.
+ * Shown once per confirmed trial: production row in 'trialing' with a future end, a plan already
+ * loaded (the trial itself unlocks Pro, so "pro" is expected), not super_admin, and not seen for
+ * this trial yet. Manual Pro and paying teachers never get a trial (the checkout refuses it).
  */
 export function shouldShowTrialWelcome(input: {
   trial: ConfirmedTrial | null;
@@ -52,7 +53,7 @@ export function shouldShowTrialWelcome(input: {
 }): boolean {
   const { trial, plan, isSuperAdmin, seenTrialId, now } = input;
   if (!trial || trial.status !== "trialing" || trial.devMode !== false) return false;
-  if (plan !== "free" || isSuperAdmin) return false;
+  if (plan === null || isSuperAdmin) return false;
   const end = trial.trialEndsAt ? Date.parse(trial.trialEndsAt) : NaN;
   if (!Number.isFinite(end) || end <= now.getTime()) return false;
   return seenTrialId !== trial.id;

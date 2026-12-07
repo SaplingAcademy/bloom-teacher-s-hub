@@ -45,6 +45,13 @@ describe("app access gate (card free trial)", () => {
   });
 
   it("shows a started trial on the return page without claiming a payment", () => {
+    // the trial also grants paid access (my_billing_access): still shown as the trial start
+    expect(
+      resolveCheckoutReturnState({ source: "paid", has_access: true }, 0, {
+        status: "trialing",
+        dev_mode: false,
+      }),
+    ).toBe("trial_confirmed");
     expect(resolveCheckoutReturnState(null, 0, { status: "trialing", dev_mode: false })).toBe(
       "trial_confirmed",
     );

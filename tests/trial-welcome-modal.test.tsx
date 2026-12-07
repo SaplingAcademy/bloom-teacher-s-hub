@@ -64,8 +64,9 @@ describe("shouldShowTrialWelcome (pure)", () => {
       shouldShowTrialWelcome({ ...base, trial: trial({ id: "sub-2" }), seenTrialId: "sub-1" }),
     ).toBe(true);
   });
-  it("never for Pro (manual or paid), super_admin or an unknown plan", () => {
-    expect(shouldShowTrialWelcome({ ...base, trial: trial(), plan: "pro" })).toBe(false);
+  it("shows while the trial grants Pro; never for super_admin or a plan still loading", () => {
+    // the confirmed trial itself unlocks Pro (manual/paying Pro never get a trial)
+    expect(shouldShowTrialWelcome({ ...base, trial: trial(), plan: "pro" })).toBe(true);
     expect(shouldShowTrialWelcome({ ...base, trial: trial(), plan: null })).toBe(false);
     expect(shouldShowTrialWelcome({ ...base, trial: trial(), isSuperAdmin: true })).toBe(false);
   });
@@ -125,7 +126,7 @@ describe("TrialWelcomeModal", () => {
     const text = (dialog()?.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain("Seu espaço para florescer começa agora! 🌱");
     expect(text).toContain("Você tem 4 dias gratuitos para conhecer a Bloom");
-    expect(text).toContain("algumas funcionalidades ficam reservadas para o Bloom Pro completo");
+    expect(text).toContain("todos os recursos do Bloom Pro ficam liberados para você");
     expect(text).toMatch(
       /Nenhuma cobrança será feita hoje\. Após os 4 dias, sua assinatura será de R\$\s89,00\/mês/,
     );
@@ -145,7 +146,7 @@ describe("TrialWelcomeModal", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("does not show without a confirmed trial, for Pro, or on the subscription pages", async () => {
+  it("does not show without a confirmed trial, for super_admin, or on the subscription pages", async () => {
     m.row = null; // only the checkout return, no trial_started yet
     await render();
     expect(dialog()).toBeNull();
@@ -158,7 +159,7 @@ describe("TrialWelcomeModal", () => {
       dev_mode: false,
       trial_ends_at: "2027-01-05T12:00:00Z",
     };
-    m.plan = { plan: "pro", isSuperAdmin: false, isLoading: false };
+    m.plan = { plan: "pro", isSuperAdmin: true, isLoading: false };
     await render();
     expect(dialog()).toBeNull();
 

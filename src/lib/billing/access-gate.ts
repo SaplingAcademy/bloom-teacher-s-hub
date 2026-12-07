@@ -3,7 +3,7 @@
  * 20261206120000). Pure rules only: the database decides, the app blocks the screens.
  * - "ok": existing accounts, manual Pro, paid Pro, super_admin, or accounts created while the
  *   paywall setting (billing_settings) is off.
- * - "trial": 4-day trial running (Free limits apply until the first confirmed payment).
+ * - "trial": 4-day trial running (Bloom Pro unlocked by the database until trial_ends_at).
  * - "subscription_required": new account without a trial or an expired trial without payment.
  *   Data is never deleted; the teacher can only open the subscription page.
  */

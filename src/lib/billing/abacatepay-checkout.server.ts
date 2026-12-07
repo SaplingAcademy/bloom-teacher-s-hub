@@ -260,7 +260,7 @@ export interface CurrentSubscription {
 }
 
 export interface SubscriptionSummary {
-  /** Mirrors public.billing_effective_status ("trialing" = card free trial, no paid access). */
+  /** Mirrors public.billing_effective_status ("trialing" = card free trial, with Pro access). */
   status: "trialing" | "active" | "grace" | "suspended" | "cancelled";
   /** Free trial still running (also after a cancellation requested during the trial). */
   inTrial: boolean;
@@ -289,12 +289,15 @@ export function summarizeSubscription(sub: CurrentSubscription, now: Date): Subs
     accessUntil = end + graceMs;
   }
   const trialEnd = sub.trialEndsAt ? Date.parse(sub.trialEndsAt) : null;
+  // Same rule as public.billing_trial_access: the running trial grants Bloom Pro
+  // (also after a cancellation the teacher requested during the trial).
   const inTrial =
     trialEnd !== null &&
     t < trialEnd &&
     (sub.status === "trialing" || (sub.status === "cancelled" && sub.cancelRequestedAt !== null));
   if (sub.status === "trialing") accessUntil = trialEnd;
   const hasAccess =
+    inTrial ||
     status === "active" ||
     status === "grace" ||
     (status === "cancelled" && end !== null && t < end);
