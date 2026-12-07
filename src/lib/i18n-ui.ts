@@ -1667,6 +1667,7 @@ export const uiTranslations = {
       "loadError": "Não foi possível carregar os lembretes."
     },
     "studentsToolbar": { "categories": "Categorias", "inactive": "Inativos", "filters": "Filtros", "filtersActive": "{0} filtros ativos", "clear": "Limpar filtros", "level": "Nível", "language": "Idioma", "status": "Status", "sort": "Ordenação" },
+    "lessonDelivery": { "modality": "Modalidade das aulas", "online": "Online", "inPerson": "Presencial", "meetingLink": "Link da chamada", "optional": "(opcional)", "inPersonHint": "Aulas presenciais não usam link de chamada.", "keptLinkHint": "O link salvo continua guardado e volta a ser usado se a modalidade voltar para Online.", "joinCall": "Entrar na chamada", "place": "Local" },
     "packageRenewal": {
       "errDueDate": "Informe o dia e a data do primeiro vencimento.",
       "errInstallments": "Informe o número de parcelas.",
@@ -3421,6 +3422,7 @@ export const uiTranslations = {
       "loadError": "Could not load the reminders."
     },
     "studentsToolbar": { "categories": "Categories", "inactive": "Inactive", "filters": "Filters", "filtersActive": "{0} active filters", "clear": "Clear filters", "level": "Level", "language": "Language", "status": "Status", "sort": "Sort by" },
+    "lessonDelivery": { "modality": "Lesson format", "online": "Online", "inPerson": "In person", "meetingLink": "Call link", "optional": "(optional)", "inPersonHint": "In-person lessons don't use a call link.", "keptLinkHint": "The saved link is kept and used again if the format goes back to Online.", "joinCall": "Join call", "place": "Location" },
     "packageRenewal": {
       "errDueDate": "Enter the due day and the first due date.",
       "errInstallments": "Enter the number of installments.",

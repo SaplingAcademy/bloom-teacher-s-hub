@@ -5,6 +5,7 @@ import { coursePeriodFromStudent } from "@/lib/lesson-plan-period";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "@/hooks/use-language";
 import { StudentsToolbar } from "@/components/students/StudentsToolbar";
+import { MeetingLinkField } from "@/components/students/MeetingLinkField";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { t as i18nT } from "@/lib/i18n";
 import { usePlan } from "@/hooks/use-plan";
@@ -3718,8 +3719,11 @@ function StudentsPage() {
                           </div>
 
                           <div className="space-y-1">
-                            <Label className="text-xs font-semibold text-foreground select-none">
-                              {tr("auditUi.format")}
+                            <Label
+                              id={`std-sch-${idx}-mode-label`}
+                              className="text-xs font-semibold text-foreground flex items-center gap-1 select-none"
+                            >
+                              {tr("lessonDelivery.modality")} <span className="text-[#ED7034] font-bold">*</span>
                             </Label>
                             <Select
                               value={sch.deliveryMode}
@@ -3729,34 +3733,30 @@ function StudentsPage() {
                                 setFormSchedulesList(updated);
                               }}
                             >
-                              <SelectTrigger className="h-10 rounded-xl border-border bg-white">
+                              <SelectTrigger
+                                aria-labelledby={`std-sch-${idx}-mode-label`}
+                                className="h-10 rounded-xl border-border bg-white"
+                              >
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="Online">Online</SelectItem>
-                                <SelectItem value="In person">{tr("auditUi.inPerson")}</SelectItem>
+                                <SelectItem value="Online">{tr("lessonDelivery.online")}</SelectItem>
+                                <SelectItem value="In person">{tr("lessonDelivery.inPerson")}</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
                         </div>
 
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold text-foreground select-none">
-                            {sch.deliveryMode === "Online"
-                              ? (tr("auditUi.meetingLink"))
-                              : (tr("auditUi.location"))}
-                          </Label>
-                          <Input
-                            value={sch.locationLink}
-                            onChange={(e) => {
-                              const updated = [...formSchedulesList];
-                              updated[idx] = { ...updated[idx], locationLink: e.target.value };
-                              setFormSchedulesList(updated);
-                            }}
-                            placeholder={sch.deliveryMode === "Online" ? "https://zoom.us/j/..." : "Ex: Av. Paulista, 1000"}
-                            className="h-10 rounded-xl border-border bg-white"
-                          />
-                        </div>
+                        <MeetingLinkField
+                          id={`std-sch-${idx}-link`}
+                          mode={sch.deliveryMode}
+                          value={sch.locationLink}
+                          onChange={(locationLink) => {
+                            const updated = [...formSchedulesList];
+                            updated[idx] = { ...updated[idx], locationLink };
+                            setFormSchedulesList(updated);
+                          }}
+                        />
                         <CalendarColorPicker
                           value={sch.colorKey}
                           onChange={(colorKey) => {

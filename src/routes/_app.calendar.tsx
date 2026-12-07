@@ -112,6 +112,8 @@ import { CALENDAR_CARD_TWO_LINE_PX, CALENDAR_CELL_PAD_PX, CALENDAR_HOUR_ROW_PX, 
 import { useCurrentMinute } from "@/hooks/use-current-minute";
 import { CalendarNowLine } from "@/components/bloom/CalendarNowLine";
 import { useCalendarGridScroll } from "@/hooks/use-calendar-grid-scroll";
+import { LessonLocationLine } from "@/components/bloom/LessonLocationLine";
+import { lessonLocationView } from "@/lib/lesson-delivery";
 import { LessonStudentsSelect, LessonTagsSelect } from "@/components/bloom/LessonSchedulingSelections";
 import { lessonDuration, saveManualLessons, manualLessonErrorKey, ManualLessonPlanError, LESSON_QUICK_TAGS, type ManualLessonInput, type SavedManualEvent } from "@/lib/manual-lesson-scheduling";
 
@@ -1513,18 +1515,22 @@ function CalendarPage() {
                                 <p className="text-xs font-semibold opacity-85">
                                   {fmtTime(evt.startTime)} – {fmtTime(evt.endTime)} ({evt.duration}m) · {evt.eventType === "custom" ? evt.category : `${evt.level} · ${evt.focus}`}
                                 </p>
-                                {evt.locationLink && (
-                                  <p className="text-[11px] opacity-75 flex items-center gap-1">
-                                    {evt.eventType === "custom" ? <MapPin className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
-                                    <a
-                                      href={evt.eventType === "custom" && !/^https?:\/\//i.test(evt.locationLink) ? undefined : evt.locationLink}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="hover:underline flex items-center gap-0.5"
-                                    >
-                                      {evt.locationLink} <ExternalLink className="h-3 w-3" />
-                                    </a>
-                                  </p>
+                                {evt.eventType === "custom" ? (
+                                  evt.locationLink && (
+                                    <p className="text-[11px] opacity-75 flex items-center gap-1">
+                                      <MapPin className="h-3.5 w-3.5" />
+                                      <a
+                                        href={!/^https?:\/\//i.test(evt.locationLink) ? undefined : evt.locationLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="hover:underline flex items-center gap-0.5"
+                                      >
+                                        {evt.locationLink} <ExternalLink className="h-3 w-3" />
+                                      </a>
+                                    </p>
+                                  )
+                                ) : (
+                                  <LessonLocationLine mode={evt.deliveryMode} link={evt.locationLink} label={t("lessonDelivery.joinCall")} />
                                 )}
                               </div>
                               <div className="mt-2 sm:mt-0 flex items-center gap-2">
@@ -1747,27 +1753,33 @@ function CalendarPage() {
 
             <div className="space-y-5 pt-1 text-sm">
               {/* Link / Location */}
-              {selectedEvent.locationLink && (
-                <div className="space-y-1 border-b border-border/60 pb-4">
-                  <span className="text-xs text-muted-foreground font-semibold block uppercase">
-                    {t("calendarUi.locationOrLink")}
-                  </span>
-                  {selectedEvent.deliveryMode === "Online" ? (
-                    <a
-                      href={selectedEvent.locationLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                    >
-                      {selectedEvent.locationLink} <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  ) : (
-                    <span className="font-semibold text-foreground">
-                      {selectedEvent.locationLink}
-                    </span>
-                  )}
-                </div>
-              )}
+              {(() => {
+                const location = lessonLocationView(selectedEvent.deliveryMode, selectedEvent.locationLink);
+                if (!location) return null;
+                return (
+                  <div className="space-y-1 border-b border-border/60 pb-4" data-testid="lesson-details-location">
+                    {location.kind === "join" ? (
+                      <a
+                        href={location.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="lesson-join-call"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Video className="h-4 w-4" aria-hidden="true" /> {t("lessonDelivery.joinCall")}
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <>
+                        <span className="text-xs text-muted-foreground font-semibold block uppercase">
+                          {t("lessonDelivery.place")}
+                        </span>
+                        <span className="font-semibold text-foreground">{location.text}</span>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               {Boolean(selectedEvent.lessonTags?.length) && <div className="flex flex-wrap gap-1.5">
                 {selectedEvent.lessonTags?.map(tag => <Badge key={tag} variant="secondary" className="max-w-full break-words">

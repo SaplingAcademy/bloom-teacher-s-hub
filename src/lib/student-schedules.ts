@@ -108,8 +108,13 @@ export class InvalidMeetingUrlError extends Error {
 
 /** Validate form inputs; throws InvalidMeetingUrlError with the offending lesson index. */
 export function formInputToPayload(input: ScheduleFormInput, index: number): ScheduleRowPayload {
+  const inPerson = input.deliveryMode === "In person";
   const url = normalizeMeetingUrl(input.locationLink);
-  if (!url.ok) throw new InvalidMeetingUrlError(index);
+  // In person never uses the call link, so it is not validated; whatever was saved is kept
+  // (normalized when valid) so switching back to Online can reuse it. Online keeps the
+  // optional-but-valid rule.
+  if (!url.ok && !inPerson) throw new InvalidMeetingUrlError(index);
+  const meetingUrl = url.ok ? url.value : (input.locationLink ?? "").trim() || null;
   const start = toHHMMSS(input.startTime);
   const duration = Number(input.duration) > 0 ? Number(input.duration) : 60;
   return {
@@ -118,14 +123,14 @@ export function formInputToPayload(input: ScheduleFormInput, index: number): Sch
     end_time: addMinutes(start, duration),
     duration_minutes: duration,
     delivery_mode: input.deliveryMode === "In person" ? "In person" : "Online",
-    meeting_url: url.value,
+    meeting_url: meetingUrl,
     ...(input.colorKey !== undefined ? { color_key: input.colorKey && input.colorKey !== "default" ? input.colorKey : null } : {}),
   };
 }
 
-/** Returns the index of the first invalid meeting URL, or -1. */
-export function findInvalidMeetingUrl(inputs: ScheduleFormInput[]): number {
-  return inputs.findIndex((s) => !normalizeMeetingUrl(s.locationLink).ok);
+/** Returns the index of the first invalid meeting URL among Online slots, or -1 (In person never needs a link). */
+export function findInvalidMeetingUrl(inputs: Array<Pick<ScheduleFormInput, "locationLink" | "deliveryMode">>): number {
+  return inputs.findIndex((s) => s.deliveryMode !== "In person" && !normalizeMeetingUrl(s.locationLink).ok);
 }
 
 export interface ScheduleDiff {
