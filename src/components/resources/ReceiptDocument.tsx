@@ -12,7 +12,17 @@ const PLACE_BASELINE = 3.8;
  * palette as renderReceiptPdf, then scaled to the available width, so what the teacher sees is what
  * the PDF contains (long values wrap instead of overflowing).
  */
-export function ReceiptDocument({ model, branding = DEFAULT_RECEIPT_BRANDING }: { model: ReceiptModel; branding?: ReceiptBranding }) {
+export function ReceiptDocument({
+  model,
+  branding = DEFAULT_RECEIPT_BRANDING,
+  fit = "width",
+}: {
+  model: ReceiptModel;
+  branding?: ReceiptBranding;
+  /** "width": fills the available width (page scrolls with its container). "page": the whole A4
+   * page fits inside the container's width and height, so no inner scrolling is needed. */
+  fit?: "width" | "page";
+}) {
   const P = branding.palette;
   const C = { page: P.page, forest: P.accent, cream: P.accentText, text: P.text, muted: P.muted, border: P.border, white: P.white };
   const logo = receiptLogoBox(branding.logo);
@@ -24,18 +34,27 @@ export function ReceiptDocument({ model, branding = DEFAULT_RECEIPT_BRANDING }: 
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const update = () => setScale(Math.min(1, el.clientWidth / (L.page.width * MM_PX)));
+    const update = () => {
+      const byWidth = el.clientWidth / (L.page.width * MM_PX);
+      const byHeight = fit === "page" && el.clientHeight > 0 ? el.clientHeight / (L.page.height * MM_PX) : Infinity;
+      setScale(Math.max(0.1, Math.min(1, byWidth, byHeight)));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [fit]);
 
   const mm = (v: number) => `${v}mm`;
   const last = model.rows.length - 1;
 
   return (
-    <div ref={wrapRef} className="w-full" style={{ height: L.page.height * MM_PX * scale }}>
+    <div
+      ref={wrapRef}
+      className={fit === "page" ? "flex h-full w-full items-start justify-center" : "w-full"}
+      style={fit === "page" ? undefined : { height: L.page.height * MM_PX * scale }}
+    >
+      <div className="shrink-0" style={{ width: L.page.width * MM_PX * scale, height: L.page.height * MM_PX * scale }}>
       <div
         data-testid="receipt-document"
         aria-label={`${model.title} ${model.numberLabel}`}
@@ -136,6 +155,7 @@ export function ReceiptDocument({ model, branding = DEFAULT_RECEIPT_BRANDING }: 
           ))}
           <p className="absolute inset-x-0 m-0" style={{ bottom: mm(4.2), fontSize: "7.5pt", color: P.footerMuted }}>{model.disclaimer}</p>
         </footer>
+      </div>
       </div>
     </div>
   );
