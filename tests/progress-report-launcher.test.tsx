@@ -39,6 +39,10 @@ vi.mock("@/lib/progress-records", async (original) => ({
   fetchStudentEvaluableLessons: mocks.fetchLessons,
   saveProgressRecord: mocks.save,
 }));
+vi.mock("@/lib/progress-report", async (original) => ({
+  ...(await original<object>()),
+  fetchProgressReports: async () => [],
+}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 // Resources page dependencies (the dialog itself is real in the first suite).
 vi.mock("@/hooks/use-library-access", () => ({

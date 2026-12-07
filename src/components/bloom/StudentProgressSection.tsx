@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pencil, Star } from "lucide-react";
+import { FileText, Pencil, Star } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
@@ -14,6 +14,8 @@ import {
 } from "@/lib/progress-records";
 import { ProgressRecordDialog, formatLessonDate } from "@/components/bloom/ProgressRecordDialog";
 import { ProgressMilestones } from "@/components/bloom/ProgressMilestones";
+import { ProgressReportGenerator } from "@/components/bloom/ProgressReportGenerator";
+import { fetchProgressReports, progressReportErrorKind, progressReportsQueryKey, type ProgressReport } from "@/lib/progress-report";
 
 /** Área "Progresso" do perfil do aluno: contador do primeiro relatório, registros e edição. */
 export function StudentProgressSection({ studentId, studentName }: { studentId: string; studentName: string }) {
@@ -22,6 +24,8 @@ export function StudentProgressSection({ studentId, studentName }: { studentId: 
   const teacherId = user?.id;
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ eventId: string; lessonDate: string } | null>(null);
+  // Gerador: null = fechado; "new" = novo relatório; ProgressReport = consultar/revisar um salvo.
+  const [generator, setGenerator] = useState<"new" | ProgressReport | null>(null);
 
   const recordsQuery = useQuery({
     queryKey: progressQueryKey(teacherId, studentId),
@@ -38,7 +42,18 @@ export function StudentProgressSection({ studentId, studentName }: { studentId: 
     retry: false,
   });
 
+  const reportsQuery = useQuery({
+    queryKey: progressReportsQueryKey(teacherId, studentId),
+    queryFn: () => fetchProgressReports(teacherId!, studentId),
+    enabled: Boolean(teacherId && studentId),
+    refetchOnMount: "always",
+    retry: false,
+  });
+
   const records = recordsQuery.data ?? [];
+  const reports = reportsQuery.data ?? [];
+  // Banco ainda sem a tabela de relatórios: a seção de anteriores some, sem erro (o gerador explica ao salvar).
+  const reportsError = reportsQuery.error && progressReportErrorKind(reportsQuery.error) !== "not_deployed" ? reportsQuery.error : null;
   const byEvent = useMemo(() => new Map(records.map((r) => [r.event_id, r])), [records]);
   const progress = firstReportProgress(countEvaluatedLessons(records));
   const lessons = lessonsQuery.data ?? [];
@@ -50,11 +65,48 @@ export function StudentProgressSection({ studentId, studentName }: { studentId: 
     toast.success(t(created ? "progress.saved" : "progress.updated"));
   };
 
+  const onReportSaved = (report: ProgressReport) => {
+    queryClient.setQueryData<ProgressReport[]>(progressReportsQueryKey(teacherId, studentId), (rows = []) =>
+      [report, ...rows.filter((r) => r.id !== report.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+  };
+
   const loadError = recordsQuery.error;
 
   return <div className="space-y-5" data-testid="student-progress">
     {/* Primeiro diagnóstico: etapas */}
     <ProgressMilestones count={progress.done} total={progress.total} />
+
+    {/* Relatório consolidado de um período */}
+    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-foreground">{t("progressReport.generate")}</p>
+        <p className="text-xs text-muted-foreground">{t("progressReport.generateHint")}</p>
+      </div>
+      <Button type="button" className="shrink-0" disabled={recordsQuery.isLoading || Boolean(loadError)} onClick={() => setGenerator("new")} data-testid="progress-report-generate">
+        <FileText className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("progressReport.generate")}
+      </Button>
+    </div>
+
+    {/* Relatórios anteriores (só aparece quando há documentos gerados) */}
+    {reportsQuery.isLoading && <p className="text-xs text-muted-foreground" role="status">{t("progressReport.previousLoading")}</p>}
+    {reportsError && <div className="space-y-2">
+      <p role="alert" className="text-sm text-destructive">{t("progressReport.previousError")}</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => void reportsQuery.refetch()}>{t("progress.errors.retry")}</Button>
+    </div>}
+    {reports.length > 0 && <div className="space-y-3" data-testid="progress-reports-previous">
+      <h3 className="text-sm font-bold uppercase text-foreground">{t("progressReport.previousTitle")}</h3>
+      {reports.map((report) => <article key={report.id} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between" data-testid="progress-report-item">
+        <div className="min-w-0">
+          <p className="break-words font-bold text-foreground">{report.title}</p>
+          <p className="text-xs text-muted-foreground">
+            {fmt(t("progressReport.periodRange"), formatLessonDate(report.period_start, lang), formatLessonDate(report.period_end, lang))}
+            {" · "}{fmt(t("progressReport.evaluatedCount"), report.evaluated_lessons)}
+            {" · "}{fmt(t("progressReport.createdAt"), formatLessonDate(report.created_at.slice(0, 10), lang))}
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setGenerator(report)}>{t("progressReport.open")}</Button>
+      </article>)}
+    </div>}
 
     {/* Registrar a partir de uma aula realizada */}
     <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
@@ -125,6 +177,18 @@ export function StudentProgressSection({ studentId, studentName }: { studentId: 
       lessonDate={editing.lessonDate}
       existing={byEvent.get(editing.eventId) ?? null}
       onSaved={onSaved}
+    />}
+
+    {generator !== null && <ProgressReportGenerator
+      key={generator === "new" ? "new" : generator.id}
+      open
+      onOpenChange={(open) => { if (!open) setGenerator(null); }}
+      teacherId={teacherId}
+      studentId={studentId}
+      studentName={studentName}
+      records={records}
+      report={generator === "new" ? null : generator}
+      onSaved={onReportSaved}
     />}
   </div>;
 }
