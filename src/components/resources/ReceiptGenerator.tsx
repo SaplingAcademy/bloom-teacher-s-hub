@@ -24,6 +24,19 @@ import {
 } from "@/lib/receipt";
 import { renderReceiptPdf } from "@/lib/receipt-pdf";
 import { ReceiptDocument } from "@/components/resources/ReceiptDocument";
+import { ReceiptIdentityFields } from "@/components/resources/ReceiptIdentityFields";
+import {
+  advanceNextNumber,
+  defaultReceiptPreferences,
+  receiptBranding,
+  suggestedReceiptNumber,
+  validateBranding,
+  RECEIPT_PALETTES,
+  type ReceiptImage,
+  type ReceiptPreferences,
+} from "@/lib/receipt-branding";
+import { fetchReceiptPreferences, saveReceiptPreferences, type ReceiptPreferencesSave } from "@/lib/receipt-preferences";
+import { ensureSignatureFonts, renderTypedSignature } from "@/lib/receipt-images";
 import { cn } from "@/lib/utils";
 
 const MANUAL = "__manual__";
@@ -64,20 +77,113 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
   const [mobileView, setMobileView] = useState<"form" | "preview">("form");
   const selection = useRef(0);
 
-  // Fresh, prefilled form each time the generator opens (nothing is persisted).
+  // Identity/numbering preferences (settings.receipt_preferences). "unavailable"/"error" keep the
+  // generator fully usable with the legacy suggested number; nothing else is persisted.
+  const [prefs, setPrefs] = useState<ReceiptPreferences>(defaultReceiptPreferences);
+  const [prefsStatus, setPrefsStatus] = useState<"loading" | "ok" | "unavailable" | "error">("loading");
+  const [saveState, setSaveState] = useState<ReceiptPreferencesSave | "saving" | "idle">("idle");
+  const [nextInput, setNextInput] = useState("1");
+  const [typedSignature, setTypedSignature] = useState<ReceiptImage | null>(null);
+  const prefsDirty = useRef(false);
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  const loadAttempt = useRef(0);
+  /** Legacy suggestion of the receipt opened last, to know whether the teacher edited the number. */
+  const emptyNumber = useRef("");
+
+  const persist = (next: ReceiptPreferences) => {
+    if (!user?.id || prefsStatus !== "ok") return;
+    const teacherId = user.id;
+    setSaveState("saving");
+    const run = saveChain.current.then(() => saveReceiptPreferences(teacherId, next));
+    saveChain.current = run.catch(() => undefined);
+    void run.then((result) => setSaveState(result)).catch(() => setSaveState("error"));
+  };
+
+  // Fresh, prefilled form each time the generator opens; preferences are reloaded too.
   useEffect(() => {
     if (!open) return;
-    setData(emptyReceipt(lang, { name: identity.name ?? "", email: identity.email }));
+    const fresh = emptyReceipt(lang, { name: identity.name ?? "", email: identity.email });
+    emptyNumber.current = fresh.number;
+    setData(fresh);
     setStudentId(MANUAL);
     setContractError(false);
     setShowErrors(false);
     setMobileView("form");
+    setSaveState("idle");
+    prefsDirty.current = false;
+    void ensureSignatureFonts();
+    const attempt = ++loadAttempt.current;
+    if (!user?.id) {
+      setPrefsStatus("unavailable");
+      return;
+    }
+    setPrefsStatus("loading");
+    void fetchReceiptPreferences(user.id)
+      .catch(() => ({ status: "error" as const, prefs: defaultReceiptPreferences() }))
+      .then((result) => {
+        if (attempt !== loadAttempt.current) return;
+        setPrefs(result.prefs);
+        setNextInput(String(result.prefs.nextNumber));
+        setPrefsStatus(result.status);
+        // The sequence only replaces the legacy suggestion while the teacher hasn't typed a number.
+        if (result.status === "ok") {
+          const suggestion = suggestedReceiptNumber(result.prefs);
+          setData((d) => (d.number === emptyNumber.current ? { ...d, number: suggestion } : d));
+        }
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Debounced auto-save of identity/numbering changes made by the teacher.
+  useEffect(() => {
+    if (!prefsDirty.current || prefsStatus !== "ok") return;
+    const timer = setTimeout(() => persist(prefs), 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs, prefsStatus]);
+
+  // Typed signature drawn with the chosen script font (the same image goes to the preview and the PDF).
+  const palette = RECEIPT_PALETTES[prefs.template];
+  useEffect(() => {
+    if (prefs.signature.mode !== "typed" || !prefs.signature.typedName.trim()) {
+      setTypedSignature(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void renderTypedSignature(prefs.signature.typedName, prefs.signature.typedFont, palette.text)
+        .catch(() => null)
+        .then((image) => {
+          if (!cancelled) setTypedSignature(image);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [prefs.signature.mode, prefs.signature.typedName, prefs.signature.typedFont, palette.text]);
+
+  const updatePrefs = (update: (prev: ReceiptPreferences) => ReceiptPreferences) => {
+    prefsDirty.current = true;
+    setPrefs(update);
+  };
+
   const set = <K extends ReceiptField>(key: K, value: ReceiptData[K]) => setData((d) => ({ ...d, [key]: value }));
   const errors = validateReceipt(data);
+  const brandingErrors = validateBranding(prefs, nextInput);
   const model = useMemo(() => buildReceiptModel(data, lang, t), [data, lang, t]);
+  const branding = useMemo(() => receiptBranding(prefs, typedSignature), [prefs, typedSignature]);
+  const suggestion = prefsStatus === "ok" ? suggestedReceiptNumber(prefs) : null;
+
+  const changeNextNumber = (value: string) => {
+    setNextInput(value);
+    const v = value.trim();
+    if (!/^\d+$/.test(v) || Number(v) < 1 || !Number.isSafeInteger(Number(v))) return;
+    const previous = suggestedReceiptNumber(prefs);
+    updatePrefs((p) => ({ ...p, nextNumber: Number(v) }));
+    // Follow the new base while the current number is still the untouched suggestion.
+    setData((d) => (d.number === previous ? { ...d, number: String(Number(v)) } : d));
+  };
 
   const selectStudent = async (id: string) => {
     setStudentId(id);
@@ -103,17 +209,33 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
   };
 
   const download = async () => {
-    if (Object.keys(errors).length > 0) {
+    const { nextNumber: _ignored, ...signatureErrors } = brandingErrors;
+    if (Object.keys(errors).length > 0 || Object.keys(signatureErrors).length > 0) {
       setShowErrors(true);
       setMobileView("form");
-      toast.error(R("fixErrors"));
+      toast.error(Object.keys(errors).length > 0 ? R("fixErrors") : t("receiptBranding.fixBranding"));
       return;
     }
     setGenerating(true);
     try {
-      const pdf = await renderReceiptPdf(model);
+      // Typed signature: draw it now if the debounced preview image isn't ready yet.
+      let finalBranding = branding;
+      if (prefs.signature.mode === "typed" && !typedSignature) {
+        const image = await renderTypedSignature(prefs.signature.typedName, prefs.signature.typedFont, palette.text);
+        finalBranding = receiptBranding(prefs, image);
+      }
+      const pdf = await renderReceiptPdf(model, finalBranding);
       pdf.save(receiptFileName(data, lang));
       toast.success(R("downloaded"));
+      // Sequence: issuing number N (≥ next) makes N + 1 the next suggestion.
+      const advanced = advanceNextNumber(prefs.nextNumber, data.number);
+      if (advanced !== prefs.nextNumber) {
+        const next = { ...prefs, nextNumber: advanced };
+        prefsDirty.current = false;
+        setPrefs(next);
+        setNextInput(String(advanced));
+        persist(next);
+      }
     } catch (error) {
       console.error("[ReceiptGenerator] PDF failed:", error);
       toast.error(R("pdfError"));
@@ -149,8 +271,58 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     </section>
   );
 
+  const B = (k: string) => t(`receiptBranding.${k}`);
+  const prefsNotice =
+    prefsStatus === "loading"
+      ? B("loading")
+      : prefsStatus === "unavailable" || saveState === "unavailable"
+        ? B("unavailable")
+        : prefsStatus === "error" || saveState === "error"
+          ? B("saveError")
+          : saveState === "saving"
+            ? B("saving")
+            : saveState === "saved"
+              ? B("saved")
+              : null;
+
   const form = (
     <div className="space-y-5">
+      <ReceiptIdentityFields prefs={prefs} onChange={updatePrefs} errors={brandingErrors} showErrors={showErrors} />
+
+      {section(B("sectionNumbering"), <>
+        {field("number", B("currentNumber"), text("number", RECEIPT_LIMITS.number), (
+          suggestion && data.number.trim() !== suggestion ? (
+            <button
+              type="button"
+              onClick={() => set("number", suggestion)}
+              className="cursor-pointer text-[11px] font-semibold text-primary hover:underline"
+            >
+              {B("useSuggested").replace("{n}", suggestion)}
+            </button>
+          ) : undefined
+        ))}
+        {prefsStatus === "ok" && (
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor="receipt-nextNumber" className="text-xs font-semibold text-foreground">{B("nextNumber")}</Label>
+            <Input
+              id="receipt-nextNumber"
+              inputMode="numeric"
+              value={nextInput}
+              maxLength={9}
+              onChange={(e) => changeNextNumber(e.target.value.replace(/[^\d]/g, ""))}
+              aria-invalid={Boolean(brandingErrors.nextNumber)}
+              aria-describedby="receipt-nextNumber-help"
+              className={cn("h-9 rounded-xl text-sm", brandingErrors.nextNumber && "border-destructive")}
+            />
+            <p id="receipt-nextNumber-help" className={cn("text-[11px]", brandingErrors.nextNumber ? "text-destructive" : "text-muted-foreground")}>
+              {brandingErrors.nextNumber ? B("invalidNumber") : B("nextNumberHelp")}
+            </p>
+          </div>
+        )}
+        {prefsNotice && (
+          <p role="status" className="text-[11px] text-muted-foreground sm:col-span-2" data-testid="receipt-prefs-status">{prefsNotice}</p>
+        )}
+      </>)}
       {section(R("sectionPayer"), <>
         <div className="min-w-0 space-y-1 sm:col-span-2">
           <Label htmlFor="receipt-student" className="text-xs font-semibold text-foreground">{R("student")}</Label>
@@ -169,7 +341,6 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
       </>)}
 
       {section(R("sectionPayment"), <>
-        {field("number", R("number"), text("number", RECEIPT_LIMITS.number))}
         {field("amount", R("amount"), text("amount", 16, { inputMode: "decimal", placeholder: R("amountPlaceholder") }))}
         <div className="sm:col-span-2">
           {field("description", R("description"), (
@@ -245,7 +416,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
           <div className={cn("min-h-0 overflow-y-auto overscroll-contain px-5 py-5", mobileView === "preview" && "hidden lg:block")}>{form}</div>
           <div className={cn("min-h-0 overflow-y-auto overscroll-contain bg-muted/40 px-5 py-5 lg:border-l lg:border-border", mobileView === "form" && "hidden lg:block")}>
             <p className="mb-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">{R("preview")}</p>
-            <ReceiptDocument model={model} />
+            <ReceiptDocument model={model} branding={branding} />
           </div>
         </div>
 
