@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, ClipboardCheck, ExternalLink, LineChart } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, LineChart, Sprout } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +23,9 @@ import {
   fetchProgressForStudent,
   progressQueryKey,
 } from "@/lib/progress-records";
+
+/** Friendlier first-name greeting in the guidance card; falls back to the full name. */
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** Students who are no longer taught still keep their history, so they stay listed after the rest. */
 const INACTIVE = new Set(["Inactive", "Archived"]);
@@ -74,7 +77,6 @@ export function ProgressReportDialog({
   // by the generator and the database.
   const needsEvaluations =
     student !== null && evaluated !== null && evaluated < FIRST_REPORT_THRESHOLD;
-  const remaining = evaluated === null ? 0 : Math.max(0, FIRST_REPORT_THRESHOLD - evaluated);
 
   const openProfileLink = (variant: "inline" | "cta") =>
     student && (
@@ -85,13 +87,13 @@ export function ProgressReportDialog({
         data-testid="progress-report-open-profile"
         className={
           variant === "cta"
-            ? "inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            ? "inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             : "inline-flex items-center gap-1 rounded-md text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         }
       >
         {variant === "cta" ? (
           <>
-            {P("openProfile")} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            {P("openProfile")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </>
         ) : (
           <>
@@ -157,61 +159,59 @@ export function ProgressReportDialog({
                 </SelectContent>
               </Select>
             )}
-            <p className="text-[11px] text-muted-foreground">{P("pickHint")}</p>
+            {!needsEvaluations && (
+              <p className="text-[11px] text-muted-foreground">{P("pickHint")}</p>
+            )}
             {!needsEvaluations && openProfileLink("inline")}
           </div>
 
+          {student && recordsQuery.isLoading && (
+            <p role="status" className="text-center text-xs text-muted-foreground">
+              {P("checking")}
+            </p>
+          )}
+
+          {/* Below the minimum: a guided next step only; the Progress module stays hidden. */}
           {needsEvaluations && student && (
             <section
               role="status"
               aria-labelledby="progress-report-threshold-heading"
               data-testid="progress-report-needs-evaluations"
-              className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950 shadow-sm dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-50"
+              className="mx-auto flex max-w-md flex-col items-center rounded-3xl border border-border bg-card px-6 py-9 text-center shadow-sm sm:px-10"
             >
-              <div className="flex gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-200">
-                  <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 space-y-1">
-                  <p
-                    id="progress-report-threshold-heading"
-                    className="text-sm font-semibold leading-snug"
-                  >
-                    {fmt(P("thresholdHeading"), student.name, FIRST_REPORT_THRESHOLD)}
-                  </p>
-                  <p className="text-sm" data-testid="progress-report-needs-count">
-                    {fmt(P("thresholdCount"), evaluated, FIRST_REPORT_THRESHOLD)}{" "}
-                    <strong className="font-semibold" data-testid="progress-report-needs-remaining">
-                      {remaining === 1
-                        ? P("thresholdRemainingOne")
-                        : fmt(P("thresholdRemaining"), remaining)}
-                    </strong>
-                  </p>
-                </div>
-              </div>
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary ring-8 ring-primary/5">
+                <Sprout className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h3
+                id="progress-report-threshold-heading"
+                className="mt-5 font-display text-lg font-bold leading-snug text-foreground"
+              >
+                {fmt(P("thresholdHeading"), firstName(student.name), FIRST_REPORT_THRESHOLD)}
+              </h3>
               <div
-                className="flex gap-1.5"
+                className="mt-4 flex items-center gap-1.5"
                 role="img"
                 aria-label={fmt(P("thresholdProgress"), evaluated, FIRST_REPORT_THRESHOLD)}
               >
                 {Array.from({ length: FIRST_REPORT_THRESHOLD }, (_, i) => (
                   <span
                     key={i}
-                    className={`h-1.5 flex-1 rounded-full ${i < (evaluated ?? 0) ? "bg-amber-500" : "bg-amber-200 dark:bg-amber-900"}`}
+                    className={`h-2 w-7 rounded-full ${i < (evaluated ?? 0) ? "bg-primary" : "bg-muted"}`}
                   />
                 ))}
               </div>
-              <div className="space-y-1 rounded-xl bg-white/70 p-3 text-sm dark:bg-black/20">
-                <p className="font-medium">{P("thresholdTogether")}</p>
-                <p className="text-xs text-amber-900/80 dark:text-amber-100/80">
-                  {P("thresholdNextStep")}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">{openProfileLink("cta")}</div>
+              <p
+                className="mt-2 text-xs font-medium text-muted-foreground"
+                data-testid="progress-report-needs-count"
+              >
+                {fmt(P("thresholdDone"), evaluated, FIRST_REPORT_THRESHOLD)}
+              </p>
+              <p className="mt-6 text-sm font-semibold text-foreground">{P("thresholdLetsFix")}</p>
+              <div className="mt-3">{openProfileLink("cta")}</div>
             </section>
           )}
 
-          {student && (
+          {student && !needsEvaluations && (recordsQuery.data || recordsQuery.error) && (
             <StudentProgressSection
               key={student.id}
               studentId={student.id}
