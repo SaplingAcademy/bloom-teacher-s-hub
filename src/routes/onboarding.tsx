@@ -19,7 +19,7 @@ import {
   convertOnboardingToWorkingAvailability,
   saveTeacherWorkingAvailability,
 } from "@/lib/availability-engine";
-import { parseMoneyBRL, saveMonthlyGoal } from "@/lib/growth-engine";
+import { parseMoneyBRL } from "@/lib/growth-engine";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -52,7 +52,7 @@ import {
   OnboardingTimeOff,
 } from "@/types/onboarding";
 import { saveTeacherRestBlocks } from "@/lib/availability-engine";
-import { createTeacherTimeOffBatch } from "@/lib/time-off-engine";
+import { saveOnboardingInitialSetup } from "@/lib/onboarding-initial-setup";
 import { PackageFormModal, PackageFormData } from "@/components/bloom/PackageFormModal";
 import { formatReaisToBRL } from "@/lib/finance-engine";
 import {
@@ -331,6 +331,7 @@ export function OnboardingPage() {
   const hydrationUserId = user?.id || session?.user?.id || null;
   const hydratedForRef = useRef<string | null>(null);
   const isDirtyRef = useRef(false);
+  const initialSetupSavedRef = useRef(false);
 
   useEffect(() => {
     const userId = hydrationUserId;
@@ -538,6 +539,36 @@ export function OnboardingPage() {
       const userId = user?.id || session?.user?.id;
       if (!userId) throw new Error("No authenticated user session found");
 
+      // 0. Initial packages, monthly goal (business_goals) and days off (teacher_time_off) go through
+      // the database's onboarding setup RPC, BEFORE the profile is marked completed: an account that
+      // still has to subscribe may record only this first setup (never other protected writes).
+      // Empty or invalid goal input means "goal not defined yet"; nothing is invented.
+      if (!initialSetupSavedRef.current) {
+        const goalValue = parseMoneyBRL(data.monthlyGoal);
+        const setupRes = await saveOnboardingInitialSetup(userId, {
+          packages: (data.packages || []).map((pkg) => ({
+            name: pkg.name,
+            price: Number(pkg.price || 0), // STORED DIRECTLY IN REAIS (NOT CENTS)
+            lessons: pkg.lessons,
+            lesson_duration_minutes: pkg.duration,
+            frequency: pkg.frequency,
+            default_installment_count: pkg.billingModel === "installment_total" ? pkg.defaultInstallmentCount : null,
+            billing_model: pkg.billingModel,
+            billing_duration_type: pkg.billingModel === "monthly" ? pkg.billingDurationType : null,
+            contract_duration_months: pkg.billingModel === "monthly" && pkg.billingDurationType === "fixed" ? pkg.contractMonths : null,
+          })),
+          monthlyGoal: goalValue !== null && goalValue > 0 ? goalValue : null,
+          timeOff: (data.timeOff || [])
+            .filter((p) => p.startDate && p.endDate && p.endDate >= p.startDate)
+            .map((p) => ({ start_date: p.startDate, end_date: p.endDate, title: p.title?.trim() || undefined })),
+        });
+        if (!setupRes.success) {
+          throw new Error(setupRes.error || "onboarding initial setup failed");
+        }
+        // A retry after a later failure (e.g. profile update) must not insert the packages again.
+        initialSetupSavedRef.current = true;
+      }
+
       // 1. Update profiles table
       const finalLanguages =
         data.languages.includes("Other") && data.otherLanguage
@@ -592,38 +623,6 @@ export function OnboardingPage() {
 
       if (onboardingError) {
         throw new Error(onboardingError.message);
-      }
-
-      // 3. Populate packages table in Supabase
-      if (data.packages && data.packages.length > 0) {
-        const pkgRows = data.packages.map((pkg) => ({
-          teacher_id: userId,
-          name: pkg.name,
-          price: Number(pkg.price || 0), // STORED DIRECTLY IN REAIS (NOT CENTS)
-          lessons: pkg.lessons,
-          lesson_duration_minutes: pkg.duration,
-          frequency: pkg.frequency,
-          default_installment_count: pkg.billingModel === "installment_total" ? pkg.defaultInstallmentCount : null,
-          billing_model: pkg.billingModel,
-          billing_duration_type: pkg.billingModel === "monthly" ? pkg.billingDurationType : null,
-          contract_duration_months: pkg.billingModel === "monthly" && pkg.billingDurationType === "fixed" ? pkg.contractMonths : null,
-          method: "Pix",
-        }));
-
-        const { error: pkgError } = await supabase.from("packages").insert(pkgRows);
-        if (pkgError) {
-          console.warn("[Onboarding] Packages insert warning:", pkgError.message);
-        }
-      }
-
-      // 4. Monthly revenue goal → business_goals (single operational source).
-      // Empty or invalid input means "goal not defined yet"; nothing is invented.
-      const goalValue = parseMoneyBRL(data.monthlyGoal);
-      if (goalValue !== null && goalValue > 0) {
-        const goalRes = await saveMonthlyGoal(userId, goalValue);
-        if (!goalRes.success) {
-          throw new Error(goalRes.error || "monthly goal save failed");
-        }
       }
 
       // 5. Update settings table & initialize working_availability from onboarding schedule.
@@ -684,25 +683,6 @@ export function OnboardingPage() {
         );
         if (!restRes.success) {
           console.warn("[Onboarding] Rest blocks save warning:", restRes.error);
-        }
-      }
-
-      // 5c. Vacations / days off → teacher_time_off (existing source of truth)
-      const validTimeOff = (data.timeOff || []).filter(
-        (p) => p.startDate && p.endDate && p.endDate >= p.startDate
-      );
-      if (validTimeOff.length > 0) {
-        const offRes = await createTeacherTimeOffBatch(
-          userId,
-          validTimeOff.map((p) => ({
-            startDate: p.startDate,
-            endDate: p.endDate,
-            type: "Férias" as const,
-            title: p.title?.trim() || undefined,
-          }))
-        );
-        if (!offRes.success) {
-          console.warn("[Onboarding] Time off save warning:", offRes.error);
         }
       }
 
