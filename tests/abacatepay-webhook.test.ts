@@ -208,6 +208,11 @@ describe("handleAbacatePayWebhook", () => {
     config,
     fetchSubscription: vi.fn(async () => period),
     applyEvent: vi.fn(async () => ({ outcome })),
+    duplicateCancelTarget: vi.fn(
+      async (): Promise<{ duplicateId: string; providerSubscriptionId: string } | null> => null,
+    ),
+    cancelDuplicate: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
+    recordDuplicateCancel: vi.fn(async () => undefined),
   });
 
   it("stays off (503) without configuration", async () => {
@@ -377,5 +382,71 @@ describe("handleAbacatePayWebhook", () => {
       (await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d)).status,
     ).toBe(400);
     expect(d.applyEvent).not.toHaveBeenCalled();
+  });
+
+  describe("second subscription of the same teacher (duplicate)", () => {
+    const SUBS = "subs_Lk9jH7gF5dS3aZ1xC9vB7nM5";
+    const target = { duplicateId: "dup-1", providerSubscriptionId: SUBS };
+
+    it("cancels the duplicate at AbacatePay and records it; the response stays 200", async () => {
+      const d = deps("duplicate_subscription");
+      d.duplicateCancelTarget.mockResolvedValue(target);
+      const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ received: true, outcome: "duplicate_subscription" });
+      expect(d.duplicateCancelTarget).toHaveBeenCalledWith(SUBS, true, config);
+      expect(d.cancelDuplicate).toHaveBeenCalledWith(SUBS, config);
+      expect(d.recordDuplicateCancel).toHaveBeenCalledWith(
+        { duplicateId: "dup-1", ok: true, error: undefined },
+        config,
+      );
+    });
+
+    it("a failed cancellation is recorded and answers 502 so AbacatePay redelivers", async () => {
+      const d = deps("duplicate_subscription");
+      d.duplicateCancelTarget.mockResolvedValue(target);
+      d.cancelDuplicate.mockResolvedValue({ ok: false, error: "http_500" });
+      const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+      expect(res.status).toBe(502);
+      expect(d.recordDuplicateCancel).toHaveBeenCalledWith(
+        { duplicateId: "dup-1", ok: false, error: "http_500" },
+        config,
+      );
+    });
+
+    it("the redelivery retries the cancellation (event already stored = 'duplicate')", async () => {
+      const d = deps("duplicate");
+      d.duplicateCancelTarget.mockResolvedValue(target);
+      const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+      expect(res.status).toBe(200);
+      expect(d.cancelDuplicate).toHaveBeenCalledTimes(1);
+    });
+
+    it("a charge on an already cancelled duplicate: nothing left to cancel, 200", async () => {
+      const d = deps("duplicate_charged");
+      const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+      expect(res.status).toBe(200);
+      expect(d.cancelDuplicate).not.toHaveBeenCalled();
+    });
+
+    it("normal events never cancel anything (the legitimate subscription is never targeted)", async () => {
+      for (const outcome of ["activated", "renewed", "cancelled", "trial_started"]) {
+        const d = deps(outcome);
+        expect(
+          (await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d)).status,
+        ).toBe(200);
+        expect(d.duplicateCancelTarget).not.toHaveBeenCalled();
+        expect(d.cancelDuplicate).not.toHaveBeenCalled();
+      }
+    });
+
+    it("a redelivered normal event with the lookup unavailable (migration not applied) still answers 200", async () => {
+      const d = deps("duplicate");
+      d.duplicateCancelTarget.mockRejectedValue(new Error("function missing"));
+      expect(
+        (await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d)).status,
+      ).toBe(200);
+      expect(d.cancelDuplicate).not.toHaveBeenCalled();
+    });
   });
 });

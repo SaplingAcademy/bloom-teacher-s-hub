@@ -11,6 +11,10 @@
  * 4. The paid cycle comes from GET /v2/subscriptions/get (webhooks carry no period), and the
  *    subscription must belong to the same checkout as the event.
  * 5. public.billing_apply_event applies the event atomically; a repeated id returns "duplicate".
+ * 6. A second subscription of the same teacher is marked 'duplicate' by the database (no access, the
+ *    legitimate one untouched); this handler then cancels it at AbacatePay (POST /subscriptions/cancel)
+ *    and records the result. A failed cancellation answers 502 so AbacatePay redelivers and the
+ *    cancellation is retried; charges on a duplicate are flagged for a manual refund, never refunded here.
  * Responses: 2xx = delivered (also duplicates and ignored events), 5xx = AbacatePay retries.
  * The success/return URL of the checkout is never treated as payment confirmation.
  */
@@ -71,6 +75,97 @@ export interface WebhookDeps {
     params: ReturnType<typeof toApplyEventParams>,
     config: BillingServerConfig,
   ) => Promise<{ outcome: string }>;
+  /** Pending cancellation of a subscription marked 'duplicate' (never the legitimate one). */
+  duplicateCancelTarget: (
+    subscriptionId: string,
+    devMode: boolean,
+    config: BillingServerConfig,
+  ) => Promise<{ duplicateId: string; providerSubscriptionId: string } | null>;
+  cancelDuplicate: (
+    providerSubscriptionId: string,
+    config: BillingServerConfig,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  recordDuplicateCancel: (
+    input: { duplicateId: string; ok: boolean; error?: string },
+    config: BillingServerConfig,
+  ) => Promise<void>;
+}
+
+/** Outcomes of billing_apply_event that concern a second (duplicate) subscription. */
+export const DUPLICATE_SUBSCRIPTION_OUTCOMES: ReadonlySet<string> = new Set([
+  "duplicate_subscription",
+  "duplicate_charged",
+  "duplicate_event_ignored",
+]);
+
+const serviceClient = (config: BillingServerConfig) =>
+  createClient(config.supabaseUrl, config.serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
+async function duplicateCancelTargetFromDb(
+  subscriptionId: string,
+  devMode: boolean,
+  config: BillingServerConfig,
+) {
+  const { data, error } = await serviceClient(config).rpc("billing_duplicate_cancel_target", {
+    p_provider_subscription_id: subscriptionId,
+    p_dev_mode: devMode,
+  });
+  if (error) throw new Error(`BILLING_DUPLICATE_TARGET_FAILED: ${error.code ?? ""}`);
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    duplicate_id?: unknown;
+    provider_subscription_id?: unknown;
+  } | null;
+  if (
+    !row ||
+    typeof row.duplicate_id !== "string" ||
+    row.provider_subscription_id !== subscriptionId
+  )
+    return null;
+  return { duplicateId: row.duplicate_id, providerSubscriptionId: subscriptionId };
+}
+
+async function cancelDuplicateAtProvider(
+  providerSubscriptionId: string,
+  config: BillingServerConfig,
+) {
+  let response: Response;
+  try {
+    response = await fetch(`${ABACATEPAY_API_BASE}/subscriptions/cancel`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ id: providerSubscriptionId }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return { ok: false, error: "network" };
+  }
+  if (response.ok) return { ok: true };
+  const json: unknown = await response.json().catch(() => null);
+  const providerError =
+    typeof json === "object" && json !== null && "error" in json
+      ? String((json as { error: unknown }).error)
+      : "";
+  // already inactive at AbacatePay: nothing will be charged
+  if (/not active/i.test(providerError)) return { ok: true };
+  return { ok: false, error: `http_${response.status}` };
+}
+
+async function recordDuplicateCancelInDb(
+  input: { duplicateId: string; ok: boolean; error?: string },
+  config: BillingServerConfig,
+) {
+  const { error } = await serviceClient(config).rpc("billing_duplicate_record_cancel", {
+    p_duplicate_id: input.duplicateId,
+    p_ok: input.ok,
+    p_error: input.error ?? null,
+  });
+  if (error) throw new Error(`BILLING_DUPLICATE_RECORD_FAILED: ${error.code ?? ""}`);
 }
 
 async function fetchSubscriptionFromApi(subscriptionId: string, config: BillingServerConfig) {
@@ -111,6 +206,9 @@ export async function handleAbacatePayWebhook(
     config: "config" in overrides ? (overrides.config ?? null) : readBillingServerConfig(),
     fetchSubscription: overrides.fetchSubscription ?? fetchSubscriptionFromApi,
     applyEvent: overrides.applyEvent ?? applyEventWithServiceRole,
+    duplicateCancelTarget: overrides.duplicateCancelTarget ?? duplicateCancelTargetFromDb,
+    cancelDuplicate: overrides.cancelDuplicate ?? cancelDuplicateAtProvider,
+    recordDuplicateCancel: overrides.recordDuplicateCancel ?? recordDuplicateCancelInDb,
   };
   const { config } = deps;
   if (!config) return json(503, { error: "billing_not_configured" });
@@ -161,9 +259,49 @@ export async function handleAbacatePayWebhook(
       toApplyEventParams(event, period, redactPayload(body)),
       config,
     );
+    // second subscription (or a redelivery of an event about it): cancel it at AbacatePay
+    const isDuplicate = DUPLICATE_SUBSCRIPTION_OUTCOMES.has(outcome);
+    if (event.subscriptionId && (isDuplicate || outcome === "duplicate")) {
+      const cancelled = await cancelDuplicateSubscription(
+        event.subscriptionId,
+        event.devMode,
+        deps,
+        config,
+      );
+      // a definite duplicate that could not be cancelled: 5xx so AbacatePay redelivers (retry)
+      if (!cancelled && isDuplicate) return json(502, { error: "duplicate_cancel_failed" });
+    }
     return json(200, { received: true, outcome });
   } catch (error) {
     console.error("[billing] could not apply event", event.eventId, error);
     return json(500, { error: "apply_failed" }); // AbacatePay retries; the event id keeps it idempotent
   }
+}
+
+/** true = nothing left to cancel (done now, earlier, or not a duplicate); false = retry later. */
+async function cancelDuplicateSubscription(
+  subscriptionId: string,
+  devMode: boolean,
+  deps: WebhookDeps,
+  config: BillingServerConfig,
+): Promise<boolean> {
+  let target: Awaited<ReturnType<WebhookDeps["duplicateCancelTarget"]>>;
+  try {
+    target = await deps.duplicateCancelTarget(subscriptionId, devMode, config);
+  } catch (error) {
+    console.error("[billing] duplicate lookup failed", subscriptionId, error);
+    return false;
+  }
+  if (!target) return true;
+  const result = await deps.cancelDuplicate(target.providerSubscriptionId, config);
+  try {
+    await deps.recordDuplicateCancel(
+      { duplicateId: target.duplicateId, ok: result.ok, error: result.error },
+      config,
+    );
+  } catch (error) {
+    console.error("[billing] duplicate cancel not recorded", target.duplicateId, error);
+  }
+  if (!result.ok) console.error("[billing] duplicate cancel failed", subscriptionId, result.error);
+  return result.ok;
 }

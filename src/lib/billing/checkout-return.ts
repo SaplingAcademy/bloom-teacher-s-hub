@@ -48,6 +48,7 @@ const CHECKOUT_ERROR_KEYS: Record<string, string> = {
   CHECKOUT_UNAVAILABLE: "billingCheckout.errors.unavailable",
   CHECKOUT_ALREADY_PRO: "billingCheckout.errors.alreadyPro",
   CHECKOUT_ALREADY_SUBSCRIBED: "billingCheckout.errors.alreadySubscribed",
+  CHECKOUT_IN_PROGRESS: "billingCheckout.errors.inProgress",
   CHECKOUT_PRICE_MISMATCH: "billingCheckout.errors.unavailable",
   CHECKOUT_NOT_PENDING: "billingCheckout.errors.retryLater",
   CANCEL_NOT_ALLOWED: "billingCheckout.errors.cancelNotAllowed",

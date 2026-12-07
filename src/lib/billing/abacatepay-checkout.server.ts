@@ -16,6 +16,10 @@
  *   (ABACATEPAY_CARD_TRIAL_PRODUCT_ID, trialDays = 4): R$ 0 at checkout, the card is saved and
  *   AbacatePay charges after the trial. One trial per account (checked here and in the database).
  *   Pix Automático stays only for existing subscribers (their renewals keep coming by webhook).
+ * - One subscription per teacher: billing_claim_checkout (database, per-teacher lock) refuses a new
+ *   checkout while a subscription is live, reuses a recent pending checkout (same page for repeated
+ *   clicks and other tabs) and reserves the creation so concurrent requests create ONE checkout.
+ *   A second subscription that still reaches the webhook is marked 'duplicate' and cancelled there.
  * - Cancellation: AbacatePay only cancels immediately (no future charges). The request is marked in
  *   the database first, so the webhook keeps access until the end of the paid period.
  * - Secrets are never logged or returned; errors carry stable codes only.
@@ -40,6 +44,7 @@ export type CheckoutErrorCode =
   | "CHECKOUT_INVALID_METHOD"
   | "CHECKOUT_ALREADY_PRO"
   | "CHECKOUT_ALREADY_SUBSCRIBED"
+  | "CHECKOUT_IN_PROGRESS"
   | "CHECKOUT_PROVIDER_ERROR"
   | "CHECKOUT_PRICE_MISMATCH"
   | "CHECKOUT_NOT_PENDING"
@@ -192,6 +197,51 @@ export function buildSubscriptionCheckoutRequest(input: {
   };
 }
 
+/** Same host rule for created and reused checkout pages. */
+export function isAbacatePayCheckoutUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.protocol === "https:" ? parsed.hostname : "";
+    return host === "abacatepay.com" || host.endsWith(".abacatepay.com");
+  } catch {
+    return false;
+  }
+}
+
+/** Decision of public.billing_claim_checkout ("legacy" = function not deployed yet). */
+export type CheckoutClaim =
+  | { action: "create"; lease: string }
+  | { action: "reuse"; checkoutId: string; url: string }
+  | { action: "busy" }
+  | { action: "already_subscribed" }
+  | { action: "legacy" };
+
+/** Concurrent request creating the checkout: wait up to ~6 s for it, then ask to retry. */
+export const CHECKOUT_CLAIM_RETRIES = 12;
+export const CHECKOUT_CLAIM_RETRY_MS = 500;
+
+export function parseCheckoutClaim(data: unknown): CheckoutClaim {
+  const d = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+  if (d.action === "create" && typeof d.lease === "string" && UUID.test(d.lease))
+    return { action: "create", lease: d.lease };
+  if (
+    d.action === "reuse" &&
+    typeof d.checkout_id === "string" &&
+    d.checkout_id.startsWith("bill_") &&
+    typeof d.url === "string" &&
+    isAbacatePayCheckoutUrl(d.url)
+  )
+    return { action: "reuse", checkoutId: d.checkout_id, url: d.url };
+  if (d.action === "busy") return { action: "busy" };
+  if (d.action === "already_subscribed") return { action: "already_subscribed" };
+  throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+}
+
+const isMissingFunction = (error: { code?: string; message?: string } | null) =>
+  error?.code === "PGRST202" ||
+  error?.code === "42883" ||
+  /could not find the function/i.test(error?.message ?? "");
+
 export interface CreatedCheckout {
   checkoutId: string;
   url: string;
@@ -214,17 +264,7 @@ export function parseCreatedCheckout(
 
   const checkoutId = typeof d.id === "string" ? d.id : "";
   const url = typeof d.url === "string" ? d.url : "";
-  let host = "";
-  try {
-    const parsed = new URL(url);
-    host = parsed.protocol === "https:" ? parsed.hostname : "";
-  } catch {
-    host = "";
-  }
-  if (
-    !checkoutId.startsWith("bill_") ||
-    !(host === "abacatepay.com" || host.endsWith(".abacatepay.com"))
-  ) {
+  if (!checkoutId.startsWith("bill_") || !isAbacatePayCheckoutUrl(url)) {
     throw new CheckoutError("CHECKOUT_PROVIDER_ERROR");
   }
   // same environment as the key: a checkout from the other environment is never registered nor shown
@@ -339,9 +379,21 @@ export interface CheckoutDeps {
       checkout: CreatedCheckout;
       method: BloomProPaymentMethod;
       withTrial: boolean;
+      /** Reservation from claimCheckout; null = legacy registration (claim not deployed). */
+      lease: string | null;
     },
     config: CheckoutConfig,
   ) => Promise<void>;
+  /** public.billing_claim_checkout: refuse, reuse a pending checkout, wait, or reserve creation. */
+  claimCheckout: (
+    input: { teacherId: string; method: BloomProPaymentMethod; withTrial: boolean },
+    config: CheckoutConfig,
+  ) => Promise<CheckoutClaim>;
+  releaseClaim: (
+    input: { teacherId: string; lease: string },
+    config: CheckoutConfig,
+  ) => Promise<void>;
+  sleep: (ms: number) => Promise<void>;
   /** public.billing_trial_eligible: no previous subscription or trial in this environment. */
   trialEligible: (teacherId: string, config: CheckoutConfig) => Promise<boolean>;
   currentSubscription: (
@@ -416,9 +468,9 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     }
     return json;
   },
-  async registerCheckout({ teacherId, checkout, method, withTrial }, config) {
+  async registerCheckout({ teacherId, checkout, method, withTrial, lease }, config) {
     const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
-    const { error } = await admin.rpc("billing_register_checkout", {
+    const base = {
       p_teacher_id: teacherId,
       p_checkout_id: checkout.checkoutId,
       p_customer_id: checkout.customerId,
@@ -426,12 +478,44 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       p_amount_cents: checkout.amountCents,
       p_dev_mode: config.devMode,
       p_with_trial: withTrial,
-    });
+    };
+    const { error } = lease
+      ? await admin.rpc("billing_register_claimed_checkout", {
+          ...base,
+          p_lease: lease,
+          p_checkout_url: checkout.url,
+        })
+      : await admin.rpc("billing_register_checkout", base);
     if (error) {
       console.error("[billing] checkout registration failed", error.code ?? "");
       throw new CheckoutError("CHECKOUT_REGISTER_FAILED");
     }
   },
+  async claimCheckout({ teacherId, method, withTrial }, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const { data, error } = await admin.rpc("billing_claim_checkout", {
+      p_teacher_id: teacherId,
+      p_dev_mode: config.devMode,
+      p_method: method,
+      p_with_trial: withTrial,
+    });
+    if (error) {
+      // migration 20261214120000 not applied yet: previous behaviour (externalId window only)
+      if (isMissingFunction(error)) return { action: "legacy" };
+      console.error("[billing] checkout claim failed", error.code ?? "");
+      throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    }
+    return parseCheckoutClaim(data);
+  },
+  async releaseClaim({ teacherId, lease }, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    await admin.rpc("billing_release_checkout_claim", {
+      p_teacher_id: teacherId,
+      p_dev_mode: config.devMode,
+      p_lease: lease,
+    });
+  },
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   async trialEligible(teacherId, config) {
     const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
     const { data, error } = await admin.rpc("billing_trial_eligible", {
@@ -450,7 +534,8 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       )
       .eq("teacher_id", teacherId)
       .eq("dev_mode", config.devMode)
-      .neq("status", "pending")
+      // pending checkouts and second subscriptions marked 'duplicate' are never "the" subscription
+      .not("status", "in", "(pending,duplicate)")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -693,6 +778,21 @@ export async function startProCheckout(
 
   const withTrial = await deps.trialEligible(teacherId, config);
   if (withTrial && !config.trialProductId) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+
+  // one checkout per teacher: decided in the database under a per-teacher lock
+  let claim = await deps.claimCheckout({ teacherId, method, withTrial }, config);
+  for (let i = 0; claim.action === "busy" && i < CHECKOUT_CLAIM_RETRIES; i++) {
+    await deps.sleep(CHECKOUT_CLAIM_RETRY_MS);
+    claim = await deps.claimCheckout({ teacherId, method, withTrial }, config);
+  }
+  if (claim.action === "busy") throw new CheckoutError("CHECKOUT_IN_PROGRESS");
+  if (claim.action === "already_subscribed") throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
+  if (claim.action === "reuse") return { url: claim.url };
+  const lease = claim.action === "create" ? claim.lease : null;
+  const release = async () => {
+    if (lease) await deps.releaseClaim({ teacherId, lease }, config).catch(() => undefined);
+  };
+
   const body = buildSubscriptionCheckoutRequest({
     method,
     teacherId,
@@ -701,12 +801,18 @@ export async function startProCheckout(
     now: deps.now(),
     withTrial,
   });
-  const checkout = parseCreatedCheckout(
-    await deps.createCheckout(body, config),
-    method,
-    config.devMode,
-  );
-  // registered before redirecting: the webhook resolves the teacher from this row
-  await deps.registerCheckout({ teacherId, checkout, method, withTrial }, config);
+  let checkout: CreatedCheckout;
+  try {
+    checkout = parseCreatedCheckout(
+      await deps.createCheckout(body, config),
+      method,
+      config.devMode,
+    );
+    // registered before redirecting: the webhook resolves the teacher from this row
+    await deps.registerCheckout({ teacherId, checkout, method, withTrial, lease }, config);
+  } catch (error) {
+    await release();
+    throw error;
+  }
   return { url: checkout.url };
 }
