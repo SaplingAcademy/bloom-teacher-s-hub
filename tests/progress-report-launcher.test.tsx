@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   fetchLessons: vi.fn(),
   save: vi.fn(),
   soon: true,
+  realText: false,
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -19,9 +20,15 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { id: "t1" }, session: { user: { id: "t1" } }, loading: false }),
 }));
-vi.mock("@/hooks/use-language", () => ({
-  useLanguage: () => ({ lang: "pt", t: (key: string) => key }),
-}));
+vi.mock("@/hooks/use-language", async () => {
+  const i18n = await vi.importActual<typeof import("@/lib/i18n")>("@/lib/i18n");
+  return {
+    useLanguage: () => ({
+      lang: "pt",
+      t: (key: string) => (mocks.realText ? i18n.t(key, "pt") : key),
+    }),
+  };
+});
 vi.mock("@/hooks/use-students-query", () => ({
   useStudentsQuery: () => ({
     students: [
@@ -137,6 +144,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   document.body.innerHTML = "";
   mocks.soon = true;
+  mocks.realText = false;
   mocks.fetchRecords.mockReset().mockResolvedValue([existing]);
   mocks.fetchLessons.mockReset().mockResolvedValue([
     { event_id: "E2", date: "2026-11-09", class_id: null },
@@ -215,6 +223,74 @@ describe("Novo Relatório de Progresso: reaproveita o módulo de Progresso", () 
       expect.objectContaining({ ratings: expect.objectContaining({ pronunciation: 2 }) }),
     );
     expect(document.querySelectorAll("[data-testid=progress-record]")).toHaveLength(2);
+  });
+});
+
+const rated = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    ...existing,
+    id: `R${i}`,
+    event_id: `E${i}`,
+    lesson_date: `2026-11-0${i + 1}`,
+  }));
+async function openFor(name = "Ana Souza") {
+  await render(createElement(ProgressReportDialog, { open: true, onOpenChange: () => {} }));
+  await chooseOption(q("[data-testid=progress-report-student]")!, name);
+}
+
+describe("Orientação quando o aluno ainda não tem 5 avaliações", () => {
+  it("o topo mostra só o título, sem o texto descritivo", async () => {
+    await render(createElement(ProgressReportDialog, { open: true, onOpenChange: () => {} }));
+    const dialog = q("[role=dialog]")!;
+    expect(dialog.textContent).toContain("progressLauncher.title");
+    expect(dialog.textContent).not.toContain("progressLauncher.description");
+    expect(dialog.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("com menos de 5 avaliações cita o aluno, mostra registradas e faltantes e leva ao perfil", async () => {
+    mocks.realText = true;
+    mocks.fetchRecords.mockResolvedValue([]);
+    await openFor();
+    const box = q("[data-testid=progress-report-needs-evaluations]")!;
+    expect(box).not.toBeNull();
+    expect(box.textContent).toContain(
+      "Ana Souza ainda não possui o mínimo de 5 avaliações de aula para gerar o relatório de progresso.",
+    );
+    expect(q("[data-testid=progress-report-needs-count]")!.textContent).toContain(
+      "Avaliações registradas: 0 de 5.",
+    );
+    expect(q("[data-testid=progress-report-needs-remaining]")!.textContent).toBe(
+      "Faltam 5 avaliações para liberar o relatório.",
+    );
+    expect(box.textContent).toContain("Vamos resolver isso juntos");
+    expect(box.textContent).toContain("aba Progresso");
+    const links = document.querySelectorAll("[data-testid=progress-report-open-profile]");
+    expect(links).toHaveLength(1); // CTA único dentro do aviso
+    expect(box.contains(links[0])).toBe(true);
+    expect(links[0].getAttribute("href")).toBe("/students?studentId=s1&tab=Progress");
+    // O módulo de Progresso continua logo abaixo para registrar avaliações.
+    expect(q("[data-testid=student-progress]")).not.toBeNull();
+  });
+
+  it("conta as avaliações já registradas e usa o singular quando falta 1", async () => {
+    mocks.realText = true;
+    mocks.fetchRecords.mockResolvedValue(rated(4));
+    await openFor();
+    expect(q("[data-testid=progress-report-needs-count]")!.textContent).toContain(
+      "Avaliações registradas: 4 de 5.",
+    );
+    expect(q("[data-testid=progress-report-needs-remaining]")!.textContent).toBe(
+      "Falta 1 avaliação para liberar o relatório.",
+    );
+  });
+
+  it("aluno com 5 ou mais avaliações segue o fluxo normal, sem o aviso", async () => {
+    mocks.fetchRecords.mockResolvedValue(rated(5));
+    await openFor();
+    expect(q("[data-testid=progress-report-needs-evaluations]")).toBeNull();
+    const link = q("[data-testid=progress-report-open-profile]")!;
+    expect(link.getAttribute("href")).toBe("/students?studentId=s1&tab=Progress");
+    expect(q("[data-testid=progress-report-generate]")).not.toBeNull();
   });
 });
 
