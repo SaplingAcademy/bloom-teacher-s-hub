@@ -293,6 +293,66 @@ describe("Gerador de recibos: identidade e numeração", () => {
   });
 });
 
+describe("Gerador de recibos: fluxo e prontidão", () => {
+  const tab = (id: string) => document.getElementById(`receipt-tab-${id}`)!;
+  const panel = (id: string) => document.getElementById(`receipt-panel-${id}`)!;
+
+  it("mostra o que falta, leva ao campo e fica pronto quando tudo está preenchido", async () => {
+    db.saved = saved();
+    await open();
+    const readiness = () => byTestId("receipt-readiness")!.textContent ?? "";
+    expect(readiness()).toContain("Para gerar o PDF, falta:");
+    expect(byTestId("receipt-missing-payerName")).not.toBeNull();
+    expect(byTestId("receipt-missing-amount")).not.toBeNull();
+
+    await click(byTestId("receipt-missing-amount")!);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(document.activeElement).toBe(input("receipt-amount"));
+
+    await fillRequired();
+    expect(readiness()).toContain("Tudo pronto para gerar o PDF.");
+  });
+
+  it("personalização em aba separada: valores preservados e assinatura pendente leva à aba certa", async () => {
+    db.saved = saved();
+    await open();
+    expect(panel("customize").hidden).toBe(true);
+    expect(panel("data").hidden).toBe(false);
+    await fillRequired();
+
+    await click(tab("customize"));
+    expect(panel("data").hidden).toBe(true);
+    await click(byTestId("receipt-signature-typed")!);
+    await click(tab("data"));
+    expect(input("receipt-payerName").value).toBe("Ana Lima");
+    expect(input("receipt-amount").value).toBe("640,00");
+
+    await click(button("Baixar PDF"));
+    expect(pdf.save).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(tab("customize").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement?.id.endsWith("-typed-name")).toBe(true);
+    expect(byTestId("receipt-template-purple")!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("emitente recolhido com resumo; abre sozinho quando o nome falta", async () => {
+    db.saved = saved();
+    await open();
+    expect(document.getElementById("receipt-issuer")!.hidden).toBe(true);
+    expect(document.body.textContent).toContain("Mariana Albuquerque · mariana@escola.com");
+    await click(button("Editar"));
+    expect(document.getElementById("receipt-issuer")!.hidden).toBe(false);
+    await click(button("Ocultar"));
+    await type(input("receipt-issuerName"), "");
+    await click(button("Baixar PDF"));
+    expect(document.getElementById("receipt-issuer")!.hidden).toBe(false);
+  });
+});
+
 /** True when a CSS colour value is `hex`, whether kept as hex or normalised to rgb(). */
 function sameColor(value: string, hex: string) {
   const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
