@@ -8,6 +8,7 @@ import { accessLibraryResource } from "@/lib/library-content.functions";
 import { isLibraryPremiumError, isLibrarySoonError, LIBRARY_ACCESS_QUERY_KEY, type LibraryClassification } from "@/lib/library-access";
 import { PremiumBenefitsDialog } from "@/components/bloom/PremiumGate";
 import { ReceiptGenerator } from "@/components/resources/ReceiptGenerator";
+import { ProgressReportDialog } from "@/components/resources/ProgressReportDialog";
 import { AdminResourceCard, QuickActionCard } from "@/components/resources/ResourceCards";
 import type { ResourceArtKey } from "@/components/resources/ResourceArt";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
+
+/** Quick action that opens the Progress module instead of a library template. */
+const PROGRESS_REPORT_ACTION = "ped-progress-report";
 
 export const Route = createFileRoute("/_app/resources")({
   head: () => ({
@@ -187,6 +191,7 @@ function ResourcesPage() {
   const [builderForm, setBuilderForm] = useState<Record<string, string>>({});
   // Finance → Receipts opens the receipt generator (same library authorization as any template).
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [progressReportOpen, setProgressReportOpen] = useState(false);
   const RECEIPT_RESOURCE_ID = "admin-receipt";
   const isReceipt = (template: LibraryResource) => template.id === RECEIPT_RESOURCE_ID;
   // The receipt resource is shown as "Recibos" (the generator); every other card keeps its catalog text.
@@ -267,6 +272,7 @@ function ResourcesPage() {
     setBuilderTemplate(null);
     setBuilderForm({});
     setReceiptOpen(false);
+    setProgressReportOpen(false);
   }, [user?.id]);
 
   // SOON cards for teachers: dimmed with a not-allowed cursor; opening stays blocked by loadTemplate
@@ -585,7 +591,13 @@ function ResourcesPage() {
                 { id: "ped-progress-report", art: "report", title: t.newReport, cta: t.ctaReport },
                 { id: "ped-course-certificate", art: "certificate", title: t.newCertificate, cta: t.ctaCertificate },
               ] as const).map((action, index) => {
-                const card = (
+                // "Novo Relatório de Progresso" opens the existing Progress module (lesson evaluations,
+                // the same component as the student profile's Progress tab), available to every
+                // teacher under RLS; the text template's library SOON/Premium rule does not apply to it.
+                const card = action.id === PROGRESS_REPORT_ACTION ? (
+                  <QuickActionCard key={action.id} art={action.art} title={action.title} cta={action.cta}
+                    testId="resources-progress-report" onClick={() => setProgressReportOpen(true)} />
+                ) : (
                   <QuickActionCard key={action.id} art={action.art} title={action.title} cta={action.cta}
                     badge={accessBadge(action.id)} locked={soonLocked(action.id)}
                     onClick={(e) => {
@@ -638,6 +650,7 @@ function ResourcesPage() {
       )}
       <PremiumBenefitsDialog open={premiumOpen} onOpenChange={setPremiumOpen} />
       <ReceiptGenerator open={receiptOpen} onOpenChange={setReceiptOpen} />
+      <ProgressReportDialog open={progressReportOpen} onOpenChange={setProgressReportOpen} />
 
       {/* TEMPLATE PREVIEW MODAL */}
       <Dialog
