@@ -98,12 +98,12 @@ export const DUPLICATE_SUBSCRIPTION_OUTCOMES: ReadonlySet<string> = new Set([
   "duplicate_event_ignored",
 ]);
 
-const serviceClient = (config: BillingServerConfig) =>
+export const serviceClient = (config: BillingServerConfig) =>
   createClient(config.supabaseUrl, config.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 
-async function duplicateCancelTargetFromDb(
+export async function duplicateCancelTargetFromDb(
   subscriptionId: string,
   devMode: boolean,
   config: BillingServerConfig,
@@ -126,7 +126,7 @@ async function duplicateCancelTargetFromDb(
   return { duplicateId: row.duplicate_id, providerSubscriptionId: subscriptionId };
 }
 
-async function cancelDuplicateAtProvider(
+export async function cancelDuplicateAtProvider(
   providerSubscriptionId: string,
   config: BillingServerConfig,
 ) {
@@ -156,7 +156,7 @@ async function cancelDuplicateAtProvider(
   return { ok: false, error: `http_${response.status}` };
 }
 
-async function recordDuplicateCancelInDb(
+export async function recordDuplicateCancelInDb(
   input: { duplicateId: string; ok: boolean; error?: string },
   config: BillingServerConfig,
 ) {
@@ -180,7 +180,7 @@ async function fetchSubscriptionFromApi(subscriptionId: string, config: BillingS
   return parseSubscriptionPeriod(await response.json());
 }
 
-async function applyEventWithServiceRole(
+export async function applyEventWithServiceRole(
   params: ReturnType<typeof toApplyEventParams>,
   config: BillingServerConfig,
 ) {
@@ -279,10 +279,10 @@ export async function handleAbacatePayWebhook(
 }
 
 /** true = nothing left to cancel (done now, earlier, or not a duplicate); false = retry later. */
-async function cancelDuplicateSubscription(
+export async function cancelDuplicateSubscription(
   subscriptionId: string,
   devMode: boolean,
-  deps: WebhookDeps,
+  deps: Pick<WebhookDeps, "duplicateCancelTarget" | "cancelDuplicate" | "recordDuplicateCancel">,
   config: BillingServerConfig,
 ): Promise<boolean> {
   let target: Awaited<ReturnType<WebhookDeps["duplicateCancelTarget"]>>;
