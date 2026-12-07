@@ -588,7 +588,7 @@ describe("trial overview and summary", () => {
     ).resolves.toMatchObject({ checkout: { available: false, reason: "unavailable" } });
   });
 
-  it("summarizes a running trial (cancellable, no paid access) and a trial cancelled early", async () => {
+  it("summarizes a running trial (cancellable, Pro access) and a trial cancelled early", async () => {
     const now = new Date("2027-01-01T12:00:00Z");
     const trial = activeSub({
       status: "trialing",
@@ -598,7 +598,7 @@ describe("trial overview and summary", () => {
     });
     expect(summarizeSubscription(trial, now)).toMatchObject({
       inTrial: true,
-      hasAccess: false,
+      hasAccess: true,
       canCancel: true,
       accessUntil: "2027-01-03T12:00:00.000Z",
     });
@@ -609,13 +609,19 @@ describe("trial overview and summary", () => {
     };
     expect(summarizeSubscription(cancelled, now)).toMatchObject({
       inTrial: true,
-      hasAccess: false,
+      hasAccess: true,
       canCancel: false,
       cancelRequested: true,
     });
+    // trial over without a paid charge: no Pro access (also after an early cancellation)
     expect(summarizeSubscription(trial, new Date("2027-01-04T00:00:00Z"))).toMatchObject({
       inTrial: false,
+      hasAccess: false,
       canCancel: false,
+    });
+    expect(summarizeSubscription(cancelled, new Date("2027-01-04T00:00:00Z"))).toMatchObject({
+      inTrial: false,
+      hasAccess: false,
     });
   });
 });

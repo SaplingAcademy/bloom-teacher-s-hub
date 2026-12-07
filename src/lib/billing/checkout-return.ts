@@ -34,9 +34,10 @@ export function resolveCheckoutReturnState(
   attempts: number,
   latest: LatestOwnSubscription | null = null,
 ): CheckoutReturnState {
-  if (access?.has_access === true && access.source === "paid") return "confirmed";
-  // free trial started (card saved, nothing charged): Free limits apply until the first payment
+  // free trial started (card saved, nothing charged): Bloom Pro is unlocked during the trial.
+  // Checked first because the trial also grants paid access (my_billing_access).
   if (latest?.dev_mode === false && latest.status === "trialing") return "trial_confirmed";
+  if (access?.has_access === true && access.source === "paid") return "confirmed";
   if (latest?.dev_mode === true && (latest.status === "active" || latest.status === "trialing"))
     return "sandbox_confirmed";
   return attempts >= RETURN_POLL_MAX_ATTEMPTS ? "timeout" : "processing";

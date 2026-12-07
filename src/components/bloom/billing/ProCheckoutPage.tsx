@@ -204,7 +204,7 @@ export function ProCheckoutPage(
           </p>
           {availability.trialDays > 0 ? (
             <ul className="mt-3 space-y-1.5 text-sm text-muted-foreground">
-              {(["cardRequired", "noCharge", "thenPrice", "freeLimits", "cancel"] as const).map(
+              {(["cardRequired", "noCharge", "thenPrice", "fullPro", "cancel"] as const).map(
                 (key) => (
                   <li key={key} className="flex gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />

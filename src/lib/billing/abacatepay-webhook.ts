@@ -65,7 +65,7 @@ export type SubscriptionEventType = (typeof SUBSCRIPTION_EVENT_TYPES)[number];
 
 /**
  * Events whose processing needs the cycle, read back from GET /subscriptions/get.
- * trial_started needs trialEndsAt (the card free trial; the database grants no paid access for it).
+ * trial_started needs trialEndsAt (the card free trial; the database grants Bloom Pro until then).
  */
 export const EVENTS_NEEDING_PERIOD: ReadonlySet<SubscriptionEventType> = new Set([
   "subscription.completed",
