@@ -47,6 +47,7 @@ import { Route as AppWorkspaceProjectsRouteImport } from './routes/_app.workspac
 import { Route as AlunoPortalIndexRouteImport } from './routes/aluno._portal.index'
 import { Route as AlunoPortalBibliotecaRouteImport } from './routes/aluno._portal.biblioteca'
 import { Route as AlunoPortalProgressoRouteImport } from './routes/aluno._portal.progresso'
+import { Route as ApiCronBillingReconcileRouteImport } from './routes/api.cron.billing-reconcile'
 import { Route as ApiWebhooksAbacatepayRouteImport } from './routes/api.webhooks.abacatepay'
 import { Route as AppAcademyCourseCourseIdRouteImport } from './routes/_app.academy_.course.$courseId'
 import { Route as AppAcademyLessonLessonIdRouteImport } from './routes/_app.academy_.lesson.$lessonId'
@@ -250,6 +251,11 @@ const AlunoPortalProgressoRoute = AlunoPortalProgressoRouteImport.update({
   path: '/progresso',
   getParentRoute: () => AlunoPortalRoute,
 } as any)
+const ApiCronBillingReconcileRoute = ApiCronBillingReconcileRouteImport.update({
+  id: '/api/cron/billing-reconcile',
+  path: '/api/cron/billing-reconcile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksAbacatepayRoute = ApiWebhooksAbacatepayRouteImport.update({
   id: '/api/webhooks/abacatepay',
   path: '/api/webhooks/abacatepay',
@@ -359,6 +365,7 @@ export interface FileRoutesByFullPath {
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
   '/aluno/biblioteca': typeof AlunoPortalBibliotecaRoute
   '/aluno/progresso': typeof AlunoPortalProgressoRoute
+  '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace/': typeof AppWorkspaceIndexRoute
   '/aluno/': typeof AlunoPortalIndexRoute
@@ -409,6 +416,7 @@ export interface FileRoutesByTo {
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
   '/aluno/biblioteca': typeof AlunoPortalBibliotecaRoute
   '/aluno/progresso': typeof AlunoPortalProgressoRoute
+  '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace': typeof AppWorkspaceIndexRoute
   '/aluno': typeof AlunoPortalIndexRoute
@@ -463,6 +471,7 @@ export interface FileRoutesById {
   '/_app/workspace/projects': typeof AppWorkspaceProjectsRoute
   '/aluno/_portal/biblioteca': typeof AlunoPortalBibliotecaRoute
   '/aluno/_portal/progresso': typeof AlunoPortalProgressoRoute
+  '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/_app/workspace/': typeof AppWorkspaceIndexRoute
   '/aluno/_portal/': typeof AlunoPortalIndexRoute
@@ -517,6 +526,7 @@ export interface FileRouteTypes {
     | '/workspace/projects'
     | '/aluno/biblioteca'
     | '/aluno/progresso'
+    | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
     | '/workspace/'
     | '/aluno/'
@@ -567,6 +577,7 @@ export interface FileRouteTypes {
     | '/workspace/projects'
     | '/aluno/biblioteca'
     | '/aluno/progresso'
+    | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
     | '/workspace'
     | '/aluno'
@@ -620,6 +631,7 @@ export interface FileRouteTypes {
     | '/_app/workspace/projects'
     | '/aluno/_portal/biblioteca'
     | '/aluno/_portal/progresso'
+    | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
     | '/_app/workspace/'
     | '/aluno/_portal/'
@@ -647,6 +659,7 @@ export interface RootRouteChildren {
   AlunoPortalRoute: typeof AlunoPortalRouteWithChildren
   AlunoAtivarRoute: typeof AlunoAtivarRoute
   AlunoEntrarRoute: typeof AlunoEntrarRoute
+  ApiCronBillingReconcileRoute: typeof ApiCronBillingReconcileRoute
   ApiWebhooksAbacatepayRoute: typeof ApiWebhooksAbacatepayRoute
 }
 
@@ -918,6 +931,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AlunoPortalProgressoRouteImport
       parentRoute: typeof AlunoPortalRoute
     }
+    '/api/cron/billing-reconcile': {
+      id: '/api/cron/billing-reconcile'
+      path: '/api/cron/billing-reconcile'
+      fullPath: '/api/cron/billing-reconcile'
+      preLoaderRoute: typeof ApiCronBillingReconcileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/abacatepay': {
       id: '/api/webhooks/abacatepay'
       path: '/api/webhooks/abacatepay'
@@ -1133,6 +1153,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlunoPortalRoute: AlunoPortalRouteWithChildren,
   AlunoAtivarRoute: AlunoAtivarRoute,
   AlunoEntrarRoute: AlunoEntrarRoute,
+  ApiCronBillingReconcileRoute: ApiCronBillingReconcileRoute,
   ApiWebhooksAbacatepayRoute: ApiWebhooksAbacatepayRoute,
 }
 export const routeTree = rootRouteImport
