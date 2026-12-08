@@ -1,8 +1,8 @@
 /**
- * Política de Privacidade da Bloom — MINUTA EM REVISÃO. Redigida exclusivamente a partir dos fluxos
+ * Política de Privacidade da Bloom — versão 2026-12-08, publicada em 08/12/2026. Redigida exclusivamente a partir dos fluxos
  * de dados existentes no código (Supabase Auth/DB/Storage com região a confirmar no painel, Vercel em iad1/EUA, Cloudflare
  * Turnstile, login com Google, AbacatePay, e-mails transacionais pelo Resend, Bloom Student
- * desativado por padrão, sem analytics/anúncios/IA). A data de publicação ("[A DEFINIR: data de publicação]") é preenchida na aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
+ * desativado por padrão, sem analytics/anúncios/IA). Aprovada pela responsável (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_PRIVACY_VERSION (src/lib/legal-documents.ts) e
  * public.legal_settings.privacy_version juntos.
  */
@@ -10,7 +10,7 @@ import type { LegalDocument } from "./types";
 
 export const PRIVACY_POLICY: LegalDocument = {
   title: "Política de Privacidade da Bloom",
-  updatedAt: "Minuta em revisão — não vigente. Última atualização: [A DEFINIR: data de publicação]",
+  updatedAt: "Vigente a partir de 08/12/2026. Última atualização: 08/12/2026",
   sections: [
     {
       heading: "1. Quem somos",
@@ -164,7 +164,7 @@ export const PRIVACY_POLICY: LegalDocument = {
           type: "ul",
           items: [
             "Enquanto sua conta existir, seus dados permanecem disponíveis para você. A Bloom não apaga dados automaticamente quando o período de teste termina ou a assinatura é cancelada.",
-            'Quando a sua conta é excluída (a pedido pelo canal de contato ou, quando disponível, pela opção "Excluir minha conta"), seus dados de uso, alunos, conteúdos e arquivos são apagados de forma definitiva, depois do cancelamento da assinatura.',
+            'Você pode excluir sua conta pela opção "Excluir minha conta", em Meu Perfil, ou pedir a exclusão pelo canal de contato. Antes de qualquer exclusão, a assinatura é cancelada e o cancelamento é confirmado com a AbacatePay; se isso não for possível, a conta não é excluída. Em seguida, seus dados de uso, alunos, conteúdos e arquivos são apagados de forma definitiva. A remoção dos arquivos armazenados é concluída logo depois da exclusão da conta e, em caso de falha temporária, é repetida até terminar.',
             "Registros de assinatura, cobrança e pagamento são mantidos enquanto forem necessários para cumprir obrigações legais, fiscais e regulatórias e para o exercício regular de direitos em processos, pelos prazos previstos na legislação aplicável, e depois eliminados ou anonimizados.",
             "O art. 15 do Marco Civil da Internet obriga provedores de aplicações a guardar registros de acesso (data, hora e endereço IP), sob sigilo e em ambiente seguro, pelo prazo de 6 (seis) meses, ou por prazo maior se houver requisição de autoridade competente. Esses registros são tratados apenas para cumprir essa obrigação e só são fornecidos a terceiros mediante ordem judicial.",
             "Cópias de segurança mantidas pelos nossos fornecedores de infraestrutura podem conter dados por um período limitado depois da exclusão, até serem substituídas nos ciclos de retenção desses fornecedores; elas não são usadas para outra finalidade.",
