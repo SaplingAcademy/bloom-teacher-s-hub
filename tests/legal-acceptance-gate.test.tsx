@@ -1,0 +1,123 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { User } from "@supabase/supabase-js";
+
+const m = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("@/hooks/use-language", async () => {
+  const { t } = await import("../src/lib/i18n");
+  return { useLanguage: () => ({ t: (k: string) => t(k, "pt"), lang: "pt" }) };
+});
+vi.mock("@/lib/supabase", () => ({ supabase: { rpc: m.rpc } }));
+
+import {
+  LegalAcceptanceScreen,
+  useLegalAcceptanceGate,
+} from "../src/components/legal/LegalAcceptanceGate";
+import {
+  LEGAL_PRIVACY_VERSION,
+  LEGAL_TERMS_VERSION,
+  rememberOAuthLegalIntent,
+} from "../src/lib/legal-documents";
+
+const googleUser = { id: "u1", app_metadata: { provider: "google" } } as unknown as User;
+const invitedUser = {
+  id: "u2",
+  invited_at: "2026-12-08T00:00:00Z",
+  app_metadata: { provider: "email" },
+} as unknown as User;
+
+function Harness({ user }: { user: User }) {
+  const gate = useLegalAcceptanceGate(user.id);
+  if (gate.state === "loading") return createElement("p", null, "loading");
+  if (gate.state === "ok") return createElement("p", null, "APP");
+  return createElement(LegalAcceptanceScreen, {
+    user,
+    state: gate.state,
+    onRetry: gate.refetch,
+    onSignOut: () => {},
+  });
+}
+
+describe("LegalAcceptanceGate", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  let accepted: boolean;
+  const flush = async () => {
+    for (let i = 0; i < 8; i++) await act(async () => await new Promise((r) => setTimeout(r, 0)));
+  };
+  const render = async (user: User) => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () =>
+      root.render(createElement(QueryClientProvider, { client }, createElement(Harness, { user }))),
+    );
+    await flush();
+  };
+  const click = async (el: Element | null | undefined) => {
+    await act(async () => (el as HTMLElement).click());
+    await flush();
+  };
+
+  beforeEach(() => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    sessionStorage.clear();
+    accepted = false;
+    m.rpc.mockReset().mockImplementation(async (name: string) => {
+      if (name === "my_legal_status") return { data: { required: true, accepted }, error: null };
+      accepted = true;
+      return { data: null, error: null };
+    });
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("existing accounts (not required) and a missing schema go straight to the app", async () => {
+    m.rpc.mockResolvedValueOnce({ data: { required: false, accepted: false }, error: null });
+    await render(googleUser);
+    expect(host.textContent).toBe("APP");
+    act(() => root.unmount());
+    host.remove();
+    m.rpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "x" } });
+    await render(googleUser);
+    expect(host.textContent).toBe("APP");
+  });
+
+  it("an invited account must tick the box; the RPC receives only versions and source", async () => {
+    await render(invitedUser);
+    expect(host.textContent).not.toContain("APP");
+    expect(host.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")).toBe("false");
+    await click(host.querySelector('button[type="submit"]'));
+    expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+    await click(host.querySelector('[role="checkbox"]'));
+    await click(host.querySelector('button[type="submit"]'));
+    expect(m.rpc).toHaveBeenCalledWith("accept_legal_documents", {
+      p_terms_version: LEGAL_TERMS_VERSION,
+      p_privacy_version: LEGAL_PRIVACY_VERSION,
+      p_source: "invite",
+    });
+    expect(host.textContent).toBe("APP");
+  });
+
+  it("Google sign-up honours the box ticked before the redirect, once", async () => {
+    rememberOAuthLegalIntent();
+    await render(googleUser);
+    expect(m.rpc).toHaveBeenCalledWith(
+      "accept_legal_documents",
+      expect.objectContaining({ p_source: "oauth" }),
+    );
+    expect(host.textContent).toBe("APP");
+  });
+
+  it("Google sign-in without the intent asks for the acceptance", async () => {
+    await render(googleUser);
+    expect(host.querySelector("#legal-gate-accept")).not.toBeNull();
+    expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+  });
+});

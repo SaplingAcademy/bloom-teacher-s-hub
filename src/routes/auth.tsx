@@ -18,6 +18,8 @@ import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey
 import { clearInitialPasswordLink, initialPasswordLink, isExpiredLinkError, type PasswordLinkType } from "@/lib/auth-link";
 import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
 import { useTurnstile, type TurnstileController } from "@/hooks/use-turnstile";
+import { LegalAcceptanceCheckbox } from "@/components/legal/LegalAcceptanceCheckbox";
+import { isPublicSignupReady, legalSignupMetadata, rememberOAuthLegalIntent } from "@/lib/legal-documents";
 
 const authSearchSchema = z.object({
   error: z.string().optional(),
@@ -291,6 +293,22 @@ function AuthPage() {
     return urlMode === "signup" ? "signup" : "signin";
   });
   const [confirmationErrorMsg, setConfirmationErrorMsg] = useState("");
+  // Public sign-up opens only once the legal-acceptance schema is applied with the versions this build
+  // shows (legal_settings); otherwise the closed-alpha notice stays. The acceptance box always starts
+  // unchecked and the database records the acceptance (never a value trusted from the browser).
+  const [signupReady, setSignupReady] = useState<"checking" | "ready" | "closed">("checking");
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [legalError, setLegalError] = useState("");
+  useEffect(() => {
+    if (view !== "signup" || signupReady !== "checking") return;
+    let active = true;
+    void isPublicSignupReady().then((ready) => {
+      if (active) setSignupReady(ready ? "ready" : "closed");
+    });
+    return () => {
+      active = false;
+    };
+  }, [view, signupReady]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -519,6 +537,8 @@ function AuthPage() {
     if (carriesEmail) prefillEmailRef.current = "";
     setPassword("");
     setConfirmPassword("");
+    setLegalAccepted(false);
+    setLegalError("");
     toast.dismiss();
 
     const focusTimer = setTimeout(() => {
@@ -764,6 +784,17 @@ function AuthPage() {
       return;
     }
     if (!email) return;
+    if (view === "signup") {
+      if (signupReady !== "ready") return;
+      if (!legalAccepted) {
+        setLegalError(tr("legal.required"));
+        return;
+      }
+      if (!isNewPasswordValid) {
+        toast.error(isMatchValid ? tr("auditUi.thePasswordDoesNotMeetAllSecurity") : t.passwordsDontMatch);
+        return;
+      }
+    }
 
     setLoading(true);
 
@@ -802,6 +833,22 @@ function AuthPage() {
         toast.success(t.signInSuccess);
         // Navigation happens in the effect above once the AuthProvider has loaded this teacher's
         // profile (onboarding status from Supabase), never from a partial read or browser storage.
+      } else if (view === "signup") {
+        // Same Supabase Auth sign-up (e-mail confirmation + Turnstile). The metadata only names the
+        // document versions; the database trigger records the acceptance with its own user id and time.
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: withCaptcha(
+            { emailRedirectTo: `${window.location.origin}/auth`, data: legalSignupMetadata() },
+            captchaToken,
+          ),
+        });
+        if (error) throw error;
+        sessionStorage.setItem("bloom.confirmation.email", email);
+        setConfirmationEmail(email);
+        setView("unconfirmed");
+        toast.success(t.signUpSuccess);
       } else if (view === "reset") {
         const { error } = await supabase.auth.resetPasswordForEmail(
           email,
@@ -980,7 +1027,19 @@ function AuthPage() {
             <div className="space-y-4">
               <button
                 type="button"
-                onClick={handleGoogleSignIn}
+                onClick={() => {
+                  // Creating an account with Google also requires the acceptance box; the intent is
+                  // confirmed (and recorded by the database) after the redirect, never assumed.
+                  if (view === "signup" && signupReady === "ready") {
+                    if (!legalAccepted) {
+                      setLegalError(tr("legal.required"));
+                      document.getElementById("legal-accept")?.focus();
+                      return;
+                    }
+                    rememberOAuthLegalIntent();
+                  }
+                  void handleGoogleSignIn();
+                }}
                 disabled={loading}
                 className="w-full flex h-11 items-center justify-center gap-3 rounded-xl border border-border bg-card text-foreground hover:bg-secondary/45 font-bold text-sm shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -1247,6 +1306,111 @@ function AuthPage() {
                 )}
               </div>
             </div>
+          ) : view === "signup" && signupReady === "checking" ? (
+            <p role="status" className="rounded-xl bg-secondary/40 p-3 text-center text-xs font-semibold text-muted-foreground">
+              {t.loadingText}
+            </p>
+          ) : view === "signup" && signupReady === "ready" ? (
+            <form onSubmit={handleSubmit} noValidate className="space-y-5 lg:space-y-[clamp(10px,2vh,20px)]">
+              <div className="space-y-1.5">
+                <Label htmlFor="email">{t.emailLabel}</Label>
+                <div className="relative">
+                  <Mail className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <Input
+                    ref={emailInputRef}
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={t.emailPlaceholder}
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="password">{t.passwordLabel}</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t.passwordPlaceholder}
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="mt-2 space-y-1.5 rounded-xl bg-secondary/40 p-3 text-xs font-semibold select-none">
+                  {[
+                    [isLengthValid, t.reqLength],
+                    [isUppercaseValid, t.reqUppercase],
+                    [isLowercaseValid, t.reqLowercase],
+                    [isNumberValid, t.reqNumber],
+                    [isSpecialValid, t.reqSpecial],
+                  ].map(([ok, label]) => (
+                    <div key={String(label)} className="flex items-center gap-2 transition-colors">
+                      <span className="text-[10px]">{ok ? "✔️" : "❌"}</span>
+                      <span className={ok ? "text-emerald-700" : "text-rose-600/80"}>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="confirmPassword">{t.confirmPasswordLabel}</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <Input
+                    id="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t.confirmPasswordPlaceholder}
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                {confirmPassword.length > 0 && !isMatchValid && (
+                  <div className="flex items-center gap-1.5 text-xs font-semibold mt-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                    <span className="text-rose-600">{tr("passwordSetup.mismatch")}</span>
+                  </div>
+                )}
+              </div>
+
+              <LegalAcceptanceCheckbox
+                id="legal-accept"
+                checked={legalAccepted}
+                onChange={(checked) => {
+                  setLegalAccepted(checked);
+                  if (checked) setLegalError("");
+                }}
+                error={legalError}
+              />
+
+              <TurnstileSlot controller={turnstile} />
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full flex h-11 items-center justify-center gap-2 rounded-xl bg-[#163020] text-white hover:bg-emerald-950 font-bold text-sm shadow-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-6"
+              >
+                {loading ? (
+                  <span>{t.loadingText}</span>
+                ) : (
+                  <>
+                    <span>{tr("legal.signupSubmit")}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+            </form>
           ) : view === "signup" ? (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-6 space-y-4 shadow-sm text-center">

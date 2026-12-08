@@ -12,6 +12,8 @@ import { useState, useEffect, useRef } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { onboardingGate } from "@/lib/onboarding-status";
 import { useAuth } from "@/hooks/use-auth";
+import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
+import { isStudentUser } from "@/lib/student-portal/activation";
 import { useLanguage } from "@/hooks/use-language";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
@@ -271,6 +273,8 @@ export function OnboardingPage() {
   const gate = onboardingGate({ loading: authLoading, error: authError, profile });
   const { lang, t } = useLanguage();
   const navigate = useNavigate();
+  // The onboarding cannot be completed before the legal acceptance (also enforced by the database).
+  const legalGate = useLegalAcceptanceGate(isStudentUser(user) ? undefined : user?.id);
 
   // Draft/step are restored per user id inside the hydration effect below.
   const [currentStep, setCurrentStep] = useState<number>(0); // 0 = Welcome Introduction
@@ -718,6 +722,21 @@ export function OnboardingPage() {
           <span className="font-outfit font-extrabold text-[#163020] text-3xl">B</span>
         </div>
       </div>
+    );
+  }
+
+  if (user && legalGate.state !== "ok") {
+    if (legalGate.state === "loading") {
+      return (
+        <div className="flex h-screen w-full flex-col items-center justify-center bg-[#163020]">
+          <div className="h-16 w-16 rounded-2xl bg-[#F4EBE1] flex items-center justify-center shadow-lg animate-pulse">
+            <span className="font-outfit font-extrabold text-[#163020] text-3xl">B</span>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <LegalAcceptanceScreen user={user} state={legalGate.state} onRetry={legalGate.refetch} onSignOut={() => void signOut()} />
     );
   }
 
