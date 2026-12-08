@@ -11,6 +11,7 @@
  * Accounts created before the requirement are not affected. Marketing consent is never mixed in.
  */
 import { supabase } from "@/lib/supabase";
+import { LEGAL_DOCUMENTS_APPROVED } from "@/lib/legal/status";
 
 /** Versions of the texts published by this code (update together with legal_settings). */
 export const LEGAL_TERMS_VERSION = "2026-12-08";
@@ -51,6 +52,7 @@ export function isLegalSchemaMissing(error: RpcError): boolean {
  * row is readable before login) and matches this code; otherwise the invite-only notice stays.
  */
 export async function isPublicSignupReady(): Promise<boolean> {
+  if (!LEGAL_DOCUMENTS_APPROVED) return false; // drafts under review: sign-up stays closed
   let result: { data: unknown; error: unknown };
   try {
     result = await supabase
@@ -73,6 +75,8 @@ export interface LegalStatus {
 
 /** The signed-in teacher's state; without the migration nothing is required (accounts keep working). */
 export async function fetchMyLegalStatus(): Promise<LegalStatus> {
+  // Drafts are never offered for acceptance (see src/lib/legal/status.ts).
+  if (!LEGAL_DOCUMENTS_APPROVED) return { required: false, accepted: true };
   const { data, error } = await supabase.rpc("my_legal_status" as never);
   if (error) {
     if (isLegalSchemaMissing(error)) return { required: false, accepted: true };

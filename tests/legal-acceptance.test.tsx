@@ -21,6 +21,13 @@ const m = vi.hoisted(() => ({
   oauth: vi.fn(),
   settings: vi.fn(),
   search: { mode: "signup" } as Record<string, string>,
+  approved: true,
+}));
+
+vi.mock("@/lib/legal/status", () => ({
+  get LEGAL_DOCUMENTS_APPROVED() {
+    return m.approved;
+  },
 }));
 
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -80,6 +87,22 @@ describe("legal documents", () => {
       expect(text(TERMS_OF_USE)).toContain(JSON.stringify(paragraph));
     expect(text(TERMS_OF_USE)).toContain("[A DEFINIR: razão social");
     expect(text(PRIVACY_POLICY)).toContain("58.651.939/0001-04");
+  });
+
+  it("Terms and Privacy match the real operation (AbacatePay, R$ 89, 4-day card trial)", () => {
+    const terms = text(TERMS_OF_USE);
+    expect(terms).not.toMatch(/stripe/i);
+    expect(terms).toContain("AbacatePay");
+    expect(terms).toContain("R$ 89,00");
+    expect(terms).toMatch(/4 \(quatro\) dias|4 dias/);
+    expect(terms).not.toMatch(/sem cart[aã]o/i);
+    expect(terms).not.toMatch(/45 dias/);
+    const privacy = text(PRIVACY_POLICY);
+    expect(privacy).not.toMatch(/stripe/i);
+    expect(privacy).toContain("AbacatePay");
+    expect(privacy).toContain("LGPD");
+    for (const doc of [TERMS_OF_USE, PRIVACY_POLICY])
+      expect(doc.updatedAt).toMatch(/^Minuta em revisão — não vigente/);
   });
 
   it("acceptance metadata names only the current versions", () => {
@@ -179,14 +202,13 @@ describe("public sign-up form", () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "");
     sessionStorage.clear();
+    m.approved = true;
     m.signUp.mockReset().mockResolvedValue({ data: { user: { id: "u" } }, error: null });
     m.oauth.mockReset().mockResolvedValue({ error: null });
-    m.settings
-      .mockReset()
-      .mockResolvedValue({
-        data: { terms_version: LEGAL_TERMS_VERSION, privacy_version: LEGAL_PRIVACY_VERSION },
-        error: null,
-      });
+    m.settings.mockReset().mockResolvedValue({
+      data: { terms_version: LEGAL_TERMS_VERSION, privacy_version: LEGAL_PRIVACY_VERSION },
+      error: null,
+    });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -202,6 +224,14 @@ describe("public sign-up form", () => {
     await render();
     expect(checkbox()).toBeNull();
     expect(host.textContent).toContain("Closed Alpha");
+  });
+
+  it("keeps the closed-alpha notice while the legal texts are drafts, even with the schema applied", async () => {
+    m.approved = false;
+    await render();
+    expect(checkbox()).toBeNull();
+    expect(host.textContent).toContain("Closed Alpha");
+    expect(m.settings).not.toHaveBeenCalled();
   });
 
   it("starts unchecked, opens the documents in a new tab and blocks sign-up without acceptance", async () => {

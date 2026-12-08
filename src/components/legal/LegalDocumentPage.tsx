@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { BloomMark } from "@/components/bloom/Logo";
 import { useLanguage } from "@/hooks/use-language";
+import { LEGAL_DOCUMENTS_APPROVED } from "@/lib/legal/status";
 import type { LegalDocument } from "@/lib/legal/types";
 
 /** Public page for a legal document (Bloom palette); the text is structured data, never raw HTML. */
@@ -22,6 +23,14 @@ export function LegalDocumentPage({ document }: { document: LegalDocument }) {
           <h1 className="font-outfit text-3xl font-extrabold tracking-tight">{document.title}</h1>
           <p className="text-sm font-medium text-muted-foreground">{document.updatedAt}</p>
           {languageNote && <p className="text-sm text-muted-foreground">{languageNote}</p>}
+          {!LEGAL_DOCUMENTS_APPROVED && (
+            <p
+              role="alert"
+              className="rounded-xl border border-red-600/40 bg-red-600/10 p-3 text-sm font-bold text-red-800"
+            >
+              {t("legal.docDraft")}
+            </p>
+          )}
           {pending && (
             <p
               role="note"

@@ -5,7 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "@supabase/supabase-js";
 
-const m = vi.hoisted(() => ({ rpc: vi.fn() }));
+const m = vi.hoisted(() => ({ rpc: vi.fn(), approved: true }));
+vi.mock("@/lib/legal/status", () => ({
+  get LEGAL_DOCUMENTS_APPROVED() {
+    return m.approved;
+  },
+}));
 vi.mock("@/hooks/use-language", async () => {
   const { t } = await import("../src/lib/i18n");
   return { useLanguage: () => ({ t: (k: string) => t(k, "pt"), lang: "pt" }) };
@@ -67,6 +72,7 @@ describe("LegalAcceptanceGate", () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     sessionStorage.clear();
     accepted = false;
+    m.approved = true;
     m.rpc.mockReset().mockImplementation(async (name: string) => {
       if (name === "my_legal_status") return { data: { required: true, accepted }, error: null };
       accepted = true;
@@ -87,6 +93,13 @@ describe("LegalAcceptanceGate", () => {
     m.rpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "x" } });
     await render(googleUser);
     expect(host.textContent).toBe("APP");
+  });
+
+  it("draft documents are never offered for acceptance", async () => {
+    m.approved = false;
+    await render(invitedUser);
+    expect(host.textContent).toBe("APP");
+    expect(m.rpc).not.toHaveBeenCalled();
   });
 
   it("an invited account must tick the box; the RPC receives only versions and source", async () => {
