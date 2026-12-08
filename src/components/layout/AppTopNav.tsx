@@ -205,7 +205,13 @@ export function AppTopNav() {
 
   return (
     <div className="relative z-40 shrink-0">
-      <header className="bg-sidebar text-sidebar-foreground">
+      <header className="relative isolate overflow-hidden bg-sidebar text-sidebar-foreground">
+        {/* Decorative branches (transparent WebP, 2000×138): cover keeps the strip's proportions in the
+            fixed-height bar, centered; low opacity keeps text and controls readable; never clickable. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 select-none bg-[url('/app/header-branches.webp')] bg-cover bg-center bg-no-repeat opacity-35"
+        />
         <div className={cn(APP_CONTAINER, "flex h-14 items-center gap-2")}>
           <Link
             to="/"
