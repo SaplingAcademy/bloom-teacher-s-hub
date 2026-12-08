@@ -111,10 +111,10 @@ describe("legal documents", () => {
       expect(body).not.toContain("contato@bloomtool.com.br");
       expect(body).not.toMatch(/quando disponível|Pix Automático/);
       expect(body).toContain("Excluir minha conta");
+      expect(body).toContain("Exportar meus dados");
       expect(body).not.toContain("[A DEFINIR");
       expect(body).not.toContain("[REVISAR");
-      // no promise of features that do not exist
-      expect(body).not.toMatch(/exportar (os|seus) dados|Exportar meus dados/i);
+      // "Exportar meus dados" ships in Meu Perfil (PR #220): publish these texts only after it is live
     }
     expect(privacy).toContain("Estados Unidos");
   });

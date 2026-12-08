@@ -100,7 +100,7 @@ export const TERMS_OF_USE: LegalDocument = {
           items: [
             "o acesso às funcionalidades da plataforma fica bloqueado, e apenas a página de assinatura continua disponível;",
             "seus dados não são apagados automaticamente: eles continuam guardados e voltam a ficar disponíveis quando você assinar;",
-            "você pode pedir uma cópia dos seus dados pelo canal de contato da seção 11 ou excluir sua conta, conforme a seção 10.",
+            'você pode baixar uma cópia dos seus dados a qualquer momento em Meu Perfil, pela opção "Exportar meus dados", ou pedi-la pelo canal de contato da seção 11, e pode excluir sua conta, conforme a seção 10.',
           ],
         },
       ],
@@ -230,7 +230,7 @@ export const TERMS_OF_USE: LegalDocument = {
         },
         {
           type: "p",
-          text: "Recomendamos que você mantenha uma cópia própria das informações mais importantes (por exemplo, os relatórios e recibos em PDF gerados pela plataforma).",
+          text: 'Recomendamos que você mantenha uma cópia própria das informações mais importantes (por exemplo, os relatórios e recibos em PDF gerados pela plataforma). Você também pode baixar seus dados a qualquer momento pela opção "Exportar meus dados", em Meu Perfil.',
         },
         { type: "p", text: "Na extensão permitida pela lei, a Bloom não se responsabiliza por:" },
         {
@@ -255,7 +255,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Por você.",
-          text: 'Você pode excluir sua conta a qualquer momento em Meu Perfil, pela opção "Excluir minha conta", ou pedir a exclusão pelo canal de contato da seção 11. Por segurança, a exclusão pelo perfil exige que você digite a confirmação solicitada e que tenha entrado na conta recentemente; se necessário, pediremos que entre novamente. Antes de excluir a conta, a Bloom cancela a sua assinatura na AbacatePay e confirma o cancelamento com a AbacatePay. Se houver um pagamento em aberto que ainda possa ser concluído, ou se o cancelamento não puder ser confirmado, a exclusão é interrompida, a conta continua ativa e você é avisado. Concluída a exclusão, o seu perfil, os seus alunos, aulas, agenda, planos, relatórios, contratos, arquivos, registros financeiros dos seus alunos e os acessos Bloom Student criados por você são apagados de forma definitiva; a remoção dos arquivos armazenados é concluída logo depois da exclusão da conta e, em caso de falha temporária, é repetida até terminar. Ficam guardadas apenas as informações que a lei nos obriga a manter, como registros de acesso (Marco Civil da Internet) e registros mínimos de assinatura e cobrança, com acesso restrito e pelo prazo descrito na Política de Privacidade.',
+          text: 'Você pode excluir sua conta a qualquer momento em Meu Perfil, pela opção "Excluir minha conta", ou pedir a exclusão pelo canal de contato da seção 11. Antes de excluir, você pode baixar seus dados pela opção "Exportar meus dados", também em Meu Perfil. Por segurança, a exclusão pelo perfil exige que você digite a confirmação solicitada e que tenha entrado na conta recentemente; se necessário, pediremos que entre novamente. Antes de excluir a conta, a Bloom cancela a sua assinatura na AbacatePay e confirma o cancelamento com a AbacatePay. Se houver um pagamento em aberto que ainda possa ser concluído, ou se o cancelamento não puder ser confirmado, a exclusão é interrompida, a conta continua ativa e você é avisado. Concluída a exclusão, o seu perfil, os seus alunos, aulas, agenda, planos, relatórios, contratos, arquivos, registros financeiros dos seus alunos e os acessos Bloom Student criados por você são apagados de forma definitiva; a remoção dos arquivos armazenados é concluída logo depois da exclusão da conta e, em caso de falha temporária, é repetida até terminar. Ficam guardadas apenas as informações que a lei nos obriga a manter, como registros de acesso (Marco Civil da Internet) e registros mínimos de assinatura e cobrança, com acesso restrito e pelo prazo descrito na Política de Privacidade.',
         },
         {
           type: "p",
@@ -264,7 +264,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Por nós.",
-          text: "Podemos suspender ou encerrar uma conta que descumpra estes termos, use a plataforma de forma ilegal ou coloque em risco a segurança de outros usuários. Sempre que possível, avisaremos antes e daremos a chance de corrigir o problema e de pedir uma cópia dos seus dados.",
+          text: "Podemos suspender ou encerrar uma conta que descumpra estes termos, use a plataforma de forma ilegal ou coloque em risco a segurança de outros usuários. Sempre que possível, avisaremos antes e daremos a chance de corrigir o problema e de exportar ou pedir uma cópia dos seus dados.",
         },
       ],
     },

@@ -181,7 +181,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          text: "Muitos dados podem ser corrigidos diretamente na plataforma. Para os demais pedidos, inclusive uma cópia dos seus dados, escreva para contato.bloomtool@gmail.com. Responderemos em até 15 (quinze) dias, conforme o art. 19 da LGPD.",
+          text: 'Muitos dados podem ser corrigidos diretamente na plataforma. Você também pode baixar uma cópia dos seus dados a qualquer momento em Meu Perfil, pela opção "Exportar meus dados": um arquivo ZIP com os seus registros em formato JSON e os arquivos que você enviou, acompanhado de um guia que indica qualquer item que não tenha sido incluído. Para os demais pedidos, inclusive uma cópia de dados que não estejam nesse arquivo, escreva para contato.bloomtool@gmail.com. Responderemos em até 15 (quinze) dias, conforme o art. 19 da LGPD.',
         },
         {
           type: "p",
