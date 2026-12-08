@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -58,19 +58,9 @@ export function DangerZoneCard({ exporter }: { exporter: DataExporter }) {
   const [open, setOpen] = useState(false);
   return (
     <section
-      aria-labelledby="danger-zone-title"
-      className="space-y-4 rounded-2xl border border-rose-200/70 bg-card p-6 shadow-[var(--shadow-sm)]"
+      aria-label={t(`${K}.dangerTitle`)}
+      className="rounded-2xl border border-rose-200/70 bg-card p-6 shadow-[var(--shadow-sm)]"
     >
-      <div className="border-b border-border/60 pb-4">
-        <h3
-          id="danger-zone-title"
-          className="flex items-center gap-2 font-display text-lg font-bold text-rose-700"
-        >
-          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {t(`${K}.dangerTitle`)}
-        </h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t(`${K}.dangerDescription`)}</p>
-      </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">{t(`${K}.deleteAccountHint`)}</p>
         <button
