@@ -213,21 +213,51 @@ export interface ExportManifest {
     bytes: number | null;
     status: FileStatus;
   }[];
-  storage_listing: Record<string, "ok" | "not_permitted" | "failed">;
+  storage_listing: Record<string, ListingStatus>;
+  /** False when any table, folder or file could not be included (see `incomplete_items`). */
+  complete: boolean;
+  incomplete_items: number;
 }
+
+export type ListingStatus = "ok" | "not_permitted" | "failed" | "limit";
 
 export interface ExportResult {
   parts: Uint8Array[];
   manifest: ExportManifest;
   /** True when some table or file could not be included (details in the README/manifest). */
   partial: boolean;
+  /** How many tables, folders and files were left out (0 when complete). */
+  incompleteItems: number;
 }
 
-const UNAVAILABLE = new Set(["PGRST205", "42P01", "PGRST204", "42703", "PGRST200"]);
+/** Everything that was left out, as [label, status] pairs (tables that do not exist are not issues). */
+export function exportIssues(manifest: Omit<ExportManifest, "complete" | "incomplete_items">) {
+  const issues: [string, string][] = [];
+  for (const [table, info] of Object.entries(manifest.tables))
+    if (info.status === "not_permitted" || info.status === "failed" || info.status === "truncated")
+      issues.push([table, info.status]);
+  for (const [bucket, status] of Object.entries(manifest.storage_listing))
+    if (status !== "ok") issues.push([`arquivos/${bucket}`, status]);
+  for (const file of manifest.files)
+    if (file.status !== "ok") issues.push([`arquivos/${file.bucket}/${file.path}`, file.status]);
+  return issues;
+}
+
+/** Only a missing TABLE means "nothing to export"; a missing column is a failed read (counted). */
+const TABLE_MISSING = new Set(["PGRST205", "42P01"]);
+const COLUMN_MISSING = new Set(["PGRST204", "42703"]);
+function isColumnMissing(error: DbError): boolean {
+  return (
+    Boolean(error?.code && COLUMN_MISSING.has(error.code)) ||
+    /column .* does not exist/i.test(error?.message ?? "")
+  );
+}
 function classify(error: DbError): TableStatus {
   if (!error) return "ok";
-  if (error.code && UNAVAILABLE.has(error.code)) return "unavailable";
-  if (/could not find|does not exist/i.test(error.message ?? "")) return "unavailable";
+  if (isColumnMissing(error)) return "failed";
+  if (error.code && TABLE_MISSING.has(error.code)) return "unavailable";
+  if (/could not find the table|relation .* does not exist/i.test(error.message ?? ""))
+    return "unavailable";
   if (error.code === "42501" || /permission denied/i.test(error.message ?? ""))
     return "not_permitted";
   return "failed";
@@ -247,12 +277,7 @@ async function readAll(
     const { data, error } = await q.range(from, from + EXPORT_LIMITS.pageSize - 1);
     if (error) {
       // tables without an `id` column: read again unordered (only possible on the first page)
-      if (
-        ordered &&
-        from === 0 &&
-        classify(error) === "unavailable" &&
-        /id/.test(error.message ?? "")
-      ) {
+      if (ordered && from === 0 && isColumnMissing(error) && /\bid\b/.test(error.message ?? "")) {
         ordered = false;
         from -= EXPORT_LIMITS.pageSize;
         continue;
@@ -285,8 +310,8 @@ async function listFiles(
   prefix: string,
   depth: number,
   out: { path: string; size: number | null }[],
-): Promise<"ok" | "not_permitted" | "failed"> {
-  if (depth > EXPORT_LIMITS.maxDepth) return "ok";
+): Promise<ListingStatus> {
+  if (depth > EXPORT_LIMITS.maxDepth) return "limit";
   for (let offset = 0; ; offset += 100) {
     const { data, error } = await client.storage.from(bucket).list(prefix, { limit: 100, offset });
     if (error) return classify(error) === "not_permitted" ? "not_permitted" : "failed";
@@ -297,7 +322,7 @@ async function listFiles(
         const status = await listFiles(client, bucket, path, depth + 1, out);
         if (status !== "ok") return status;
       } else out.push({ path, size: item.metadata?.size ?? null });
-      if (out.length > EXPORT_LIMITS.maxFiles) return "ok";
+      if (out.length > EXPORT_LIMITS.maxFiles) return "limit";
     }
     if (page.length < 100) return "ok";
   }
@@ -325,6 +350,8 @@ export async function buildDataExport(
     tables: {},
     files: [],
     storage_listing: {},
+    complete: true,
+    incomplete_items: 0,
   };
   const total = EXPORT_TABLES.length + EXPORT_BUCKETS.length;
   let done = 0;
@@ -338,13 +365,19 @@ export async function buildDataExport(
     } else if (spec.parent) {
       const parentIds = ids(exported.get(spec.parent.table) ?? []);
       const rows: unknown[] = [];
-      let status: TableStatus = "ok";
-      for (let i = 0; i < parentIds.length && status === "ok"; i += 100) {
+      // children of a parent that was not (fully) read cannot be complete either
+      const parentStatus = manifest.tables[spec.parent.table]?.status ?? "failed";
+      let status: TableStatus = parentStatus;
+      for (
+        let i = 0;
+        i < parentIds.length && (status === "ok" || status === "truncated");
+        i += 100
+      ) {
         const chunk = parentIds.slice(i, i + 100);
         const column = spec.parent.column;
         const part = await readAll(client, spec.table, (q) => q.in(column, chunk), spec.columns);
         rows.push(...part.rows);
-        status = part.status;
+        if (part.status !== "ok") status = part.status;
       }
       result = { rows, status };
     } else {
@@ -405,17 +438,14 @@ export async function buildDataExport(
     onProgress?.(++done, total);
   }
 
+  const incompleteItems = exportIssues(manifest).length;
+  manifest.complete = incompleteItems === 0;
+  manifest.incomplete_items = incompleteItems;
   entries.unshift(
     { path: "LEIA-ME.txt", data: encoder.encode(readme(manifest)) },
     { path: "manifest.json", data: encoder.encode(JSON.stringify(manifest, null, 2)) },
   );
-  const partial =
-    Object.values(manifest.tables).some(
-      (t) => t.status === "not_permitted" || t.status === "failed" || t.status === "truncated",
-    ) ||
-    manifest.files.some((f) => f.status !== "ok") ||
-    Object.values(manifest.storage_listing).some((s) => s !== "ok");
-  return { parts: buildZip(entries, now), manifest, partial };
+  return { parts: buildZip(entries, now), manifest, partial: !manifest.complete, incompleteItems };
 }
 
 /** README text from the manifest (strings come from i18n through `t`). */
@@ -426,6 +456,9 @@ export function renderExportReadme(manifest: ExportManifest, t: (key: string) =>
     "",
     `${t(`${K}.generatedAt`)}: ${manifest.generated_at}`,
     `${t(`${K}.account`)}: ${manifest.account_id}`,
+    manifest.complete
+      ? t(`${K}.statusComplete`)
+      : t(`${K}.statusPartial`).replace("{count}", String(manifest.incomplete_items)),
     "",
     t(`${K}.intro`),
     "",
@@ -447,17 +480,9 @@ export function renderExportReadme(manifest: ExportManifest, t: (key: string) =>
   );
 
   const unavailable = Object.entries(manifest.tables).filter(([, v]) => v.status === "unavailable");
-  const issues: string[] = [];
-  for (const [table, info] of Object.entries(manifest.tables)) {
-    if (info.status === "not_permitted" || info.status === "failed" || info.status === "truncated")
-      issues.push(`- ${table}: ${t(`${K}.status.${info.status}`)}`);
-  }
-  for (const [bucket, status] of Object.entries(manifest.storage_listing))
-    if (status !== "ok") issues.push(`- arquivos/${bucket}: ${t(`${K}.status.${status}`)}`);
-  for (const file of manifest.files)
-    if (file.status !== "ok")
-      issues.push(`- arquivos/${file.bucket}/${file.path}: ${t(`${K}.status.${file.status}`)}`);
-
+  const issues = exportIssues(manifest).map(
+    ([label, status]) => `- ${label}: ${t(`${K}.status.${status}`)}`,
+  );
   lines.push(t(`${K}.issuesTitle`));
   lines.push(...(issues.length ? issues : [t(`${K}.noIssues`)]));
   if (unavailable.length) {

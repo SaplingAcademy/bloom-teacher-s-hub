@@ -44,6 +44,7 @@ vi.mock("@/lib/supabase", () => ({
 
 import { AccountSecurityCard } from "../src/components/account/AccountSecurityCard";
 import { DangerZoneCard } from "../src/components/account/DangerZoneCard";
+import { DataExportCard } from "../src/components/account/DataExportCard";
 
 const emailUser = {
   id: "t1",
@@ -85,7 +86,7 @@ const click = async (el: Element | null | undefined) => {
 };
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
-const exporter = { status: "idle" as const, progress: 0, run: m.exportRun };
+const exporter = { status: "idle" as const, progress: 0, incompleteItems: 0, run: m.exportRun };
 const danger = () => createElement(DangerZoneCard, { exporter });
 const dialog = () => document.querySelector('[role="dialog"]');
 /** The submit button inside the window (the card's opener has the same label). */
@@ -218,5 +219,33 @@ describe("Zona de perigo → Excluir minha conta", () => {
     await click(document.querySelector("#delete-understand"));
     type("#delete-confirm-word", "EXCLUIR");
     expect(submitButton().disabled).toBe(true);
+  });
+});
+
+describe("Exportar meus dados → resultado", () => {
+  it("a partial export is announced as partial, never as complete", async () => {
+    m.user = emailUser;
+    await render(
+      createElement(DataExportCard, {
+        exporter: { status: "partial", progress: 100, incompleteItems: 3, run: m.exportRun },
+      }),
+    );
+    const status = document.querySelector('[data-testid="data-export-status"]');
+    expect(status?.getAttribute("role")).toBe("alert");
+    expect(status?.textContent).toContain("Download PARCIAL: 3 item(ns) não puderam ser incluídos");
+    expect(status?.textContent).toContain("LEIA-ME");
+    expect(status?.textContent).not.toContain("Todos os dados");
+  });
+
+  it("a complete export says so", async () => {
+    m.user = emailUser;
+    await render(
+      createElement(DataExportCard, {
+        exporter: { status: "done", progress: 100, incompleteItems: 0, run: m.exportRun },
+      }),
+    );
+    expect(document.querySelector('[data-testid="data-export-status"]')?.textContent).toContain(
+      "Todos os dados disponíveis foram incluídos",
+    );
   });
 });

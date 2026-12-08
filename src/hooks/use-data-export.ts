@@ -12,6 +12,7 @@ export function useDataExport() {
   const { t } = useLanguage();
   const [status, setStatus] = useState<DataExportStatus>("idle");
   const [progress, setProgress] = useState(0);
+  const [incompleteItems, setIncompleteItems] = useState(0);
   const running = useRef(false);
 
   const run = useCallback(async () => {
@@ -19,6 +20,7 @@ export function useDataExport() {
     running.current = true;
     setStatus("running");
     setProgress(0);
+    setIncompleteItems(0);
     try {
       const { data } = await supabase.auth.getUser();
       const teacherId = data.user?.id;
@@ -38,6 +40,7 @@ export function useDataExport() {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setIncompleteItems(result.incompleteItems);
       setStatus(result.partial ? "partial" : "done");
     } catch {
       setStatus("error"); // no payloads in logs or UI
@@ -46,5 +49,5 @@ export function useDataExport() {
     }
   }, [t, user?.id]);
 
-  return { status, progress, run };
+  return { status, progress, incompleteItems, run };
 }

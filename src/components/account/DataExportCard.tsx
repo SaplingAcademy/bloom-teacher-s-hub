@@ -20,10 +20,10 @@ export function DataExportStatusText({
   const text =
     status === "running"
       ? t(`${K}.running`).replace("{progress}", String(progress))
-      : t(`${K}.${status}`);
+      : t(`${K}.${status}`).replace("{count}", String(exporter.incompleteItems));
   return (
     <p
-      role={status === "error" ? "alert" : "status"}
+      role={status === "error" || status === "partial" ? "alert" : "status"}
       aria-live="polite"
       data-testid="data-export-status"
       className={cn(
@@ -31,7 +31,7 @@ export function DataExportStatusText({
         status === "error"
           ? "font-semibold text-rose-700"
           : status === "partial"
-            ? "text-amber-800"
+            ? "rounded-xl bg-amber-50 p-3 font-semibold text-amber-900"
             : "text-muted-foreground",
         className,
       )}

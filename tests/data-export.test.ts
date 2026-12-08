@@ -282,7 +282,11 @@ describe("data export", () => {
     expect(result.manifest.tables.tasks.status).toBe("unavailable");
     expect(result.manifest.tables.invoices).toMatchObject({ status: "not_permitted", file: null });
     expect(result.manifest.files.find((f) => f.path === "big.bin")?.status).toBe("too_large");
+    expect(result.manifest.complete).toBe(false);
+    expect(result.manifest.incomplete_items).toBe(result.incompleteItems);
+    expect(result.incompleteItems).toBe(2);
     const text = readme(result.manifest);
+    expect(text).toContain("Situação: exportação PARCIAL — 2 item(ns)");
     expect(text).toContain("invoices: sem permissão de leitura");
     expect(text).toContain("big.bin: arquivo maior que 25 MB");
   });
@@ -299,5 +303,54 @@ describe("data export", () => {
     expect(sanitizeValue({ access_token: "x", nested: [{ refresh_token: "y", ok: 1 }] })).toEqual({
       nested: [{ ok: 1 }],
     });
+  });
+
+  it("children of a parent that could not be read are reported, not silently empty", async () => {
+    const opts = dataset();
+    opts.denied = ["placement_templates"];
+    const result = await buildDataExport(fakeClient(A, opts).client, A, readme);
+    expect(result.manifest.tables.placement_templates.status).toBe("not_permitted");
+    expect(result.manifest.tables.placement_sections).toMatchObject({
+      status: "not_permitted",
+      file: null,
+    });
+    expect(result.partial).toBe(true);
+  });
+
+  it("a complete export is marked complete in the manifest and the README", async () => {
+    const result = await buildDataExport(fakeClient(A, dataset()).client, A, readme);
+    expect(result.partial).toBe(false);
+    expect(result.manifest).toMatchObject({ complete: true, incomplete_items: 0 });
+    expect(readme(result.manifest)).toContain("Situação: exportação completa");
+  });
+
+  it("a wrong owner column is a failed read, never a silently skipped table", async () => {
+    const opts = dataset();
+    const fake = fakeClient(A, opts);
+    const original = fake.client.from.bind(fake.client);
+    fake.client.from = (table: string) =>
+      table === "tasks"
+        ? ({
+            select: () => {
+              const q = {
+                eq: () => q,
+                in: () => q,
+                order: () => q,
+                range: () => q,
+                then: (resolve: (v: unknown) => unknown) =>
+                  Promise.resolve(
+                    resolve({
+                      data: null,
+                      error: { code: "42703", message: "column tasks.teacher_id does not exist" },
+                    }),
+                  ),
+              };
+              return q;
+            },
+          } as never)
+        : original(table);
+    const result = await buildDataExport(fake.client, A, readme);
+    expect(result.manifest.tables.tasks.status).toBe("failed");
+    expect(result.partial).toBe(true);
   });
 });
