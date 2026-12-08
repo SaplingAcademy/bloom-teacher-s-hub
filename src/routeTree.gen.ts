@@ -39,8 +39,10 @@ import { Route as AppWorkspaceRouteImport } from './routes/_app.workspace'
 import { Route as AlunoPortalRouteImport } from './routes/aluno._portal'
 import { Route as AlunoAtivarRouteImport } from './routes/aluno.ativar'
 import { Route as AlunoEntrarRouteImport } from './routes/aluno.entrar'
+import { Route as JogarTokenRouteImport } from './routes/jogar.$token'
 import { Route as AppAssinaturaRetornoRouteImport } from './routes/_app.assinatura_.retorno'
 import { Route as AppCommunityContactsRouteImport } from './routes/_app.community_.contacts'
+import { Route as AppJogosIndexRouteImport } from './routes/_app.jogos.index'
 import { Route as AppPlacementTemplateIdRouteImport } from './routes/_app.placement_.$templateId'
 import { Route as AppWorkspaceIndexRouteImport } from './routes/_app.workspace.index'
 import { Route as AppWorkspaceMuralRouteImport } from './routes/_app.workspace.mural'
@@ -55,6 +57,9 @@ import { Route as ApiWebhooksAbacatepayRouteImport } from './routes/api.webhooks
 import { Route as AppAcademyCourseCourseIdRouteImport } from './routes/_app.academy_.course.$courseId'
 import { Route as AppAcademyLessonLessonIdRouteImport } from './routes/_app.academy_.lesson.$lessonId'
 import { Route as AppAcademyVideoVideoIdRouteImport } from './routes/_app.academy_.video.$videoId'
+import { Route as AppJogosGameIdEditarRouteImport } from './routes/_app.jogos.$gameId.editar'
+import { Route as AppJogosGameIdJogarRouteImport } from './routes/_app.jogos.$gameId.jogar'
+import { Route as AppJogosNovoKindRouteImport } from './routes/_app.jogos.novo.$kind'
 import { Route as AppPlacementApplicationsApplicationIdRouteImport } from './routes/_app.placement_.applications.$applicationId'
 import { Route as AppWorkspaceNotebooksNotebookIdRouteImport } from './routes/_app.workspace.notebooks_.$notebookId'
 import { Route as AppWorkspaceProjectsProjectIdRouteImport } from './routes/_app.workspace.projects_.$projectId'
@@ -214,6 +219,11 @@ const AlunoEntrarRoute = AlunoEntrarRouteImport.update({
   path: '/aluno/entrar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JogarTokenRoute = JogarTokenRouteImport.update({
+  id: '/jogar/$token',
+  path: '/jogar/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAssinaturaRetornoRoute = AppAssinaturaRetornoRouteImport.update({
   id: '/assinatura_/retorno',
   path: '/assinatura/retorno',
@@ -222,6 +232,11 @@ const AppAssinaturaRetornoRoute = AppAssinaturaRetornoRouteImport.update({
 const AppCommunityContactsRoute = AppCommunityContactsRouteImport.update({
   id: '/community_/contacts',
   path: '/community/contacts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppJogosIndexRoute = AppJogosIndexRouteImport.update({
+  id: '/jogos/',
+  path: '/jogos/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPlacementTemplateIdRoute = AppPlacementTemplateIdRouteImport.update({
@@ -295,6 +310,21 @@ const AppAcademyLessonLessonIdRoute =
 const AppAcademyVideoVideoIdRoute = AppAcademyVideoVideoIdRouteImport.update({
   id: '/academy_/video/$videoId',
   path: '/academy/video/$videoId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppJogosGameIdEditarRoute = AppJogosGameIdEditarRouteImport.update({
+  id: '/jogos/$gameId/editar',
+  path: '/jogos/$gameId/editar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppJogosGameIdJogarRoute = AppJogosGameIdJogarRouteImport.update({
+  id: '/jogos/$gameId/jogar',
+  path: '/jogos/$gameId/jogar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppJogosNovoKindRoute = AppJogosNovoKindRouteImport.update({
+  id: '/jogos/novo/$kind',
+  path: '/jogos/novo/$kind',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPlacementApplicationsApplicationIdRoute =
@@ -378,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/aluno': typeof AlunoPortalRouteWithChildren
   '/aluno/ativar': typeof AlunoAtivarRoute
   '/aluno/entrar': typeof AlunoEntrarRoute
+  '/jogar/$token': typeof JogarTokenRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
   '/placement/$templateId': typeof AppPlacementTemplateIdRoute
@@ -389,11 +420,15 @@ export interface FileRoutesByFullPath {
   '/api/cron/account-deletion-cleanup': typeof ApiCronAccountDeletionCleanupRoute
   '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
+  '/jogos/': typeof AppJogosIndexRoute
   '/workspace/': typeof AppWorkspaceIndexRoute
   '/aluno/': typeof AlunoPortalIndexRoute
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/academy/video/$videoId': typeof AppAcademyVideoVideoIdRoute
+  '/jogos/$gameId/editar': typeof AppJogosGameIdEditarRoute
+  '/jogos/$gameId/jogar': typeof AppJogosGameIdJogarRoute
+  '/jogos/novo/$kind': typeof AppJogosNovoKindRoute
   '/placement/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/workspace/notebooks/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/workspace/projects/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
@@ -431,6 +466,7 @@ export interface FileRoutesByTo {
   '/students': typeof AppStudentsRoute
   '/aluno/ativar': typeof AlunoAtivarRoute
   '/aluno/entrar': typeof AlunoEntrarRoute
+  '/jogar/$token': typeof JogarTokenRoute
   '/': typeof AppIndexRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
@@ -443,11 +479,15 @@ export interface FileRoutesByTo {
   '/api/cron/account-deletion-cleanup': typeof ApiCronAccountDeletionCleanupRoute
   '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
+  '/jogos': typeof AppJogosIndexRoute
   '/workspace': typeof AppWorkspaceIndexRoute
   '/aluno': typeof AlunoPortalIndexRoute
   '/academy/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/academy/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/academy/video/$videoId': typeof AppAcademyVideoVideoIdRoute
+  '/jogos/$gameId/editar': typeof AppJogosGameIdEditarRoute
+  '/jogos/$gameId/jogar': typeof AppJogosGameIdJogarRoute
+  '/jogos/novo/$kind': typeof AppJogosNovoKindRoute
   '/placement/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/workspace/notebooks/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/workspace/projects/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
@@ -489,6 +529,7 @@ export interface FileRoutesById {
   '/aluno/_portal': typeof AlunoPortalRouteWithChildren
   '/aluno/ativar': typeof AlunoAtivarRoute
   '/aluno/entrar': typeof AlunoEntrarRoute
+  '/jogar/$token': typeof JogarTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/assinatura_/retorno': typeof AppAssinaturaRetornoRoute
   '/_app/community_/contacts': typeof AppCommunityContactsRoute
@@ -501,11 +542,15 @@ export interface FileRoutesById {
   '/api/cron/account-deletion-cleanup': typeof ApiCronAccountDeletionCleanupRoute
   '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
+  '/_app/jogos/': typeof AppJogosIndexRoute
   '/_app/workspace/': typeof AppWorkspaceIndexRoute
   '/aluno/_portal/': typeof AlunoPortalIndexRoute
   '/_app/academy_/course/$courseId': typeof AppAcademyCourseCourseIdRoute
   '/_app/academy_/lesson/$lessonId': typeof AppAcademyLessonLessonIdRoute
   '/_app/academy_/video/$videoId': typeof AppAcademyVideoVideoIdRoute
+  '/_app/jogos/$gameId/editar': typeof AppJogosGameIdEditarRoute
+  '/_app/jogos/$gameId/jogar': typeof AppJogosGameIdJogarRoute
+  '/_app/jogos/novo/$kind': typeof AppJogosNovoKindRoute
   '/_app/placement_/applications/$applicationId': typeof AppPlacementApplicationsApplicationIdRoute
   '/_app/workspace/notebooks_/$notebookId': typeof AppWorkspaceNotebooksNotebookIdRoute
   '/_app/workspace/projects_/$projectId': typeof AppWorkspaceProjectsProjectIdRoute
@@ -548,6 +593,7 @@ export interface FileRouteTypes {
     | '/aluno'
     | '/aluno/ativar'
     | '/aluno/entrar'
+    | '/jogar/$token'
     | '/assinatura/retorno'
     | '/community/contacts'
     | '/placement/$templateId'
@@ -559,11 +605,15 @@ export interface FileRouteTypes {
     | '/api/cron/account-deletion-cleanup'
     | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
+    | '/jogos/'
     | '/workspace/'
     | '/aluno/'
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
     | '/academy/video/$videoId'
+    | '/jogos/$gameId/editar'
+    | '/jogos/$gameId/jogar'
+    | '/jogos/novo/$kind'
     | '/placement/applications/$applicationId'
     | '/workspace/notebooks/$notebookId'
     | '/workspace/projects/$projectId'
@@ -601,6 +651,7 @@ export interface FileRouteTypes {
     | '/students'
     | '/aluno/ativar'
     | '/aluno/entrar'
+    | '/jogar/$token'
     | '/'
     | '/assinatura/retorno'
     | '/community/contacts'
@@ -613,11 +664,15 @@ export interface FileRouteTypes {
     | '/api/cron/account-deletion-cleanup'
     | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
+    | '/jogos'
     | '/workspace'
     | '/aluno'
     | '/academy/course/$courseId'
     | '/academy/lesson/$lessonId'
     | '/academy/video/$videoId'
+    | '/jogos/$gameId/editar'
+    | '/jogos/$gameId/jogar'
+    | '/jogos/novo/$kind'
     | '/placement/applications/$applicationId'
     | '/workspace/notebooks/$notebookId'
     | '/workspace/projects/$projectId'
@@ -658,6 +713,7 @@ export interface FileRouteTypes {
     | '/aluno/_portal'
     | '/aluno/ativar'
     | '/aluno/entrar'
+    | '/jogar/$token'
     | '/_app/'
     | '/_app/assinatura_/retorno'
     | '/_app/community_/contacts'
@@ -670,11 +726,15 @@ export interface FileRouteTypes {
     | '/api/cron/account-deletion-cleanup'
     | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
+    | '/_app/jogos/'
     | '/_app/workspace/'
     | '/aluno/_portal/'
     | '/_app/academy_/course/$courseId'
     | '/_app/academy_/lesson/$lessonId'
     | '/_app/academy_/video/$videoId'
+    | '/_app/jogos/$gameId/editar'
+    | '/_app/jogos/$gameId/jogar'
+    | '/_app/jogos/novo/$kind'
     | '/_app/placement_/applications/$applicationId'
     | '/_app/workspace/notebooks_/$notebookId'
     | '/_app/workspace/projects_/$projectId'
@@ -698,6 +758,7 @@ export interface RootRouteChildren {
   AlunoPortalRoute: typeof AlunoPortalRouteWithChildren
   AlunoAtivarRoute: typeof AlunoAtivarRoute
   AlunoEntrarRoute: typeof AlunoEntrarRoute
+  JogarTokenRoute: typeof JogarTokenRoute
   ApiCronAccountDeletionCleanupRoute: typeof ApiCronAccountDeletionCleanupRoute
   ApiCronBillingReconcileRoute: typeof ApiCronBillingReconcileRoute
   ApiWebhooksAbacatepayRoute: typeof ApiWebhooksAbacatepayRoute
@@ -915,6 +976,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AlunoEntrarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/jogar/$token': {
+      id: '/jogar/$token'
+      path: '/jogar/$token'
+      fullPath: '/jogar/$token'
+      preLoaderRoute: typeof JogarTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/assinatura_/retorno': {
       id: '/_app/assinatura_/retorno'
       path: '/assinatura/retorno'
@@ -927,6 +995,13 @@ declare module '@tanstack/react-router' {
       path: '/community/contacts'
       fullPath: '/community/contacts'
       preLoaderRoute: typeof AppCommunityContactsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/jogos/': {
+      id: '/_app/jogos/'
+      path: '/jogos'
+      fullPath: '/jogos/'
+      preLoaderRoute: typeof AppJogosIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/placement_/$templateId': {
@@ -1025,6 +1100,27 @@ declare module '@tanstack/react-router' {
       path: '/academy/video/$videoId'
       fullPath: '/academy/video/$videoId'
       preLoaderRoute: typeof AppAcademyVideoVideoIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/jogos/$gameId/editar': {
+      id: '/_app/jogos/$gameId/editar'
+      path: '/jogos/$gameId/editar'
+      fullPath: '/jogos/$gameId/editar'
+      preLoaderRoute: typeof AppJogosGameIdEditarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/jogos/$gameId/jogar': {
+      id: '/_app/jogos/$gameId/jogar'
+      path: '/jogos/$gameId/jogar'
+      fullPath: '/jogos/$gameId/jogar'
+      preLoaderRoute: typeof AppJogosGameIdJogarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/jogos/novo/$kind': {
+      id: '/_app/jogos/novo/$kind'
+      path: '/jogos/novo/$kind'
+      fullPath: '/jogos/novo/$kind'
+      preLoaderRoute: typeof AppJogosNovoKindRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/placement_/applications/$applicationId': {
@@ -1138,9 +1234,13 @@ interface AppRouteChildren {
   AppAssinaturaRetornoRoute: typeof AppAssinaturaRetornoRoute
   AppCommunityContactsRoute: typeof AppCommunityContactsRoute
   AppPlacementTemplateIdRoute: typeof AppPlacementTemplateIdRoute
+  AppJogosIndexRoute: typeof AppJogosIndexRoute
   AppAcademyCourseCourseIdRoute: typeof AppAcademyCourseCourseIdRoute
   AppAcademyLessonLessonIdRoute: typeof AppAcademyLessonLessonIdRoute
   AppAcademyVideoVideoIdRoute: typeof AppAcademyVideoVideoIdRoute
+  AppJogosGameIdEditarRoute: typeof AppJogosGameIdEditarRoute
+  AppJogosGameIdJogarRoute: typeof AppJogosGameIdJogarRoute
+  AppJogosNovoKindRoute: typeof AppJogosNovoKindRoute
   AppPlacementApplicationsApplicationIdRoute: typeof AppPlacementApplicationsApplicationIdRoute
 }
 
@@ -1167,9 +1267,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppAssinaturaRetornoRoute: AppAssinaturaRetornoRoute,
   AppCommunityContactsRoute: AppCommunityContactsRoute,
   AppPlacementTemplateIdRoute: AppPlacementTemplateIdRoute,
+  AppJogosIndexRoute: AppJogosIndexRoute,
   AppAcademyCourseCourseIdRoute: AppAcademyCourseCourseIdRoute,
   AppAcademyLessonLessonIdRoute: AppAcademyLessonLessonIdRoute,
   AppAcademyVideoVideoIdRoute: AppAcademyVideoVideoIdRoute,
+  AppJogosGameIdEditarRoute: AppJogosGameIdEditarRoute,
+  AppJogosGameIdJogarRoute: AppJogosGameIdJogarRoute,
+  AppJogosNovoKindRoute: AppJogosNovoKindRoute,
   AppPlacementApplicationsApplicationIdRoute:
     AppPlacementApplicationsApplicationIdRoute,
 }
@@ -1216,6 +1320,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlunoPortalRoute: AlunoPortalRouteWithChildren,
   AlunoAtivarRoute: AlunoAtivarRoute,
   AlunoEntrarRoute: AlunoEntrarRoute,
+  JogarTokenRoute: JogarTokenRoute,
   ApiCronAccountDeletionCleanupRoute: ApiCronAccountDeletionCleanupRoute,
   ApiCronBillingReconcileRoute: ApiCronBillingReconcileRoute,
   ApiWebhooksAbacatepayRoute: ApiWebhooksAbacatepayRoute,
