@@ -85,7 +85,8 @@ describe("legal documents", () => {
     expect(text(TERMS_OF_USE)).toContain("IDADE MÍNIMA E CAPACIDADE PARA CONTRATAR");
     for (const paragraph of AGE_CLAUSE)
       expect(text(TERMS_OF_USE)).toContain(JSON.stringify(paragraph));
-    expect(text(TERMS_OF_USE)).toContain("[A DEFINIR: razão social");
+    expect(text(TERMS_OF_USE)).toContain("58.651.939 Natalia Caroline Dias dos Santos");
+    expect(text(TERMS_OF_USE)).toContain("Avenida Roberto Conceição, 692");
     expect(text(PRIVACY_POLICY)).toContain("58.651.939/0001-04");
   });
 
@@ -103,9 +104,11 @@ describe("legal documents", () => {
     expect(privacy).toContain("LGPD");
     for (const doc of [TERMS_OF_USE, PRIVACY_POLICY]) {
       expect(doc.updatedAt).toMatch(/^Minuta em revisão — não vigente/);
-      const body = text(doc);
+      const body = JSON.stringify(doc.sections);
       expect(body).toContain("Cambé/PR");
-      expect(body).toContain("contato@bloomtool.com.br");
+      expect(body).toContain("contato.bloomtool@gmail.com");
+      expect(body).not.toContain("contato@bloomtool.com.br");
+      expect(body).not.toContain("[A DEFINIR");
       expect(body).not.toContain("[REVISAR");
       // no promise of features that do not exist
       expect(body).not.toMatch(/exportar (os|seus) dados|Exportar meus dados/i);

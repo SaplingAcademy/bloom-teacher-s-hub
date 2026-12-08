@@ -2,8 +2,7 @@
  * Política de Privacidade da Bloom — MINUTA EM REVISÃO. Redigida exclusivamente a partir dos fluxos
  * de dados existentes no código (Supabase Auth/DB/Storage com região a confirmar no painel, Vercel em iad1/EUA, Cloudflare
  * Turnstile, login com Google, AbacatePay, e-mails transacionais pelo Resend, Bloom Student
- * desativado por padrão, sem analytics/anúncios/IA). Os trechos "[A DEFINIR: …]" precisam ser
- * resolvidos antes da aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
+ * desativado por padrão, sem analytics/anúncios/IA). A data de publicação ("[A DEFINIR: data de publicação]") é preenchida na aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_PRIVACY_VERSION (src/lib/legal-documents.ts) e
  * public.legal_settings.privacy_version juntos.
  */
@@ -18,7 +17,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: 'A Bloom é oferecida por Bloom Tool, [A DEFINIR: razão social registrada no CNPJ], inscrita no CNPJ 58.651.939/0001-04, com sede em [A DEFINIR: endereço completo], Cambé/PR ("Bloom", "nós"). Site: https://bloomtool.com.br.',
+          text: 'A Bloom é oferecida por Bloom Tool, nome empresarial 58.651.939 Natalia Caroline Dias dos Santos, microempreendedor individual inscrito no CNPJ 58.651.939/0001-04, com sede na Avenida Roberto Conceição, 692, Cambé/PR, CEP 86192-550 ("Bloom", "nós"). Site: https://bloomtool.com.br.',
         },
         {
           type: "p",
@@ -26,9 +25,8 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          label:
-            "Encarregado pelo tratamento de dados pessoais (DPO) ou canal de comunicação com o titular:",
-          text: "[A DEFINIR: nome do encarregado indicado ou, se a avaliação documentada concluir pela dispensa do art. 11 da Resolução CD/ANPD nº 2/2022, declaração do canal de comunicação] — contato: contato@bloomtool.com.br.",
+          label: "Encarregado pelo tratamento de dados pessoais (DPO):",
+          text: "Natalia Caroline Dias dos Santos — contato: contato.bloomtool@gmail.com. Este é também o canal oficial para solicitações de privacidade e proteção de dados e para o exercício dos direitos dos titulares.",
         },
       ],
     },
@@ -183,7 +181,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          text: "Muitos dados podem ser corrigidos diretamente na plataforma. Para os demais pedidos, inclusive uma cópia dos seus dados, escreva para contato@bloomtool.com.br. Responderemos em até 15 (quinze) dias, conforme o art. 19 da LGPD.",
+          text: "Muitos dados podem ser corrigidos diretamente na plataforma. Para os demais pedidos, inclusive uma cópia dos seus dados, escreva para contato.bloomtool@gmail.com. Responderemos em até 15 (quinze) dias, conforme o art. 19 da LGPD.",
         },
         {
           type: "p",
@@ -218,7 +216,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          text: "Dúvidas sobre privacidade: contato@bloomtool.com.br.",
+          text: "Dúvidas sobre privacidade, solicitações de proteção de dados e exercício dos direitos dos titulares: contato.bloomtool@gmail.com.",
         },
       ],
     },

@@ -1,8 +1,8 @@
 /**
  * Termos de Uso da Bloom — MINUTA EM REVISÃO (texto fornecido pela responsável, ajustado à operação
  * real: gateway AbacatePay, Bloom Pro R$ 89/mês no cartão, 4 dias de teste com cartão obrigatório,
- * cancelamento pela página Assinatura). Os trechos "[A DEFINIR: …]" precisam ser resolvidos antes
- * da aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
+ * cancelamento pela página Assinatura). A data de publicação ("[A DEFINIR: data de publicação]") é preenchida
+ * na aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_TERMS_VERSION (src/lib/legal-documents.ts) e
  * public.legal_settings.terms_version juntos: o aceite anterior deixa de valer para a nova versão.
  */
@@ -17,7 +17,7 @@ export const TERMS_OF_USE: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: 'A Bloom é oferecida por Bloom Tool, [A DEFINIR: razão social registrada no CNPJ], microempreendedor individual inscrito no CNPJ 58.651.939/0001-04, com sede em [A DEFINIR: endereço completo], Cambé/PR ("Bloom", "nós").',
+          text: 'A Bloom é oferecida por Bloom Tool, nome empresarial 58.651.939 Natalia Caroline Dias dos Santos, microempreendedor individual inscrito no CNPJ 58.651.939/0001-04, com sede na Avenida Roberto Conceição, 692, Cambé/PR, CEP 86192-550 ("Bloom", "nós").',
         },
         {
           type: "p",
@@ -55,7 +55,7 @@ export const TERMS_OF_USE: LegalDocument = {
         },
         {
           type: "p",
-          text: "Você é responsável por manter sua senha em sigilo e por tudo o que acontece na sua conta. Se perceber qualquer acesso não autorizado, avise-nos imediatamente pelo e-mail contato@bloomtool.com.br.",
+          text: "Você é responsável por manter sua senha em sigilo e por tudo o que acontece na sua conta. Se perceber qualquer acesso não autorizado, avise-nos imediatamente pelo e-mail contato.bloomtool@gmail.com.",
         },
         { type: "h3", text: "IDADE MÍNIMA E CAPACIDADE PARA CONTRATAR" },
         {
@@ -285,7 +285,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Contato.",
-          text: "Dúvidas, pedidos sobre dados ou reclamações: contato@bloomtool.com.br. Respondemos em até 15 (quinze) dias.",
+          text: "O canal oficial da Bloom é o e-mail contato.bloomtool@gmail.com, para atendimento, dúvidas sobre assinaturas, reclamações, solicitações de privacidade e proteção de dados e exercício dos direitos dos titulares de dados. Respondemos em até 15 (quinze) dias.",
         },
       ],
     },
