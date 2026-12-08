@@ -314,6 +314,45 @@ describe("validation", () => {
   });
 });
 
+describe("validation robustness (same rules as interactive_game_ready_error)", () => {
+  it("never crashes on content edited outside the editor and flags ids/settings", () => {
+    const bad: GameDraft[] = [
+      draft("quiz", { questions: { a: 1 } } as never),
+      draft("flashcards", { cards: ["x"] } as never),
+      draft("quiz", { questions: [{ id: "q", prompt: "x", options: "ab", correct: 0 }] } as never),
+      draft("wheel", {
+        items: [
+          { id: "a b", text: "x" },
+          { id: "b", text: "y" },
+        ],
+      }),
+      draft("true_false", {
+        statements: [
+          { id: "s", text: "x", value: true },
+          { id: "s", text: "y", value: false },
+        ],
+      }),
+    ];
+    for (const d of bad) expect(() => validateGame(d)).not.toThrow();
+    for (const d of bad) expect(validateGame(d).length).toBeGreaterThan(0);
+    expect(
+      validateGame(
+        draft("wheel", {
+          items: [
+            { id: "a b", text: "x" },
+            { id: "b", text: "y" },
+          ],
+        }),
+      ).map((i) => i.key),
+    ).toContain("itemIds");
+    expect(
+      validateGame({ ...examples.quiz, settings: { reveal_answers: "yes" as never } }).map(
+        (i) => i.key,
+      ),
+    ).toContain("settings");
+  });
+});
+
 describe("public projection never carries answer keys", () => {
   const play = (kind: GameKind) => JSON.stringify(toPlayData(ready(examples[kind]).draft, SECRET));
   it("hides correct options, values, pairings, blanks, groups and words", () => {
@@ -423,18 +462,28 @@ describe("answer checking (mirrors interactive_game_check)", () => {
     expect(c("memory", { kind: "memory", a: suns[0], b: suns[0] }).correct).toBe(false);
   });
 
-  it("crossword grades word by word", () => {
-    const res = c("crossword", {
-      kind: "crossword",
-      answers: [
-        { word: "a", text: "TEACHER" },
-        { word: "b", text: "eech" },
-      ],
-    });
+  it("crossword grades word by word and reveals only when the student gives up", () => {
+    const answers = [
+      { word: "a", text: "TEACHER" },
+      { word: "b", text: "eech" },
+    ];
+    const res = c("crossword", { kind: "crossword", answers });
     expect(res.correct).toBe(false);
     expect(res.results).toEqual([
+      { id: "a", correct: true },
+      { id: "b", correct: false },
+    ]);
+    // an empty "Verificar" must not leak the grid
+    expect(
+      JSON.stringify(c("crossword", { kind: "crossword", answers: [{ word: "a", text: "" }] })),
+    ).not.toContain("TEACHER");
+    expect(c("crossword", { kind: "crossword", answers, reveal: true }).results).toEqual([
       { id: "a", correct: true, solution: "TEACHER" },
       { id: "b", correct: false, solution: "EACH" },
     ]);
+    const hidden = { ...ready(examples.crossword).draft, settings: { reveal_answers: false } };
+    expect(
+      JSON.stringify(checkAnswer(hidden, SECRET, { kind: "crossword", answers, reveal: true })),
+    ).not.toContain("solution");
   });
 });

@@ -155,7 +155,7 @@ export interface PlayableGame<K extends GameKind = GameKind> {
 
 // ---------- answers checked by the server (or locally in previews) ----------
 export type CheckRequest =
-  | { kind: "crossword"; answers: { word: string; text: string }[] }
+  | { kind: "crossword"; answers: { word: string; text: string }[]; reveal?: boolean }
   | { kind: "matching"; left: string; right: string }
   | { kind: "memory"; a: string; b: string }
   | { kind: "quiz"; question: string; option: number }

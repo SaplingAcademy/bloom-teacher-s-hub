@@ -30,6 +30,7 @@ export function WordsearchPlayer({ data, onRestart }: PlayerProps<"wordsearch">)
   const [miss, setMiss] = useState(false);
   const dragging = useRef(false);
   const moved = useRef(false);
+  const justStarted = useRef(false); // this press set the start cell (its click must not cancel it)
   const grid = useRef<HTMLDivElement>(null);
   if (!rows.length || !data.words.length) return <EmptyGame />;
   const size = rows.length;
@@ -144,6 +145,7 @@ export function WordsearchPlayer({ data, onRestart }: PlayerProps<"wordsearch">)
                   (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
                   dragging.current = true;
                   moved.current = false;
+                  justStarted.current = !start;
                   if (!start) {
                     setStart([r, c]);
                     setHover([r, c]);
@@ -153,6 +155,10 @@ export function WordsearchPlayer({ data, onRestart }: PlayerProps<"wordsearch">)
                   // pointer taps: first tap sets the start (pointerdown), second tap finishes
                   if (moved.current) return;
                   if (e.detail === 0) return tap([r, c]); // keyboard activation
+                  if (justStarted.current) {
+                    justStarted.current = false; // first tap: keep the start, wait for the last letter
+                    return;
+                  }
                   if (start && key(start) !== `${r},${c}`) finish(start, [r, c]);
                   else if (start) setStart(null); // second tap on the first letter cancels
                 }}

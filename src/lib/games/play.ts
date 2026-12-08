@@ -173,11 +173,15 @@ export function checkAnswer(draft: GameDraft, secret: string, req: CheckRequest)
   const content = draft.content as unknown as Record<string, unknown>;
   switch (req.kind) {
     case "crossword": {
+      // "Verificar" never reveals; solutions only when the student gives up ("Mostrar respostas").
       const entries = (content.entries as GameContent<"crossword">["entries"]) ?? [];
+      const giveUp = reveal && req.reveal === true;
       const results = req.answers.slice(0, 40).map((a) => {
         const e = entries.find((x) => x.id === a.word);
         const correct = Boolean(e) && letters(a.text ?? "") === letters(e!.answer);
-        return { id: a.word, correct, solution: e ? sol(letters(e.answer)) : undefined };
+        return e && giveUp
+          ? { id: a.word, correct, solution: letters(e.answer) }
+          : { id: a.word, correct };
       });
       return { correct: results.length > 0 && results.every((r) => r.correct), results };
     }

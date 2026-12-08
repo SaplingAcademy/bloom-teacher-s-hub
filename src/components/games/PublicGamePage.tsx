@@ -1,15 +1,15 @@
-import { useCallback } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Sprout } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { checkPublicAnswer, fetchPublicGame } from "@/lib/games/api";
-import type { CheckRequest } from "@/lib/games/types";
+import { fetchPublicGame, publicChecker } from "@/lib/games/api";
 import { GameRunner } from "./GameRunner";
 import { useGamesText } from "./shared";
 
 /**
  * /jogar/$token — public, no teacher account. Reads only the playable projection through
- * interactive_game_public and checks answers through interactive_game_check.
+ * interactive_game_public and checks answers through interactive_game_check inside a play opened by
+ * interactive_game_start (one play per round: answers count once, limited checks, rate limits).
  */
 export function PublicGamePage({ token }: { token: string }) {
   const { g } = useGamesText();
@@ -21,7 +21,7 @@ export function PublicGamePage({ token }: { token: string }) {
     retry: 1,
     staleTime: 60_000,
   });
-  const check = useCallback((req: CheckRequest) => checkPublicAnswer(token, req), [token]);
+  const play = useMemo(() => publicChecker(token), [token]);
   return (
     <div className="min-h-dvh bg-gradient-to-b from-[#F4EBE1] via-background to-background">
       <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">
@@ -49,7 +49,7 @@ export function PublicGamePage({ token }: { token: string }) {
           </div>
         ) : (
           <div className="rounded-[2rem] border border-border/60 bg-card/90 p-4 shadow-sm sm:p-8">
-            <GameRunner game={game.data!} check={check} />
+            <GameRunner game={game.data!} check={play.check} onRestart={play.reset} />
           </div>
         )}
         <p className="mt-8 flex items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground">

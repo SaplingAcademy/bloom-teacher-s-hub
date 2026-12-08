@@ -42,11 +42,14 @@ export function GameRunner({
   check,
   preview = false,
   className,
+  onRestart,
 }: {
   game: PlayableGame;
   check: Checker;
   preview?: boolean;
   className?: string;
+  /** Called before a new round starts (shared links open a new play). */
+  onRestart?: () => void;
 }) {
   const { g } = useGamesText();
   const [round, setRound] = useState(0);
@@ -84,7 +87,7 @@ export function GameRunner({
           data={game.data}
           settings={game.settings}
           check={check}
-          onRestart={() => setRound((r) => r + 1)}
+          onRestart={() => (onRestart?.(), setRound((r) => r + 1))}
         />
       )}
     </section>

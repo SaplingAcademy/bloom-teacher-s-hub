@@ -139,6 +139,16 @@ function Editor({
         });
     } catch (e) {
       const code = e instanceof GameApiError ? e.code : "failed";
+      // The database validates "ready" too (same issue keys as the editor).
+      if (code === "invalid") {
+        const detail = (e as GameApiError).detail;
+        const problem =
+          detail && /^[A-Za-z_]+$/.test(detail)
+            ? g(`issues.${detail}`).replace(/\s*\{\w+\}/g, "")
+            : "";
+        toast.error(gf("editor.serverInvalid", { problem }));
+        return;
+      }
       toast.error(
         g(
           code === "unavailable"

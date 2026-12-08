@@ -16,24 +16,37 @@ import {
 } from "./types";
 
 export type GameApiErrorCode =
-  "unavailable" | "not_authenticated" | "not_found" | "subscription" | "failed";
+  | "unavailable"
+  | "not_authenticated"
+  | "not_found"
+  | "subscription"
+  | "invalid" // the database refused "ready" (detail = issue key, same as the editor's)
+  | "rate_limited" // too many plays started on this game/client
+  | "limit" // check budget of this play used up
+  | "session" // play expired or unknown
+  | "failed";
 export class GameApiError extends Error {
-  constructor(public code: GameApiErrorCode) {
+  constructor(
+    public code: GameApiErrorCode,
+    public detail?: string,
+  ) {
     super(`interactive-games:${code}`);
     this.name = "GameApiError";
   }
 }
 
-type PgError = { code?: string; message?: string } | null;
+type PgError = { code?: string; message?: string; details?: string | null } | null;
 export function classifyError(error: PgError): GameApiErrorCode {
   const code = error?.code ?? "";
   if (["42P01", "PGRST205", "PGRST202", "42883"].includes(code)) return "unavailable";
   if (/ACCESS_SUBSCRIPTION_REQUIRED/.test(error?.message ?? "")) return "subscription";
+  if (code === "23514" && /GAME_INVALID/.test(error?.message ?? "")) return "invalid";
   if (code === "PGRST116") return "not_found";
   return "failed";
 }
 const fail = (error: PgError): never => {
-  throw new GameApiError(classifyError(error));
+  const code = classifyError(error);
+  throw new GameApiError(code, code === "invalid" ? (error?.details ?? undefined) : undefined);
 };
 
 const COLUMNS =
@@ -144,16 +157,50 @@ export async function fetchPublicGame(token: string): Promise<PlayableGame | nul
   return row && isGameKind(row.kind) ? row : null;
 }
 
+/** Opens a play on a shared link (the server limits plays per client and per game). */
+export async function startPublicPlay(token: string): Promise<string> {
+  const { data, error } = await rpc("interactive_game_start", { p_token: token });
+  if (error) fail(error);
+  const row = data as { session?: string; error?: string } | null;
+  if (row?.error === "rate_limited") throw new GameApiError("rate_limited");
+  if (!row?.session) throw new GameApiError("not_found");
+  return row.session;
+}
+
 export async function checkPublicAnswer(
   token: string,
+  session: string,
   request: CheckRequest,
 ): Promise<CheckResult> {
   const { data, error } = await rpc("interactive_game_check", {
     p_token: token,
+    p_session: session,
     p_answer: request,
   });
   if (error) fail(error);
-  if (!data || typeof (data as CheckResult).correct !== "boolean")
-    throw new GameApiError("not_found");
-  return data as CheckResult;
+  const row = data as (CheckResult & { error?: string }) | null;
+  if (row?.error === "session") throw new GameApiError("session");
+  if (row?.error === "limit") throw new GameApiError("limit");
+  if (!row || typeof row.correct !== "boolean") throw new GameApiError("not_found");
+  return row;
+}
+
+/**
+ * Checker for a shared link: opens a play lazily on the first answer (none for games without
+ * answer keys) and once more if the play expired. `reset()` starts a new play (restart).
+ */
+export function publicChecker(token: string) {
+  let play: Promise<string> | null = null;
+  const open = () =>
+    (play ??= startPublicPlay(token).catch((e) => ((play = null), Promise.reject(e))));
+  const check = async (request: CheckRequest): Promise<CheckResult> => {
+    try {
+      return await checkPublicAnswer(token, await open(), request);
+    } catch (e) {
+      if (!(e instanceof GameApiError) || e.code !== "session") throw e;
+      play = null;
+      return checkPublicAnswer(token, await open(), request);
+    }
+  };
+  return { check, reset: () => void (play = null) };
 }

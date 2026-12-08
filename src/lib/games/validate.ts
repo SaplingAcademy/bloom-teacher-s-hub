@@ -79,8 +79,43 @@ export function validateGame(draft: GameDraft): Issue[] {
     issues.push({ key: "notEnoughItems", params: { min: min(draft.kind) } });
   if (items.length > max(draft.kind))
     issues.push({ key: "tooManyItems", params: { max: max(draft.kind) } });
-  issues.push(...kindIssues(draft.kind, draft.content, draft.settings));
+  if (!idsOk(items) || (draft.kind === "groups" && !idsOk(groupsOf(draft.content)))) {
+    // malformed structure (e.g. content edited outside the editor): stop before per-item rules
+    issues.push({ key: "itemIds" });
+    return issues;
+  }
+  if (!settingsOk(draft.settings)) issues.push({ key: "settings" });
+  try {
+    issues.push(...kindIssues(draft.kind, draft.content, draft.settings));
+  } catch {
+    issues.push({ key: "itemIds" }); // unexpected field types never crash the editor
+  }
   return issues;
+}
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Same rule as interactive_game_ids_ok: short unique text ids (they link answers and checks). */
+function idsOk(list: unknown[]): boolean {
+  const ids = list.map((x) =>
+    x && typeof x === "object" ? (x as { id?: unknown }).id : undefined,
+  );
+  return (
+    ids.every((id) => typeof id === "string" && ID.test(id)) && new Set(ids).size === ids.length
+  );
+}
+const groupsOf = (content: GameContent) =>
+  Array.isArray((content as { groups?: unknown }).groups)
+    ? ((content as { groups: unknown[] }).groups ?? [])
+    : [];
+function settingsOk(settings: GameSettings): boolean {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return false;
+  const s = settings as Record<string, unknown>;
+  const bools = ["reveal_answers", "diagonal", "reverse", "remove_after_spin"];
+  if (bools.some((k) => k in s && typeof s[k] !== "boolean")) return false;
+  return (
+    !("size" in s) ||
+    (Number.isInteger(s.size) && (s.size as number) >= 0 && (s.size as number) <= 16)
+  );
 }
 
 function kindIssues(kind: GameKind, content: GameContent, settings: GameSettings): Issue[] {

@@ -40,9 +40,14 @@ for f in \
   psql_file "$f" >/dev/null 2>"$WORK/err" || { echo "ERRO ao aplicar $(basename "$f")"; cat "$WORK/err"; exit 1; }
 done
 
+# Casos de paridade gerados pelo próprio validateGame (TypeScript) para comparar com o servidor.
+bun "$T/interactive_games_fixtures.ts" > "$WORK/fixtures.sql"
+chmod a+r "$WORK/fixtures.sql"
+
 OUT="$WORK/out"
 {
-  psql_file "$T/interactive_games.test.sql"
+  "${RUN_AS[@]}" "$BIN/psql" -X -q -h "$WORK" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 \
+    -v fixtures="$WORK/fixtures.sql" -f "$T/interactive_games.test.sql"
   psql_file "$M/20261219120000_interactive_games_verify.sql" | sed 's/^/VERIFY /'
   psql_file "$M/20261219120000_interactive_games_rollback.sql" >/dev/null 2>&1
   psql_file "$M/20261219120000_interactive_games_rollback.sql" >/dev/null 2>&1

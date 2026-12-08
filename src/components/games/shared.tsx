@@ -36,18 +36,21 @@ export interface PlayerProps<KK extends GameKind> {
   onRestart: () => void;
 }
 
+export type CheckErrorKind = false | "failed" | "rate_limited" | "limit";
+
 /** Wraps the checker with pending/error state (no answer is assumed when the check fails). */
 export function useChecker(check: Checker) {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<CheckErrorKind>(false);
   const run = useCallback(
     async (req: CheckRequest): Promise<CheckResult | null> => {
       setPending(true);
       setError(false);
       try {
         return await check(req);
-      } catch {
-        setError(true);
+      } catch (e) {
+        const code = (e as { code?: string } | null)?.code;
+        setError(code === "rate_limited" || code === "limit" ? code : "failed");
         return null;
       } finally {
         setPending(false);
@@ -58,12 +61,18 @@ export function useChecker(check: Checker) {
   return { run, pending, error };
 }
 
-export function CheckError({ show }: { show: boolean }) {
+export function CheckError({ show }: { show: CheckErrorKind | boolean }) {
   const { g } = useGamesText();
   if (!show) return null;
+  const key =
+    show === "rate_limited"
+      ? "play.rateLimited"
+      : show === "limit"
+        ? "play.limitReached"
+        : "play.checkError";
   return (
-    <p role="alert" className="text-sm font-semibold text-rose-700">
-      {g("play.checkError")}
+    <p role="alert" className="text-center text-sm font-semibold text-rose-700">
+      {g(key)}
     </p>
   );
 }

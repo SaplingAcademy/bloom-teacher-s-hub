@@ -24,7 +24,7 @@ const cellsOf = (w: Word) =>
  * back, arrows move between squares. "Check" sends every word to the checker (server for shared
  * links); correct words turn green.
  */
-export function CrosswordPlayer({ data, check, onRestart }: PlayerProps<"crossword">) {
+export function CrosswordPlayer({ data, settings, check, onRestart }: PlayerProps<"crossword">) {
   const { g } = useGamesText();
   const words = data.words;
   const cells = useMemo(() => {
@@ -49,6 +49,7 @@ export function CrosswordPlayer({ data, check, onRestart }: PlayerProps<"crosswo
     string,
     { correct: boolean; solution?: string }
   > | null>(null);
+  const [gaveUp, setGaveUp] = useState<number | null>(null); // score when the answers were revealed
   const inputs = useRef(new Map<string, HTMLInputElement>());
   const checker = useChecker(check);
   if (!words.length || !data.rows) return <EmptyGame />;
@@ -77,6 +78,7 @@ export function CrosswordPlayer({ data, check, onRestart }: PlayerProps<"crosswo
     if (next) focus(next);
   };
   const type = (k: string, raw: string) => {
+    if (gaveUp !== null) return;
     const value = letterList(raw).slice(-1)[0] ?? "";
     setResults(null);
     setLetters((l) => ({ ...l, [k]: value }));
@@ -109,39 +111,43 @@ export function CrosswordPlayer({ data, check, onRestart }: PlayerProps<"crosswo
       void submit();
     }
   };
-  const submit = async () => {
-    const res = await checker.run({
-      kind: "crossword",
-      answers: words.map((w) => ({
-        word: w.id,
-        text: cellsOf(w)
-          .map((k) => letters[k] || "·")
-          .join(""),
-      })),
-    });
-    if (!res?.results) return;
-    setResults(
-      Object.fromEntries(
-        res.results.map((r) => [
-          r.id ?? "",
-          { correct: r.correct, solution: typeof r.solution === "string" ? r.solution : undefined },
-        ]),
-      ),
+  const answers = () =>
+    words.map((w) => ({
+      word: w.id,
+      text: cellsOf(w)
+        .map((k) => letters[k] || "·")
+        .join(""),
+    }));
+  const toResults = (list: NonNullable<Awaited<ReturnType<typeof check>>["results"]>) =>
+    Object.fromEntries(
+      list.map((r) => [
+        r.id ?? "",
+        { correct: r.correct, solution: typeof r.solution === "string" ? r.solution : undefined },
+      ]),
     );
+  const submit = async () => {
+    if (gaveUp !== null) return;
+    const res = await checker.run({ kind: "crossword", answers: answers() });
+    if (res?.results) setResults(toResults(res.results));
   };
-  const reveal = () => {
-    if (!results) return;
-    const next = { ...letters };
+  // Giving up: the server returns the solutions once and ends this play.
+  const reveal = async () => {
+    const res = await checker.run({ kind: "crossword", answers: answers(), reveal: true });
+    if (!res?.results) return;
+    const next = toResults(res.results);
+    const filled = { ...letters };
     words.forEach((w) => {
-      const sol = results[w.id]?.solution;
-      if (sol) letterList(sol).forEach((l, i) => (next[cellsOf(w)[i]] = l));
+      const sol = next[w.id]?.solution;
+      if (sol) letterList(sol).forEach((l, i) => (filled[cellsOf(w)[i]] = l));
     });
-    setLetters(next);
+    setLetters(filled);
+    setResults(next);
+    setGaveUp(words.filter((w) => next[w.id]?.correct).length);
   };
   const correctCells = new Set(words.filter((w) => results?.[w.id]?.correct).flatMap(cellsOf));
   const score = results ? words.filter((w) => results[w.id]?.correct).length : 0;
   const allDone = Boolean(results) && score === words.length;
-  const hasSolutions = results && Object.values(results).some((r) => r.solution);
+  const canReveal = settings.reveal_answers !== false && Boolean(results);
   const size = `min(2.6rem, calc((100vw - 3rem) / ${data.cols}))`;
 
   const clueList = (dir: "across" | "down") => (
@@ -210,6 +216,7 @@ export function CrosswordPlayer({ data, check, onRestart }: PlayerProps<"crosswo
                     onFocus={() => select(k)}
                     onClick={() => select(k)}
                     maxLength={2}
+                    readOnly={gaveUp !== null}
                     autoComplete="off"
                     autoCapitalize="characters"
                     spellCheck={false}
@@ -235,7 +242,11 @@ export function CrosswordPlayer({ data, check, onRestart }: PlayerProps<"crosswo
           {clueList("down")}
         </div>
       </div>
-      {allDone ? (
+      {gaveUp !== null ? (
+        <ResultCard correct={gaveUp} total={words.length} onRestart={onRestart}>
+          <p className="text-sm text-muted-foreground">{g("play.gaveUp")}</p>
+        </ResultCard>
+      ) : allDone ? (
         <ResultCard correct={score} total={words.length} onRestart={onRestart} />
       ) : (
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -248,8 +259,13 @@ export function CrosswordPlayer({ data, check, onRestart }: PlayerProps<"crosswo
           <Button className="rounded-full" onClick={() => void submit()} disabled={checker.pending}>
             {g("play.check")}
           </Button>
-          {hasSolutions && (
-            <Button variant="outline" className="rounded-full" onClick={reveal}>
+          {canReveal && (
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => void reveal()}
+              disabled={checker.pending}
+            >
               <Eye className="mr-1.5 h-4 w-4" aria-hidden />
               {g("play.showAnswers")}
             </Button>
