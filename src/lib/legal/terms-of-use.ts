@@ -126,7 +126,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Direito de arrependimento.",
-          text: "Você pode desistir da sua primeira assinatura em até 7 (sete) dias contados da contratação ou da primeira cobrança após o teste grátis, o que ocorrer por último, e receber de volta, integralmente, o valor eventualmente pago, conforme o art. 49 do Código de Defesa do Consumidor. Para isso, cancele pela página Assinatura e peça o reembolso pelo canal de contato da seção 11; os reembolsos são analisados e feitos pela Bloom, não automaticamente.",
+          text: "Você pode desistir da contratação do Bloom Pro em até 7 (sete) dias contados da contratação, conforme o art. 49 do Código de Defesa do Consumidor. Quando a assinatura começa pelo teste grátis, a contratação ocorre no início do teste, com o cadastro do cartão; como o teste dura 4 dias, a primeira cobrança acontece dentro desse prazo de 7 dias e, se você desistir depois dela e ainda dentro do prazo, o valor pago é devolvido integralmente. Se desistir durante o teste, basta cancelar: nenhuma cobrança é feita. Para isso, cancele pela página Assinatura e peça o reembolso pelo canal de contato da seção 11; os reembolsos são analisados e feitos pela Bloom, não automaticamente.",
         },
         {
           type: "p",
@@ -175,7 +175,7 @@ export const TERMS_OF_USE: LegalDocument = {
         },
         {
           type: "p",
-          text: "Os dados são armazenados e processados com o apoio de fornecedores de infraestrutura, como o Supabase (banco de dados e arquivos) e a Vercel (hospedagem), cujos servidores ficam nos Estados Unidos. A transferência internacional e suas salvaguardas estão descritas na Política de Privacidade.",
+          text: "Os dados são armazenados e processados com o apoio de fornecedores de infraestrutura, como o Supabase (banco de dados e arquivos) e a Vercel (hospedagem), que podem armazenar e processar dados em servidores localizados fora do Brasil, inclusive nos Estados Unidos. A transferência internacional e suas salvaguardas estão descritas na Política de Privacidade.",
         },
         {
           type: "p",

@@ -1,6 +1,6 @@
 /**
  * Política de Privacidade da Bloom — MINUTA EM REVISÃO. Redigida exclusivamente a partir dos fluxos
- * de dados existentes no código (Supabase Auth/DB/Storage nos EUA, Vercel nos EUA, Cloudflare
+ * de dados existentes no código (Supabase Auth/DB/Storage com região a confirmar no painel, Vercel em iad1/EUA, Cloudflare
  * Turnstile, login com Google, AbacatePay, e-mails transacionais pelo Resend, Bloom Student
  * desativado por padrão, sem analytics/anúncios/IA). Os trechos "[A DEFINIR: …]" precisam ser
  * resolvidos antes da aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
@@ -26,8 +26,9 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          label: "Encarregado pelo tratamento de dados pessoais (DPO):",
-          text: "[A DEFINIR: nome do encarregado] — contato: contato@bloomtool.com.br.",
+          label:
+            "Encarregado pelo tratamento de dados pessoais (DPO) ou canal de comunicação com o titular:",
+          text: "[A DEFINIR: nome do encarregado indicado ou, se a avaliação documentada concluir pela dispensa do art. 11 da Resolução CD/ANPD nº 2/2022, declaração do canal de comunicação] — contato: contato@bloomtool.com.br.",
         },
       ],
     },
@@ -154,7 +155,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: "Os principais fornecedores de infraestrutura da Bloom armazenam e processam dados fora do Brasil: o banco de dados, a autenticação e os arquivos ficam em servidores do Supabase nos Estados Unidos, e a aplicação é executada em servidores da Vercel nos Estados Unidos. Cloudflare, Google e Resend também podem processar dados técnicos fora do Brasil. Essas transferências internacionais são feitas apenas para prestar o serviço, com fundamento no art. 33 da LGPD e na regulamentação da ANPD, por meio das salvaguardas contratuais de proteção de dados adotadas com esses fornecedores.",
+          text: "Os dados tratados pela plataforma podem ser armazenados e processados em servidores localizados fora do Brasil, inclusive nos Estados Unidos. A aplicação é executada em servidores da Vercel, e o banco de dados, a autenticação e os arquivos são mantidos pelo Supabase, em infraestrutura que pode estar localizada fora do Brasil. Cloudflare, Google e Resend também podem processar dados técnicos fora do Brasil. Essas transferências internacionais são feitas apenas para prestar o serviço, com fundamento no art. 33 da LGPD e na regulamentação da ANPD, por meio das salvaguardas contratuais de proteção de dados adotadas com esses fornecedores.",
         },
       ],
     },
@@ -167,7 +168,7 @@ export const PRIVACY_POLICY: LegalDocument = {
             "Enquanto sua conta existir, seus dados permanecem disponíveis para você. A Bloom não apaga dados automaticamente quando o período de teste termina ou a assinatura é cancelada.",
             'Quando a sua conta é excluída (a pedido pelo canal de contato ou, quando disponível, pela opção "Excluir minha conta"), seus dados de uso, alunos, conteúdos e arquivos são apagados de forma definitiva, depois do cancelamento da assinatura.',
             "Registros de assinatura, cobrança e pagamento são mantidos enquanto forem necessários para cumprir obrigações legais, fiscais e regulatórias e para o exercício regular de direitos em processos, pelos prazos previstos na legislação aplicável, e depois eliminados ou anonimizados.",
-            "Registros de acesso à aplicação (data, hora e endereço IP) são guardados pelo prazo mínimo de 6 (seis) meses exigido pelo art. 15 do Marco Civil da Internet, ou por prazo maior se houver ordem judicial ou requisição de autoridade competente.",
+            "O art. 15 do Marco Civil da Internet obriga provedores de aplicações a guardar registros de acesso (data, hora e endereço IP), sob sigilo e em ambiente seguro, pelo prazo de 6 (seis) meses, ou por prazo maior se houver requisição de autoridade competente. Esses registros são tratados apenas para cumprir essa obrigação e só são fornecidos a terceiros mediante ordem judicial.",
             "Cópias de segurança mantidas pelos nossos fornecedores de infraestrutura podem conter dados por um período limitado depois da exclusão, até serem substituídas nos ciclos de retenção desses fornecedores; elas não são usadas para outra finalidade.",
           ],
         },
