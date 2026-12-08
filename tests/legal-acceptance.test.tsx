@@ -109,6 +109,8 @@ describe("legal documents", () => {
       expect(body).toContain("Cambé/PR");
       expect(body).toContain("contato.bloomtool@gmail.com");
       expect(body).not.toContain("contato@bloomtool.com.br");
+      expect(body).not.toMatch(/quando disponível|Pix Automático/);
+      expect(body).toContain("Excluir minha conta");
       expect(body).not.toContain("[A DEFINIR");
       expect(body).not.toContain("[REVISAR");
       // no promise of features that do not exist

@@ -115,7 +115,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Pagamento.",
-          text: "Os pagamentos são processados pela AbacatePay, empresa responsável pelo ambiente de pagamento. Os dados do cartão são informados diretamente à AbacatePay: a Bloom não recebe nem armazena o número completo do cartão nem o código de segurança. Assinaturas contratadas anteriormente por outra forma de pagamento, como o Pix Automático, seguem as condições informadas na contratação até serem canceladas.",
+          text: "Os pagamentos são processados pela AbacatePay, empresa responsável pelo ambiente de pagamento. Os dados do cartão são informados diretamente à AbacatePay: a Bloom não recebe nem armazena o número completo do cartão nem o código de segurança.",
         },
         {
           type: "p",
@@ -255,7 +255,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Por você.",
-          text: 'Você pode pedir a exclusão da sua conta a qualquer momento pelo canal de contato da seção 11 ou, quando disponível, pela opção "Excluir minha conta", em Meu Perfil. Antes da exclusão, a assinatura é cancelada na AbacatePay; se o cancelamento não puder ser confirmado, a conta não é excluída e você é avisado. Concluída a exclusão, os seus dados, os dados dos seus alunos e os acessos Bloom Student criados por você são apagados de forma definitiva, exceto as informações que a lei nos obrigue a guardar, como registros de acesso (Marco Civil da Internet) e registros mínimos de cobrança, mantidos com acesso restrito pelo prazo descrito na Política de Privacidade.',
+          text: 'Você pode excluir sua conta a qualquer momento em Meu Perfil, pela opção "Excluir minha conta", ou pedir a exclusão pelo canal de contato da seção 11. Por segurança, a exclusão pelo perfil exige que você digite a confirmação solicitada e que tenha entrado na conta recentemente; se necessário, pediremos que entre novamente. Antes de excluir a conta, a Bloom cancela a sua assinatura na AbacatePay e confirma o cancelamento com a AbacatePay. Se houver um pagamento em aberto que ainda possa ser concluído, ou se o cancelamento não puder ser confirmado, a exclusão é interrompida, a conta continua ativa e você é avisado. Concluída a exclusão, o seu perfil, os seus alunos, aulas, agenda, planos, relatórios, contratos, arquivos, registros financeiros dos seus alunos e os acessos Bloom Student criados por você são apagados de forma definitiva; a remoção dos arquivos armazenados é concluída logo depois da exclusão da conta e, em caso de falha temporária, é repetida até terminar. Ficam guardadas apenas as informações que a lei nos obriga a manter, como registros de acesso (Marco Civil da Internet) e registros mínimos de assinatura e cobrança, com acesso restrito e pelo prazo descrito na Política de Privacidade.',
         },
         {
           type: "p",
