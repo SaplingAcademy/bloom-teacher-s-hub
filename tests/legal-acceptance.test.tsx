@@ -101,8 +101,16 @@ describe("legal documents", () => {
     expect(privacy).not.toMatch(/stripe/i);
     expect(privacy).toContain("AbacatePay");
     expect(privacy).toContain("LGPD");
-    for (const doc of [TERMS_OF_USE, PRIVACY_POLICY])
+    for (const doc of [TERMS_OF_USE, PRIVACY_POLICY]) {
       expect(doc.updatedAt).toMatch(/^Minuta em revisão — não vigente/);
+      const body = text(doc);
+      expect(body).toContain("Cambé/PR");
+      expect(body).toContain("contato@bloomtool.com.br");
+      expect(body).not.toContain("[REVISAR");
+      // no promise of features that do not exist
+      expect(body).not.toMatch(/exportar (os|seus) dados|Exportar meus dados/i);
+    }
+    expect(privacy).toContain("Estados Unidos");
   });
 
   it("acceptance metadata names only the current versions", () => {

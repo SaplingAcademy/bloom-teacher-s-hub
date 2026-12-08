@@ -1,8 +1,8 @@
 /**
  * Termos de Uso da Bloom — MINUTA EM REVISÃO (texto fornecido pela responsável, ajustado à operação
  * real: gateway AbacatePay, Bloom Pro R$ 89/mês no cartão, 4 dias de teste com cartão obrigatório,
- * cancelamento pela página Assinatura). Os trechos "[A DEFINIR: …]" e "[REVISAR: …]" precisam ser
- * resolvidos antes da aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
+ * cancelamento pela página Assinatura). Os trechos "[A DEFINIR: …]" precisam ser resolvidos antes
+ * da aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_TERMS_VERSION (src/lib/legal-documents.ts) e
  * public.legal_settings.terms_version juntos: o aceite anterior deixa de valer para a nova versão.
  */
@@ -17,11 +17,11 @@ export const TERMS_OF_USE: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: 'A Bloom é oferecida por Bloom Tool, [A DEFINIR: razão social registrada no CNPJ], microempreendedor individual inscrito no CNPJ 58.651.939/0001-04, com sede em [A DEFINIR: cidade/UF] ("Bloom", "nós").',
+          text: 'A Bloom é oferecida por Bloom Tool, [A DEFINIR: razão social registrada no CNPJ], microempreendedor individual inscrito no CNPJ 58.651.939/0001-04, com sede em [A DEFINIR: endereço completo], Cambé/PR ("Bloom", "nós").',
         },
         {
           type: "p",
-          text: "Estes Termos de Uso regem o uso da plataforma Bloom, disponível em [A DEFINIR: site/app]. Ao criar uma conta, você confirma que leu e concorda com estes termos e com a nossa Política de Privacidade. Se não concordar, não use a plataforma.",
+          text: "Estes Termos de Uso regem o uso da plataforma Bloom, disponível em https://bloomtool.com.br. Ao criar uma conta, você confirma que leu e concorda com estes termos e com a nossa Política de Privacidade. Se não concordar, não use a plataforma.",
         },
         {
           type: "p",
@@ -55,7 +55,7 @@ export const TERMS_OF_USE: LegalDocument = {
         },
         {
           type: "p",
-          text: "Você é responsável por manter sua senha em sigilo e por tudo o que acontece na sua conta. Se perceber qualquer acesso não autorizado, avise-nos imediatamente pelo e-mail [A DEFINIR: e-mail de contato].",
+          text: "Você é responsável por manter sua senha em sigilo e por tudo o que acontece na sua conta. Se perceber qualquer acesso não autorizado, avise-nos imediatamente pelo e-mail contato@bloomtool.com.br.",
         },
         { type: "h3", text: "IDADE MÍNIMA E CAPACIDADE PARA CONTRATAR" },
         {
@@ -116,7 +116,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Pagamento.",
-          text: "Os pagamentos são processados pela AbacatePay, empresa responsável pelo ambiente de pagamento. Os dados do cartão são informados diretamente à AbacatePay: a Bloom não recebe nem armazena o número completo do cartão nem o código de segurança. [REVISAR: confirmar se assinaturas antigas por Pix Automático continuam ativas e, se sim, descrever valor e condições.]",
+          text: "Os pagamentos são processados pela AbacatePay, empresa responsável pelo ambiente de pagamento. Os dados do cartão são informados diretamente à AbacatePay: a Bloom não recebe nem armazena o número completo do cartão nem o código de segurança. Assinaturas contratadas anteriormente por outra forma de pagamento, como o Pix Automático, seguem as condições informadas na contratação até serem canceladas.",
         },
         {
           type: "p",
@@ -126,7 +126,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Direito de arrependimento.",
-          text: "Você pode desistir da sua primeira assinatura em até 7 dias após a contratação e receber de volta, integralmente, o valor eventualmente pago, conforme o art. 49 do Código de Defesa do Consumidor. Para isso, cancele pela página Assinatura e peça o reembolso pelo canal de contato da seção 11; os reembolsos são analisados e feitos pela Bloom, não automaticamente. [REVISAR com advogado: termo inicial do prazo quando a contratação começa com teste grátis.]",
+          text: "Você pode desistir da sua primeira assinatura em até 7 (sete) dias contados da contratação ou da primeira cobrança após o teste grátis, o que ocorrer por último, e receber de volta, integralmente, o valor eventualmente pago, conforme o art. 49 do Código de Defesa do Consumidor. Para isso, cancele pela página Assinatura e peça o reembolso pelo canal de contato da seção 11; os reembolsos são analisados e feitos pela Bloom, não automaticamente.",
         },
         {
           type: "p",
@@ -136,7 +136,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Falta de pagamento.",
-          text: "Se a cobrança no cartão falhar, a AbacatePay pode tentar novamente por até 3 vezes, uma vez por dia. Se o pagamento não for confirmado até o fim do período já pago, o acesso ao Bloom Pro é suspenso e a conta segue as regras de guarda de dados da seção 4. Uma cobrança confirmada depois disso restabelece o acesso. [REVISAR: a Bloom envia aviso por e-mail sobre cobrança recusada? Hoje não há esse envio pela plataforma.]",
+          text: "Se a cobrança no cartão falhar, a AbacatePay pode tentar novamente por até 3 vezes, uma vez por dia. Se o pagamento não for confirmado até o fim do período já pago, o acesso ao Bloom Pro é suspenso e a conta segue as regras de guarda de dados da seção 4. Uma cobrança confirmada depois disso restabelece o acesso.",
         },
         {
           type: "p",
@@ -175,7 +175,7 @@ export const TERMS_OF_USE: LegalDocument = {
         },
         {
           type: "p",
-          text: "Os dados são armazenados com o apoio de fornecedores de infraestrutura, como o Supabase. [A DEFINIR: confirmar a região do servidor. Se ficar fora do Brasil, a transferência internacional precisa ser informada aqui e na Política de Privacidade.]",
+          text: "Os dados são armazenados e processados com o apoio de fornecedores de infraestrutura, como o Supabase (banco de dados e arquivos) e a Vercel (hospedagem), cujos servidores ficam nos Estados Unidos. A transferência internacional e suas salvaguardas estão descritas na Política de Privacidade.",
         },
         {
           type: "p",
@@ -246,7 +246,7 @@ export const TERMS_OF_USE: LegalDocument = {
         },
         {
           type: "p",
-          text: "Quando houver responsabilidade da Bloom, ela fica limitada ao valor que você pagou nos 12 meses anteriores ao fato. [A DEFINIR com advogado: o Código de Defesa do Consumidor pode limitar a validade desta cláusula.]",
+          text: "Nada nestes termos afasta ou limita direitos que a lei garante a você, inclusive os previstos no Código de Defesa do Consumidor, quando aplicável.",
         },
       ],
     },
@@ -256,7 +256,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Por você.",
-          text: 'Você pode excluir sua conta a qualquer momento pela opção "Excluir minha conta", em Meu Perfil, ou pelo canal de contato da seção 11. Antes da exclusão, a assinatura é cancelada na AbacatePay; se o cancelamento não puder ser confirmado, a conta não é excluída e você é avisado. A exclusão é imediata e apaga de forma definitiva os seus dados, os dados dos seus alunos e os acessos Bloom Student criados por você, exceto as informações que a lei nos obrigue a guardar, como registros de acesso (Marco Civil da Internet) e registros mínimos de cobrança, mantidos com acesso restrito. [REVISAR: a opção em Meu Perfil depende do PR #216; ajustar se for publicada depois destes termos.]',
+          text: 'Você pode pedir a exclusão da sua conta a qualquer momento pelo canal de contato da seção 11 ou, quando disponível, pela opção "Excluir minha conta", em Meu Perfil. Antes da exclusão, a assinatura é cancelada na AbacatePay; se o cancelamento não puder ser confirmado, a conta não é excluída e você é avisado. Concluída a exclusão, os seus dados, os dados dos seus alunos e os acessos Bloom Student criados por você são apagados de forma definitiva, exceto as informações que a lei nos obrigue a guardar, como registros de acesso (Marco Civil da Internet) e registros mínimos de cobrança, mantidos com acesso restrito pelo prazo descrito na Política de Privacidade.',
         },
         {
           type: "p",
@@ -265,7 +265,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Por nós.",
-          text: "Podemos suspender ou encerrar uma conta que descumpra estes termos, use a plataforma de forma ilegal ou coloque em risco a segurança de outros usuários. Sempre que possível, avisaremos antes e daremos a chance de corrigir o problema e exportar os dados.",
+          text: "Podemos suspender ou encerrar uma conta que descumpra estes termos, use a plataforma de forma ilegal ou coloque em risco a segurança de outros usuários. Sempre que possível, avisaremos antes e daremos a chance de corrigir o problema e de pedir uma cópia dos seus dados.",
         },
       ],
     },
@@ -275,7 +275,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Alterações.",
-          text: "Podemos atualizar estes termos, por exemplo quando lançarmos novas funcionalidades ou parcerias. Mudanças relevantes serão avisadas por e-mail ou na plataforma com pelo menos 15 dias de antecedência. Se você continuar usando a Bloom depois disso, entenderemos que concorda com a nova versão. Se não concordar, pode cancelar e excluir sua conta.",
+          text: "Podemos atualizar estes termos, por exemplo quando lançarmos novas funcionalidades ou parcerias. Mudanças relevantes serão avisadas na plataforma com pelo menos 15 dias de antecedência e poderão exigir um novo aceite. Se você continuar usando a Bloom depois disso, entenderemos que concorda com a nova versão. Se não concordar, pode cancelar e excluir sua conta.",
         },
         {
           type: "p",
@@ -285,7 +285,7 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           label: "Contato.",
-          text: "Dúvidas, pedidos sobre dados ou reclamações: [A DEFINIR: e-mail de contato]. Respondemos em até [A DEFINIR: prazo, ex. 5 dias úteis].",
+          text: "Dúvidas, pedidos sobre dados ou reclamações: contato@bloomtool.com.br. Respondemos em até 15 (quinze) dias.",
         },
       ],
     },
