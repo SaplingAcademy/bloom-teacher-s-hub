@@ -1,0 +1,277 @@
+// @vitest-environment happy-dom
+import { act, createElement, Suspense, type ComponentType } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import {
+  isLegalSchemaMissing,
+  LEGAL_PRIVACY_VERSION,
+  LEGAL_TERMS_VERSION,
+  legalSignupMetadata,
+  legalSourceFor,
+  rememberOAuthLegalIntent,
+  takeOAuthLegalIntent,
+} from "../src/lib/legal-documents";
+import { TERMS_OF_USE } from "../src/lib/legal/terms-of-use";
+import { PRIVACY_POLICY } from "../src/lib/legal/privacy-policy";
+import { uiTranslations } from "../src/lib/i18n-ui";
+
+const m = vi.hoisted(() => ({
+  signUp: vi.fn(),
+  oauth: vi.fn(),
+  settings: vi.fn(),
+  search: { mode: "signup" } as Record<string, string>,
+  approved: true,
+}));
+
+vi.mock("@/lib/legal/status", () => ({
+  get LEGAL_DOCUMENTS_APPROVED() {
+    return m.approved;
+  },
+}));
+
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
+  createFileRoute: () => (options: Record<string, unknown>) => ({
+    options,
+    useSearch: () => m.search,
+  }),
+  useNavigate: () => vi.fn(),
+}));
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({
+    user: null,
+    loading: false,
+    profile: null,
+    error: null,
+    setLocalUser: vi.fn(),
+    signOut: vi.fn(),
+  }),
+}));
+vi.mock("@/hooks/use-language", async () => {
+  const { t } = await import("../src/lib/i18n");
+  return { useLanguage: () => ({ t: (k: string) => t(k, "pt"), lang: "pt" }) };
+});
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() } }));
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: () => ({ select: () => ({ maybeSingle: m.settings }) }),
+    auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
+      signUp: m.signUp,
+      signInWithPassword: vi.fn(),
+      resetPasswordForEmail: vi.fn(),
+      signInWithOAuth: m.oauth,
+      resend: vi.fn(),
+      updateUser: vi.fn(),
+      verifyOtp: vi.fn(),
+      exchangeCodeForSession: vi.fn(),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    },
+  },
+}));
+
+const AGE_CLAUSE = [
+  "A criação de contas de professor, a contratação de assinaturas e a utilização da plataforma Bloom como titular da conta são permitidas exclusivamente a pessoas físicas com 18 (dezoito) anos completos ou mais.",
+  "Ao criar uma conta ou contratar um plano, o usuário declara que possui a idade mínima exigida e capacidade legal para assumir as obrigações previstas nestes Termos.",
+  "O usuário compromete-se a fornecer informações verdadeiras durante o cadastro. A Bloom poderá solicitar comprovação de elegibilidade quando houver necessidade legítima e, respeitada a legislação aplicável, restringir ou encerrar contas que não atendam aos requisitos de utilização.",
+];
+
+describe("legal documents", () => {
+  const text = (doc: typeof TERMS_OF_USE) => JSON.stringify(doc);
+
+  it("Terms carry the CNPJ and the exact minimum-age clause; no invented company data", () => {
+    expect(text(TERMS_OF_USE)).toContain("58.651.939/0001-04");
+    expect(text(TERMS_OF_USE)).toContain("IDADE MÍNIMA E CAPACIDADE PARA CONTRATAR");
+    for (const paragraph of AGE_CLAUSE)
+      expect(text(TERMS_OF_USE)).toContain(JSON.stringify(paragraph));
+    expect(text(TERMS_OF_USE)).toContain("[A DEFINIR: razão social");
+    expect(text(PRIVACY_POLICY)).toContain("58.651.939/0001-04");
+  });
+
+  it("Terms and Privacy match the real operation (AbacatePay, R$ 89, 4-day card trial)", () => {
+    const terms = text(TERMS_OF_USE);
+    expect(terms).not.toMatch(/stripe/i);
+    expect(terms).toContain("AbacatePay");
+    expect(terms).toContain("R$ 89,00");
+    expect(terms).toMatch(/4 \(quatro\) dias|4 dias/);
+    expect(terms).not.toMatch(/sem cart[aã]o/i);
+    expect(terms).not.toMatch(/45 dias/);
+    const privacy = text(PRIVACY_POLICY);
+    expect(privacy).not.toMatch(/stripe/i);
+    expect(privacy).toContain("AbacatePay");
+    expect(privacy).toContain("LGPD");
+    for (const doc of [TERMS_OF_USE, PRIVACY_POLICY])
+      expect(doc.updatedAt).toMatch(/^Minuta em revisão — não vigente/);
+  });
+
+  it("acceptance metadata names only the current versions", () => {
+    expect(legalSignupMetadata()).toEqual({
+      bloom_legal: {
+        accepted: true,
+        terms_version: LEGAL_TERMS_VERSION,
+        privacy_version: LEGAL_PRIVACY_VERSION,
+      },
+    });
+  });
+
+  it("labels the source and detects a missing schema", () => {
+    expect(legalSourceFor({ invited_at: "2026-12-08", app_metadata: { provider: "email" } })).toBe(
+      "invite",
+    );
+    expect(legalSourceFor({ app_metadata: { provider: "google" } })).toBe("oauth");
+    expect(legalSourceFor({ app_metadata: { provider: "email" } })).toBe("app");
+    expect(isLegalSchemaMissing({ code: "PGRST202" })).toBe(true);
+    expect(isLegalSchemaMissing({ code: "42501", message: "LEGAL_VERSION_MISMATCH" })).toBe(false);
+  });
+
+  it("the Google intent is single-use and version-bound", () => {
+    sessionStorage.clear();
+    expect(takeOAuthLegalIntent()).toBe(false);
+    rememberOAuthLegalIntent();
+    expect(takeOAuthLegalIntent()).toBe(true);
+    expect(takeOAuthLegalIntent()).toBe(false);
+    sessionStorage.setItem("bloom.legal.oauthIntent", "old|old");
+    expect(takeOAuthLegalIntent()).toBe(false);
+  });
+
+  it("every legal UI key exists in pt and en", () => {
+    const pt = (uiTranslations.pt as unknown as Record<string, Record<string, string>>).legal;
+    const en = (uiTranslations.en as unknown as Record<string, Record<string, string>>).legal;
+    expect(Object.keys(pt).sort()).toEqual(Object.keys(en).sort());
+    expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffix}`).toBe(
+      "Li e concordo com os Termos de Uso e a Política de Privacidade e declaro ter 18 anos completos ou mais.",
+    );
+  });
+
+  it("the signup trigger and RPC never trust browser user ids or timestamps", () => {
+    const sql = readFileSync("docs/migrations/20261216120000_legal_acceptance_manual.sql", "utf8");
+    expect(sql).toMatch(/auth\.uid\(\)/);
+    expect(sql).not.toMatch(/raw_user_meta_data[^;]*accepted_at/);
+  });
+});
+
+describe("public sign-up form", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const flush = async () => {
+    for (let i = 0; i < 6; i++) await act(async () => await new Promise((r) => setTimeout(r, 0)));
+  };
+
+  async function render() {
+    window.history.replaceState(null, "", "/auth?mode=signup");
+    vi.resetModules();
+    const { Route } = await import("../src/routes/auth");
+    const Page = (
+      Route as unknown as {
+        options: { component: ComponentType & { preload?: () => Promise<void> } };
+      }
+    ).options.component;
+    await Page.preload?.();
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () =>
+      root.render(createElement(Suspense, { fallback: null }, createElement(Page))),
+    );
+    await flush();
+  }
+  const type = (id: string, value: string) => {
+    const input = host.querySelector<HTMLInputElement>(`#${id}`)!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const fill = () => {
+    type("email", "new.teacher@example.com");
+    type("password", "Senha@123");
+    type("confirmPassword", "Senha@123");
+  };
+  const click = async (el: Element | null | undefined) => {
+    await act(async () => (el as HTMLElement).click());
+    await flush();
+  };
+  const submitButton = () => host.querySelector('button[type="submit"]');
+  const googleButton = () =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Google"));
+  const checkbox = () => host.querySelector('#legal-accept[role="checkbox"]');
+
+  beforeEach(() => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "");
+    sessionStorage.clear();
+    m.approved = true;
+    m.signUp.mockReset().mockResolvedValue({ data: { user: { id: "u" } }, error: null });
+    m.oauth.mockReset().mockResolvedValue({ error: null });
+    m.settings.mockReset().mockResolvedValue({
+      data: { terms_version: LEGAL_TERMS_VERSION, privacy_version: LEGAL_PRIVACY_VERSION },
+      error: null,
+    });
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the closed-alpha notice while the legal schema is not applied", async () => {
+    m.settings.mockResolvedValue({
+      data: null,
+      error: { code: "PGRST205", message: "Could not find the table" },
+    });
+    await render();
+    expect(checkbox()).toBeNull();
+    expect(host.textContent).toContain("Closed Alpha");
+  });
+
+  it("keeps the closed-alpha notice while the legal texts are drafts, even with the schema applied", async () => {
+    m.approved = false;
+    await render();
+    expect(checkbox()).toBeNull();
+    expect(host.textContent).toContain("Closed Alpha");
+    expect(m.settings).not.toHaveBeenCalled();
+  });
+
+  it("starts unchecked, opens the documents in a new tab and blocks sign-up without acceptance", async () => {
+    await render();
+    expect(checkbox()?.getAttribute("aria-checked")).toBe("false");
+    const links = [...host.querySelectorAll<HTMLAnchorElement>("label a")];
+    expect(links.map((a) => [a.getAttribute("href"), a.target])).toEqual([
+      ["/termos", "_blank"],
+      ["/privacidade", "_blank"],
+    ]);
+    fill();
+    await click(submitButton());
+    expect(m.signUp).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Termos de Uso");
+    expect(host.querySelector<HTMLInputElement>("#email")!.value).toBe("new.teacher@example.com");
+  });
+
+  it("signs up with e-mail confirmation and the versioned acceptance after ticking the box", async () => {
+    await render();
+    fill();
+    await click(checkbox());
+    await click(submitButton());
+    expect(m.signUp).toHaveBeenCalledWith({
+      email: "new.teacher@example.com",
+      password: "Senha@123",
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth`,
+        data: legalSignupMetadata(),
+      },
+    });
+    expect(sessionStorage.getItem("bloom.confirmation.email")).toBe("new.teacher@example.com");
+  });
+
+  it("Google sign-up requires the box and then remembers the intent for the first access", async () => {
+    await render();
+    await click(googleButton());
+    expect(m.oauth).not.toHaveBeenCalled();
+    await click(checkbox());
+    await click(googleButton());
+    expect(m.oauth).toHaveBeenCalledTimes(1);
+    expect(takeOAuthLegalIntent()).toBe(true);
+  });
+});

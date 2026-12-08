@@ -14,7 +14,9 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ConhecaRouteImport } from './routes/conheca'
 import { Route as DiagnosticoRouteImport } from './routes/diagnostico'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppAcademyRouteImport } from './routes/_app.academy'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
@@ -87,9 +89,19 @@ const OnboardingRoute = OnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -342,7 +354,9 @@ export interface FileRoutesByFullPath {
   '/conheca': typeof ConhecaRoute
   '/diagnostico': typeof DiagnosticoRoute
   '/onboarding': typeof OnboardingRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/termos': typeof TermosRoute
   '/academy': typeof AppAcademyRoute
   '/admin': typeof AppAdminRoute
   '/assinatura': typeof AppAssinaturaRoute
@@ -395,7 +409,9 @@ export interface FileRoutesByTo {
   '/conheca': typeof ConhecaRoute
   '/diagnostico': typeof DiagnosticoRoute
   '/onboarding': typeof OnboardingRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/termos': typeof TermosRoute
   '/academy': typeof AppAcademyRoute
   '/admin': typeof AppAdminRoute
   '/assinatura': typeof AppAssinaturaRoute
@@ -449,7 +465,9 @@ export interface FileRoutesById {
   '/conheca': typeof ConhecaRoute
   '/diagnostico': typeof DiagnosticoRoute
   '/onboarding': typeof OnboardingRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/termos': typeof TermosRoute
   '/_app/academy': typeof AppAcademyRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/assinatura': typeof AppAssinaturaRoute
@@ -506,7 +524,9 @@ export interface FileRouteTypes {
     | '/conheca'
     | '/diagnostico'
     | '/onboarding'
+    | '/privacidade'
     | '/sitemap.xml'
+    | '/termos'
     | '/academy'
     | '/admin'
     | '/assinatura'
@@ -559,7 +579,9 @@ export interface FileRouteTypes {
     | '/conheca'
     | '/diagnostico'
     | '/onboarding'
+    | '/privacidade'
     | '/sitemap.xml'
+    | '/termos'
     | '/academy'
     | '/admin'
     | '/assinatura'
@@ -612,7 +634,9 @@ export interface FileRouteTypes {
     | '/conheca'
     | '/diagnostico'
     | '/onboarding'
+    | '/privacidade'
     | '/sitemap.xml'
+    | '/termos'
     | '/_app/academy'
     | '/_app/admin'
     | '/_app/assinatura'
@@ -668,7 +692,9 @@ export interface RootRouteChildren {
   ConhecaRoute: typeof ConhecaRoute
   DiagnosticoRoute: typeof DiagnosticoRoute
   OnboardingRoute: typeof OnboardingRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  TermosRoute: typeof TermosRoute
   AlunoPortalRoute: typeof AlunoPortalRouteWithChildren
   AlunoAtivarRoute: typeof AlunoAtivarRoute
   AlunoEntrarRoute: typeof AlunoEntrarRoute
@@ -714,11 +740,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sitemap.xml': {
       id: '/sitemap.xml'
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -1170,7 +1210,9 @@ const rootRouteChildren: RootRouteChildren = {
   ConhecaRoute: ConhecaRoute,
   DiagnosticoRoute: DiagnosticoRoute,
   OnboardingRoute: OnboardingRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  TermosRoute: TermosRoute,
   AlunoPortalRoute: AlunoPortalRouteWithChildren,
   AlunoAtivarRoute: AlunoAtivarRoute,
   AlunoEntrarRoute: AlunoEntrarRoute,

@@ -13,6 +13,7 @@ import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
 import { isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
 import { isStudentUser } from "@/lib/student-portal/activation";
+import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
 
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
@@ -33,6 +34,8 @@ function AppLayout() {
   const onSubscriptionRoute = useLocation({ select: (location) => isSubscriptionRoute(location.pathname) });
   // Scheduled contract renewals: activation fallback when the app opens (same RPC as the schedule).
   useScheduledContractActivation(teacherId);
+  // Accounts created after the legal-acceptance requirement (Google, invite) accept on first access.
+  const legalGate = useLegalAcceptanceGate(teacherId);
 
   const loadingScreen = (
       <div className="flex h-screen w-full flex-col items-center justify-center bg-[#163020] font-figtree">
@@ -104,6 +107,13 @@ function AppLayout() {
         : null;
     if (resume) return <Navigate to="/auth" search={{ next: formatReturnTo(resume) }} replace />;
     return <Navigate to={target} replace />;
+  }
+
+  if (legalGate.state === "loading") return loadingScreen;
+  if (legalGate.state !== "ok") {
+    return (
+      <LegalAcceptanceScreen user={user} state={legalGate.state} onRetry={legalGate.refetch} onSignOut={() => void signOut()} />
+    );
   }
 
   // Onboarding status comes only from the profile loaded from Supabase (never browser storage,
