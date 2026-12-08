@@ -1,9 +1,8 @@
 /**
  * Política de Privacidade da Bloom — MINUTA EM REVISÃO. Redigida exclusivamente a partir dos fluxos
- * de dados existentes no código (Supabase Auth/DB/Storage, Vercel, Cloudflare Turnstile, login com
- * Google, AbacatePay, Bloom Student desativado por padrão, sem analytics/anúncios/IA/e-mail de
- * terceiros). Os trechos "[A DEFINIR: …]" e "[REVISAR: …]" precisam ser resolvidos antes da
- * aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
+ * de dados existentes no código (Supabase Auth/DB/Storage com região a confirmar no painel, Vercel em iad1/EUA, Cloudflare
+ * Turnstile, login com Google, AbacatePay, e-mails transacionais pelo Resend, Bloom Student
+ * desativado por padrão, sem analytics/anúncios/IA). A data de publicação ("[A DEFINIR: data de publicação]") é preenchida na aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_PRIVACY_VERSION (src/lib/legal-documents.ts) e
  * public.legal_settings.privacy_version juntos.
  */
@@ -18,7 +17,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: 'A Bloom é oferecida por Bloom Tool, [A DEFINIR: razão social registrada no CNPJ], inscrita no CNPJ 58.651.939/0001-04, com sede em [A DEFINIR: endereço completo / cidade-UF] ("Bloom", "nós").',
+          text: 'A Bloom é oferecida por Bloom Tool, nome empresarial 58.651.939 Natalia Caroline Dias dos Santos, microempreendedor individual inscrito no CNPJ 58.651.939/0001-04, com sede na Avenida Roberto Conceição, 692, Cambé/PR, CEP 86192-550 ("Bloom", "nós"). Site: https://bloomtool.com.br.',
         },
         {
           type: "p",
@@ -26,8 +25,8 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          label: "Encarregado (DPO):",
-          text: "[A DEFINIR: nome do encarregado ou indicação de dispensa aplicável] — contato: [A DEFINIR: e-mail de privacidade].",
+          label: "Encarregado pelo tratamento de dados pessoais (DPO):",
+          text: "Natalia Caroline Dias dos Santos — contato: contato.bloomtool@gmail.com. Este é também o canal oficial para solicitações de privacidade e proteção de dados e para o exercício dos direitos dos titulares.",
         },
       ],
     },
@@ -135,12 +134,12 @@ export const PRIVACY_POLICY: LegalDocument = {
         {
           type: "ul",
           items: [
-            "Supabase — banco de dados, autenticação, armazenamento de arquivos e envio dos e-mails de acesso (confirmação de cadastro e recuperação de senha).",
+            "Supabase — banco de dados, autenticação e armazenamento de arquivos.",
+            "Resend — envio dos e-mails transacionais da plataforma, como confirmação de cadastro e recuperação de senha.",
             "Vercel — hospedagem e entrega da aplicação.",
             "Cloudflare — verificação antirrobô (Turnstile).",
             "Google — somente se você optar por entrar com a sua conta Google.",
             "AbacatePay — processamento da assinatura e dos pagamentos do Bloom Pro.",
-            "[REVISAR: YouTube — vídeos incorporados no Bloom Academy, se a área for publicada; o YouTube pode coletar dados conforme a política do Google.]",
           ],
         },
         {
@@ -154,7 +153,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: "Alguns fornecedores podem armazenar ou processar dados fora do Brasil. [A DEFINIR: região do banco de dados Supabase e da hospedagem Vercel.] Nesses casos, a transferência ocorre com fornecedores que adotam garantias de proteção compatíveis com a LGPD, nos termos do art. 33 e da regulamentação da ANPD.",
+          text: "Os dados tratados pela plataforma podem ser armazenados e processados em servidores localizados fora do Brasil, inclusive nos Estados Unidos. A aplicação é executada em servidores da Vercel, e o banco de dados, a autenticação e os arquivos são mantidos pelo Supabase, em infraestrutura que pode estar localizada fora do Brasil. Cloudflare, Google e Resend também podem processar dados técnicos fora do Brasil. Essas transferências internacionais são feitas apenas para prestar o serviço, com fundamento no art. 33 da LGPD e na regulamentação da ANPD, por meio das salvaguardas contratuais de proteção de dados adotadas com esses fornecedores.",
         },
       ],
     },
@@ -165,10 +164,10 @@ export const PRIVACY_POLICY: LegalDocument = {
           type: "ul",
           items: [
             "Enquanto sua conta existir, seus dados permanecem disponíveis para você. A Bloom não apaga dados automaticamente quando o período de teste termina ou a assinatura é cancelada.",
-            'Ao excluir sua conta, seus dados de uso, alunos, conteúdos e arquivos são apagados de forma definitiva, depois do cancelamento da assinatura. [REVISAR: depende da publicação da funcionalidade "Excluir minha conta".]',
-            "Registros de cobrança e de pagamento são mantidos pelo prazo exigido pela legislação fiscal e para defesa em eventuais disputas: [A DEFINIR: prazo].",
-            "Registros de acesso a aplicações são mantidos por, no mínimo, 6 meses, conforme o Marco Civil da Internet: [A DEFINIR: prazo efetivo].",
-            "Cópias de segurança (backups) mantidas pelos fornecedores são sobrescritas em até [A DEFINIR: prazo].",
+            'Quando a sua conta é excluída (a pedido pelo canal de contato ou, quando disponível, pela opção "Excluir minha conta"), seus dados de uso, alunos, conteúdos e arquivos são apagados de forma definitiva, depois do cancelamento da assinatura.',
+            "Registros de assinatura, cobrança e pagamento são mantidos enquanto forem necessários para cumprir obrigações legais, fiscais e regulatórias e para o exercício regular de direitos em processos, pelos prazos previstos na legislação aplicável, e depois eliminados ou anonimizados.",
+            "O art. 15 do Marco Civil da Internet obriga provedores de aplicações a guardar registros de acesso (data, hora e endereço IP), sob sigilo e em ambiente seguro, pelo prazo de 6 (seis) meses, ou por prazo maior se houver requisição de autoridade competente. Esses registros são tratados apenas para cumprir essa obrigação e só são fornecidos a terceiros mediante ordem judicial.",
+            "Cópias de segurança mantidas pelos nossos fornecedores de infraestrutura podem conter dados por um período limitado depois da exclusão, até serem substituídas nos ciclos de retenção desses fornecedores; elas não são usadas para outra finalidade.",
           ],
         },
       ],
@@ -182,7 +181,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          text: "Muitos dados podem ser corrigidos diretamente na plataforma. Para os demais pedidos, inclusive uma cópia dos seus dados, escreva para [A DEFINIR: e-mail de privacidade]. Responderemos em até [A DEFINIR: prazo de resposta].",
+          text: "Muitos dados podem ser corrigidos diretamente na plataforma. Para os demais pedidos, inclusive uma cópia dos seus dados, escreva para contato.bloomtool@gmail.com. Responderemos em até 15 (quinze) dias, conforme o art. 19 da LGPD.",
         },
         {
           type: "p",
@@ -217,7 +216,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           type: "p",
-          text: "Dúvidas sobre privacidade: [A DEFINIR: e-mail de privacidade].",
+          text: "Dúvidas sobre privacidade, solicitações de proteção de dados e exercício dos direitos dos titulares: contato.bloomtool@gmail.com.",
         },
       ],
     },
