@@ -10,17 +10,24 @@
 -- FLUXO (o servidor, com service_role, conduz; o professor nunca informa um id)
 --   1. account_deletion_begin(professor): abre/retoma UM pedido por professor (reserva de 3 min,
 --      tentativas contadas). Recusa contas de aluno e super_admin.
---   2. O servidor cancela na AbacatePay toda assinatura que ainda possa cobrar e registra o
---      resultado (account_deletion_mark → 'billing_cleared', com os ids internos resolvidos).
---      Falha no cancelamento → 'failed' e NADA é apagado.
---   3. account_deletion_storage_objects lista os arquivos do professor (e dos acessos de aluno
---      que ele criou); o servidor os remove pela API do Storage → 'storage_cleared'.
---   4. account_deletion_execute: UMA transação. Confere de novo que nenhuma assinatura viva ficou
---      sem cancelamento confirmado e que não há checkout recente pendente; arquiva avaliações
---      publicadas, remove versões de posts que travariam a cascata, apaga os acessos de aluno do
---      professor, apaga auth.users (cascata em todo dado ligado por FK), varre colunas
---      teacher_id/user_id/author_id/owner_id SEM FK (dados que a cascata não alcança) e marca o
---      pedido como 'completed'. Qualquer erro desfaz tudo (o pedido fica 'failed', retentável).
+--   2. O servidor confere na AbacatePay a situação REAL de cada assinatura e checkout (nunca a
+--      idade do registro): assinatura que ainda pode cobrar é cancelada e lida de novo (só conta
+--      o cancelamento que a AbacatePay informa); checkout 'pending' só é resolvido se a AbacatePay
+--      o informa como EXPIRED/CANCELLED, sem assinatura viva criada a partir dele. Checkout ainda
+--      pagável, falha de consulta ou situação desconhecida → 'failed' e NADA é apagado.
+--      Resultado: account_deletion_mark → 'billing_cleared' (ids internos resolvidos).
+--   3. account_deletion_execute: UMA transação do PostgreSQL. Confere de novo que toda assinatura
+--      viva e todo checkout pendente foram resolvidos e que não há checkout sendo criado; coloca os
+--      arquivos do professor (e dos acessos de aluno dele) na fila account_deletion_storage_queue;
+--      arquiva avaliações publicadas, remove versões de posts que travariam a cascata, apaga os
+--      acessos de aluno do professor, apaga auth.users (cascata em todo dado ligado por FK), varre
+--      colunas teacher_id/user_id/author_id/owner_id SEM FK e marca o pedido 'cleanup_pending'
+--      (ou 'completed' sem arquivos). Qualquer erro desfaz tudo: conta, dados e arquivos intactos.
+--   4. DEPOIS do commit, o servidor remove os arquivos da fila pela API do Storage
+--      (account_deletion_storage_pending / account_deletion_storage_done). Storage e PostgreSQL
+--      NÃO formam uma transação única: falha na remoção deixa o item na fila (com código de erro)
+--      para nova tentativa idempotente (/api/cron/account-deletion-cleanup); nunca uma conta ativa
+--      sem arquivos. Fila vazia → 'completed'.
 --
 -- RETENÇÃO (obrigação legal, acesso só service_role)
 --   billing_subscriptions, billing_events, billing_duplicate_subscriptions, billing_alerts,
@@ -36,6 +43,8 @@
 -- CONSULTAS ADMINISTRATIVAS (somente leitura)
 --   select id, teacher_id, status, attempts, last_error, billing_summary, updated_at
 --     from public.account_deletion_requests where status <> 'completed' order by updated_at desc;
+--   select request_id, bucket_id, count(*), max(attempts), max(last_error)
+--     from public.account_deletion_storage_queue group by 1, 2;
 --
 -- ROLLBACK: docs/migrations/20261217120000_account_deletion_rollback.sql
 -- Reexecutar o arquivo é seguro (idempotente). Tudo roda em uma transação.
@@ -59,7 +68,7 @@ create table if not exists public.account_deletion_requests (
   id              uuid primary key default gen_random_uuid(),
   teacher_id      uuid not null,
   status          text not null default 'started'
-                  check (status in ('started', 'billing_cleared', 'storage_cleared', 'completed', 'failed')),
+                  check (status in ('started', 'billing_cleared', 'cleanup_pending', 'completed', 'failed')),
   attempts        integer not null default 1 check (attempts > 0),
   lease_until     timestamptz,
   billing_summary jsonb not null default '{}'::jsonb,
@@ -69,6 +78,12 @@ create table if not exists public.account_deletion_requests (
   updated_at      timestamptz not null default now(),
   completed_at    timestamptz
 );
+-- reexecução sobre uma versão anterior deste arquivo: estados atuais
+alter table public.account_deletion_requests
+  add column if not exists data_deleted_at timestamptz;
+alter table public.account_deletion_requests drop constraint if exists account_deletion_requests_status_check;
+alter table public.account_deletion_requests add constraint account_deletion_requests_status_check
+  check (status in ('started', 'billing_cleared', 'cleanup_pending', 'completed', 'failed'));
 create unique index if not exists account_deletion_requests_open_uq
   on public.account_deletion_requests (teacher_id) where status <> 'completed';
 
@@ -88,6 +103,33 @@ do $$
 begin
   if to_regprocedure('public.bloom_student_isolate(regclass)') is not null then
     perform public.bloom_student_isolate('public.account_deletion_requests'::regclass);
+  end if;
+end $$;
+
+-- 1b. Fila de arquivos a remover depois do commit (recuperável; sem dados pessoais além do caminho)
+create table if not exists public.account_deletion_storage_queue (
+  request_id uuid not null references public.account_deletion_requests(id) on delete cascade,
+  bucket_id  text not null,
+  name       text not null,
+  attempts   integer not null default 0,
+  last_error text check (last_error is null or last_error ~ '^[A-Za-z0-9_:.-]{1,120}$'),
+  created_at timestamptz not null default now(),
+  primary key (request_id, bucket_id, name)
+);
+comment on table public.account_deletion_storage_queue is
+  'Arquivos de contas já excluídas aguardando remoção pela API do Storage. Só service_role.';
+alter table public.account_deletion_storage_queue enable row level security;
+revoke all on public.account_deletion_storage_queue from public, anon, authenticated;
+grant all on public.account_deletion_storage_queue to service_role;
+
+insert into public.bloom_write_gate_exemptions (table_name, reason) values
+  ('account_deletion_storage_queue', 'fila de limpeza de arquivos da exclusão de conta (somente service_role)')
+on conflict (table_name) do nothing;
+
+do $$
+begin
+  if to_regprocedure('public.bloom_student_isolate(regclass)') is not null then
+    perform public.bloom_student_isolate('public.account_deletion_storage_queue'::regclass);
   end if;
 end $$;
 
@@ -165,7 +207,7 @@ begin
   return jsonb_build_object('busy', false, 'request_id', v_req.id, 'attempt', 1);
 end $$;
 
--- 4. Avanço de etapa / falha (nunca 'completed': só a execução atômica conclui) ------------
+-- 4. Avanço de etapa / falha (nunca 'completed'/'cleanup_pending': só a execução atômica avança) ------------
 create or replace function public.account_deletion_mark(
   p_request uuid, p_status text, p_summary jsonb default null, p_error text default null,
   p_storage_removed integer default null)
@@ -176,13 +218,13 @@ set search_path = ''
 as $$
 declare v_status text;
 begin
-  if p_status not in ('billing_cleared', 'storage_cleared', 'failed') then
+  if p_status not in ('billing_cleared', 'failed') then
     raise exception 'ACCOUNT_DELETION_INVALID_STATUS' using errcode = '22023';
   end if;
   select status into v_status from public.account_deletion_requests where id = p_request for update;
-  if not found or v_status = 'completed' then return false; end if;
-  if (p_status = 'billing_cleared' and v_status <> 'started')
-     or (p_status = 'storage_cleared' and v_status not in ('billing_cleared', 'storage_cleared')) then
+  -- depois da execução atômica o pedido não volta atrás (a conta já não existe)
+  if not found or v_status in ('completed', 'cleanup_pending') then return false; end if;
+  if p_status = 'billing_cleared' and v_status <> 'started' then
     raise exception 'ACCOUNT_DELETION_OUT_OF_ORDER' using errcode = '22023';
   end if;
   update public.account_deletion_requests
@@ -196,26 +238,22 @@ begin
   return true;
 end $$;
 
--- 5. Arquivos do professor (e dos acessos de aluno criados por ele) ------------------------
-create or replace function public.account_deletion_storage_objects(p_request uuid)
+-- 5. Arquivos do professor (e dos acessos de aluno criados por ele) — uso interno da execução
+drop function if exists public.account_deletion_storage_objects(uuid);
+create or replace function public.account_deletion_list_storage(p_teacher uuid)
 returns table (bucket_id text, name text)
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_teacher uuid;
-  v_ids text[];
+declare v_ids text[];
 begin
-  select r.teacher_id into v_teacher from public.account_deletion_requests r
-   where r.id = p_request and r.status in ('billing_cleared', 'storage_cleared');
-  if v_teacher is null then raise exception 'ACCOUNT_DELETION_OUT_OF_ORDER' using errcode = '22023'; end if;
-  v_ids := array[v_teacher::text];
+  v_ids := array[p_teacher::text];
   if to_regclass('public.student_portal_accounts') is not null then
     execute 'select coalesce(array_agg(user_id::text), ''{}'') from public.student_portal_accounts
               where teacher_id = $1 and user_id is not null'
-      into v_ids using v_teacher;
-    v_ids := v_ids || v_teacher::text;
+      into v_ids using p_teacher;
+    v_ids := v_ids || p_teacher::text;
   end if;
   if to_regclass('storage.objects') is null then return; end if;
   return query execute
@@ -223,7 +261,7 @@ begin
       where (to_jsonb(o) ->> ''owner_id'') = any($1)
          or (to_jsonb(o) ->> ''owner'') = any($1)
          or split_part(o.name, ''/'', 1) = $2'
-    using v_ids, v_teacher::text;
+    using v_ids, p_teacher::text;
 end $$;
 
 -- 6. Execução atômica ------------------------------------------------------------------------
@@ -240,10 +278,13 @@ declare
   v_deleted integer := 0;
   v_swept jsonb := '{}'::jsonb;
   v_rows integer;
+  v_checkouts text[];
+  v_leased boolean := false;
+  v_files integer := 0;
   r record;
 begin
   select * into v_req from public.account_deletion_requests where id = p_request for update;
-  if not found or v_req.status <> 'storage_cleared' then
+  if not found or v_req.status <> 'billing_cleared' then
     raise exception 'ACCOUNT_DELETION_OUT_OF_ORDER' using errcode = '22023';
   end if;
 
@@ -260,12 +301,39 @@ begin
   ) then
     raise exception 'ACCOUNT_DELETION_BILLING_UNRESOLVED' using errcode = '42501';
   end if;
+  -- todo checkout pendente (qualquer idade) precisa ter sido confirmado como não pagável
+  select coalesce(array_agg(x), '{}') into v_checkouts
+    from jsonb_array_elements_text(coalesce(v_req.billing_summary -> 'checkouts_resolved', '[]'::jsonb)) x;
   if exists (
     select 1 from public.billing_subscriptions b
      where b.teacher_id = v_req.teacher_id and b.status = 'pending'
-       and b.created_at > now() - interval '24 hours'
+       and b.provider_subscription_id is null
+       and not (b.id::text = any(v_checkouts))
+       and (b.dev_mode = false or coalesce((v_req.billing_summary ->> 'dev_mode')::boolean, false))
   ) then
     raise exception 'ACCOUNT_DELETION_CHECKOUT_PENDING' using errcode = '42501';
+  end if;
+  -- checkout sendo criado agora (reserva ativa de billing_claim_checkout)
+  if to_regclass('public.billing_checkout_leases') is not null then
+    execute 'select exists (select 1 from public.billing_checkout_leases where teacher_id = $1 and expires_at > now())'
+      into v_leased using v_req.teacher_id;
+    if v_leased then
+      raise exception 'ACCOUNT_DELETION_CHECKOUT_PENDING' using errcode = '42501';
+    end if;
+  end if;
+
+  -- arquivos: só entram na fila (removidos pela API do Storage DEPOIS do commit)
+  insert into public.account_deletion_storage_queue (request_id, bucket_id, name)
+  select p_request, f.bucket_id, f.name from public.account_deletion_list_storage(v_req.teacher_id) f
+  on conflict do nothing;
+  get diagnostics v_files = row_count;
+  -- projetos com FK storage.objects.owner → auth.users: solta o dono dos objetos enfileirados
+  if exists (select 1 from pg_constraint k
+              where k.conrelid = to_regclass('storage.objects') and k.contype = 'f'
+                and k.confrelid = 'auth.users'::regclass) then
+    execute 'update storage.objects o set owner = null from public.account_deletion_storage_queue q
+              where q.request_id = $1 and q.bucket_id = o.bucket_id and q.name = o.name'
+      using p_request;
   end if;
 
   -- libera as proteções que existem para o uso normal, só nesta transação e só para este professor
@@ -329,21 +397,75 @@ begin
   end loop;
 
   update public.account_deletion_requests
-     set status = 'completed', completed_at = now(), lease_until = null, last_error = null, updated_at = now(),
+     set status = case when v_files > 0 then 'cleanup_pending' else 'completed' end,
+         data_deleted_at = now(),
+         completed_at = case when v_files > 0 then null else now() end,
+         lease_until = null, last_error = null, updated_at = now(),
          billing_summary = billing_summary || jsonb_build_object(
-           'student_accounts_deleted', v_students, 'auth_user_deleted', v_deleted = 1, 'swept', v_swept)
+           'student_accounts_deleted', v_students, 'auth_user_deleted', v_deleted = 1, 'swept', v_swept,
+           'files_queued', v_files)
    where id = p_request;
-  return jsonb_build_object('completed', true, 'student_accounts_deleted', v_students, 'auth_user_deleted', v_deleted = 1);
+  return jsonb_build_object('completed', true, 'student_accounts_deleted', v_students,
+                            'auth_user_deleted', v_deleted = 1, 'files_queued', v_files);
+end $$;
+
+-- 6b. Fila de arquivos: leitura e baixa (após o commit; idempotente) ---------------------------
+create or replace function public.account_deletion_storage_pending(p_request uuid default null, p_limit integer default 1000)
+returns table (request_id uuid, bucket_id text, name text)
+language sql
+security definer
+set search_path = ''
+as $$
+  select q.request_id, q.bucket_id, q.name
+    from public.account_deletion_storage_queue q
+    join public.account_deletion_requests r on r.id = q.request_id and r.status = 'cleanup_pending'
+   where p_request is null or q.request_id = p_request
+   order by q.created_at, q.request_id, q.bucket_id, q.name
+   limit greatest(1, least(coalesce(p_limit, 1000), 5000))
+$$;
+
+create or replace function public.account_deletion_storage_done(
+  p_request uuid, p_bucket text, p_names text[], p_error text default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_rows integer := 0;
+  v_left integer;
+begin
+  if p_error is null then
+    delete from public.account_deletion_storage_queue
+     where request_id = p_request and bucket_id = p_bucket and name = any(p_names);
+    get diagnostics v_rows = row_count;
+  else
+    update public.account_deletion_storage_queue
+       set attempts = attempts + 1, last_error = left(p_error, 120)
+     where request_id = p_request and bucket_id = p_bucket and name = any(p_names);
+  end if;
+  select count(*) into v_left from public.account_deletion_storage_queue where request_id = p_request;
+  update public.account_deletion_requests
+     set storage_removed = storage_removed + v_rows,
+         status = case when v_left = 0 then 'completed' else status end,
+         completed_at = case when v_left = 0 then coalesce(completed_at, now()) else completed_at end,
+         last_error = case when v_left = 0 then null when p_error is not null then left(p_error, 120) else last_error end,
+         updated_at = now()
+   where id = p_request and status = 'cleanup_pending';
+  return v_left;
 end $$;
 
 -- 7. Permissões: somente o servidor (service_role) -------------------------------------------
 revoke all on function public.account_deletion_begin(uuid) from public, anon, authenticated;
 revoke all on function public.account_deletion_mark(uuid, text, jsonb, text, integer) from public, anon, authenticated;
-revoke all on function public.account_deletion_storage_objects(uuid) from public, anon, authenticated;
+revoke all on function public.account_deletion_list_storage(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.account_deletion_storage_pending(uuid, integer) from public, anon, authenticated;
+revoke all on function public.account_deletion_storage_done(uuid, text, text[], text) from public, anon, authenticated;
 revoke all on function public.account_deletion_execute(uuid) from public, anon, authenticated;
 grant execute on function public.account_deletion_begin(uuid) to service_role;
 grant execute on function public.account_deletion_mark(uuid, text, jsonb, text, integer) to service_role;
-grant execute on function public.account_deletion_storage_objects(uuid) to service_role;
+grant execute on function public.account_deletion_storage_pending(uuid, integer) to service_role;
+grant execute on function public.account_deletion_storage_done(uuid, text, text[], text) to service_role;
 grant execute on function public.account_deletion_execute(uuid) to service_role;
 
 commit;

@@ -35,9 +35,11 @@ const KNOWN_ERRORS = new Set([
   "ACCOUNT_DELETION_IN_PROGRESS",
   "BILLING_UNAVAILABLE",
   "BILLING_CANCEL_FAILED",
+  "BILLING_STATUS_UNAVAILABLE",
+  "BILLING_CANCEL_UNCONFIRMED",
   "BILLING_CHECKOUT_PENDING",
+  "BILLING_CHECKOUT_UNCONFIRMED",
   "BILLING_OTHER_ENVIRONMENT",
-  "STORAGE_CLEANUP_FAILED",
   "ACCOUNT_DELETION_FAILED",
 ]);
 
@@ -119,7 +121,6 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
     understood &&
     confirmed &&
     !busy &&
-    !checkoutPending &&
     (hasPassword ? password.length > 0 : googleFresh);
 
   const subscriptionText = preview.isPending

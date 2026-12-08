@@ -273,6 +273,21 @@ const defaultDeps: ReconcileDeps = {
   },
 };
 
+/**
+ * Read-only AbacatePay lookups (the same GET requests as the reconciliation), reused by the account
+ * deletion (src/lib/account/account-deletion.server.ts) to confirm the real gateway state. No writes.
+ */
+export function gatewayReaderFor(apiKey: string) {
+  const config = { billing: { apiKey } } as unknown as ReconcileConfig;
+  return {
+    getSubscription: (id: string) => defaultDeps.getSubscription(id, config),
+    listCheckoutSubscriptions: (checkoutId: string) =>
+      defaultDeps.listCheckoutSubscriptions(checkoutId, config),
+    getCheckout: (checkoutId: string) => defaultDeps.getCheckout(checkoutId, config),
+  };
+}
+export type GatewayReader = ReturnType<typeof gatewayReaderFor>;
+
 async function lookup(
   candidate: ReconcileCandidate,
   deps: ReconcileDeps,

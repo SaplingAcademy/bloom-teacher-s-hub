@@ -5,7 +5,7 @@
 --      arquivos, acesso de aluno (conta s9), assinatura ativa (subs_d1) e sandbox antiga
 --   b1 outra professora (da cadeia do portal): dados que precisam continuar intactos
 --   f1 professora com dado que a cascata não consegue apagar (simula falha parcial)
---   p1 professora com checkout recente pendente
+--   a9 professora com checkout pendente ANTIGO (30 dias): a idade nunca libera a exclusão
 -- ============================================================================
 \set QUIET on
 insert into auth.users (id, email) values
@@ -45,11 +45,21 @@ insert into public.billing_subscriptions (id, teacher_id, dev_mode, provider_che
   ('00000000-0000-0000-0000-00000000b0d1', '00000000-0000-0000-0000-0000000000d1', false, 'bill_d1', 'subs_d1', 'CARD', 8900, 'active', now() + interval '20 days'),
   ('00000000-0000-0000-0000-00000000b0d2', '00000000-0000-0000-0000-0000000000d1', true, 'bill_d1_dev', 'subs_d1_dev', 'CARD', 8900, 'cancelled', now() - interval '20 days'),
   ('00000000-0000-0000-0000-00000000b0b1', '00000000-0000-0000-0000-0000000000b1', false, 'bill_b1', 'subs_b1', 'CARD', 8900, 'active', now() + interval '20 days');
-insert into public.billing_subscriptions (teacher_id, dev_mode, provider_checkout_id, method, amount_cents, status) values
-  ('00000000-0000-0000-0000-0000000000a9', false, 'bill_p1', 'CARD', 8900, 'pending');
+insert into public.billing_subscriptions (teacher_id, dev_mode, provider_checkout_id, method, amount_cents, status, created_at) values
+  ('00000000-0000-0000-0000-0000000000a9', false, 'bill_p1', 'CARD', 8900, 'pending', now() - interval '30 days');
+insert into storage.objects (bucket_id, name, owner) values
+  ('resources', 'f1/arquivo-da-fabi.pdf', '00000000-0000-0000-0000-0000000000f1');
 
 -- dado que bloqueia a cascata (FK RESTRICT em tabela de produção desconhecida)
 create table public.zz_restrict_child (id serial primary key,
   teacher_id uuid not null references public.profiles(id) on delete restrict);
 insert into public.bloom_write_gate_exemptions (table_name, reason) values ('zz_restrict_child', 'teste local');
 insert into public.zz_restrict_child (teacher_id) values ('00000000-0000-0000-0000-0000000000f1');
+
+-- reservas de checkout (20261214120000 fora desta cadeia): mesma forma mínima, só para o teste
+create table if not exists public.billing_checkout_leases (
+  teacher_id uuid not null references public.profiles(id) on delete cascade,
+  dev_mode boolean not null, lease_token uuid not null, expires_at timestamptz not null,
+  created_at timestamptz not null default now(), primary key (teacher_id, dev_mode));
+insert into public.bloom_write_gate_exemptions (table_name, reason) values ('billing_checkout_leases', 'teste local')
+on conflict (table_name) do nothing;

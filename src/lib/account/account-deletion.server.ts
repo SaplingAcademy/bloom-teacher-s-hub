@@ -4,11 +4,22 @@
  * The teacher is identified ONLY from the session bearer (never an id sent by the browser), must
  * have signed in again in the last few minutes (password or Google) and type the confirmation word.
  * Order, each step recorded in public.account_deletion_requests:
- *   1. every AbacatePay subscription that could still charge is cancelled (same API call as the
- *      teacher cancellation); any failure stops here and nothing is deleted;
- *   2. the teacher's Storage files (and those of the student accesses they created) are removed;
- *   3. account_deletion_execute deletes the account and its data in ONE database transaction
- *      (billing history is retained by law). A failure there leaves the account intact.
+ *   1. Billing, checked against the REAL AbacatePay state (never the age of a row):
+ *      - every subscription that could still charge is read at AbacatePay; if not already
+ *        cancelled there it is cancelled (same API call as the teacher cancellation) and read
+ *        again: only a cancellation the gateway reports counts as confirmed;
+ *      - every checkout still 'pending' in Bloom is read at AbacatePay: only EXPIRED/CANCELLED
+ *        (and no live subscription created from it) counts as resolved. A payable checkout, a
+ *        subscription Bloom has not registered yet, a failed read or any unknown state STOPS the
+ *        deletion. Nothing is cancelled or refunded without that confirmation.
+ *   2. account_deletion_execute: ONE database transaction re-checks the billing result, queues the
+ *      teacher's Storage objects in account_deletion_storage_queue and deletes the account and its
+ *      data (billing history is retained by law). A failure rolls everything back: the account and
+ *      ALL files stay intact, and a new attempt starts again from step 1.
+ *   3. Only after that commit the queued files are removed through the Storage API. Storage and
+ *      PostgreSQL are NOT one transaction: a failed removal leaves the item queued (request
+ *      'cleanup_pending'), never an active account without files; the queue is retried by
+ *      /api/cron/account-deletion-cleanup (CRON_SECRET) and every retry is idempotent.
  * Logs carry only the request id, counts and stable codes (no names, e-mails, keys or payloads).
  */
 import { createClient } from "@supabase/supabase-js";
@@ -17,6 +28,12 @@ import {
   readCheckoutConfig,
   type CheckoutConfig,
 } from "../billing/abacatepay-checkout.server";
+import {
+  gatewayReaderFor,
+  MIN_CRON_SECRET_LENGTH,
+  type GatewayReader,
+} from "../billing/reconcile.server";
+import type { GatewaySubscription } from "../billing/reconcile";
 import { normalizeSupabaseUrl, readPublicSupabaseEnv } from "../supabase-public-env";
 import { isRecentAuthentication, REAUTH_MAX_AGE_S } from "./account-security";
 
@@ -29,9 +46,11 @@ export type AccountDeletionErrorCode =
   | "ACCOUNT_DELETION_IN_PROGRESS"
   | "BILLING_UNAVAILABLE"
   | "BILLING_CANCEL_FAILED"
+  | "BILLING_STATUS_UNAVAILABLE"
+  | "BILLING_CANCEL_UNCONFIRMED"
   | "BILLING_CHECKOUT_PENDING"
+  | "BILLING_CHECKOUT_UNCONFIRMED"
   | "BILLING_OTHER_ENVIRONMENT"
-  | "STORAGE_CLEANUP_FAILED"
   | "ACCOUNT_DELETION_FAILED";
 
 export class AccountDeletionError extends Error {
@@ -44,14 +63,17 @@ export class AccountDeletionError extends Error {
 export const ACCOUNT_DELETION_CONFIRM_WORDS = ["EXCLUIR", "DELETE"] as const;
 /** A sign-in (password or Google) older than this must be repeated before deleting. */
 export const ACCOUNT_DELETION_REAUTH_MAX_AGE_S = REAUTH_MAX_AGE_S;
-/** Same window the database enforces for a checkout that may still turn into a subscription. */
-export const ACCOUNT_DELETION_PENDING_CHECKOUT_HOURS = 24;
+/** Checkout states AbacatePay reports for a checkout that can no longer be paid. */
+export const CLOSED_CHECKOUT_STATUSES: readonly string[] = ["EXPIRED", "CANCELLED", "CANCELED"];
+/** Storage API removal batch. */
+const STORAGE_CHUNK = 100;
 
 export interface BillingRow {
   id: string;
   devMode: boolean;
   status: string;
   providerSubscriptionId: string | null;
+  providerCheckoutId: string | null;
   cancelRequestedAt: string | null;
   createdAt: string;
   trialEndsAt: string | null;
@@ -67,6 +89,8 @@ export interface AccountDeletionDeps {
   billingConfig: () => CheckoutConfig | null;
   listBilling: (teacherId: string) => Promise<BillingRow[]>;
   cancelAtProvider: typeof cancelSubscriptionAtProvider;
+  /** Read-only AbacatePay lookups with the configured key. */
+  gateway: (config: CheckoutConfig) => GatewayReader;
   rpc: (fn: string, args: Record<string, unknown>) => Promise<RpcResult>;
   removeFiles: (bucket: string, names: string[]) => Promise<boolean>;
   log: (message: string, detail: Record<string, unknown>) => void;
@@ -80,9 +104,14 @@ export function canStillCharge(row: BillingRow): boolean {
   return row.providerSubscriptionId !== null && row.status !== "cancelled";
 }
 
-export function hasRecentPendingCheckout(rows: BillingRow[], now: Date): boolean {
-  const limit = now.getTime() - ACCOUNT_DELETION_PENDING_CHECKOUT_HOURS * 3_600_000;
-  return rows.some((row) => row.status === "pending" && Date.parse(row.createdAt) > limit);
+/** A checkout Bloom registered that has not become a subscription in Bloom (any age). */
+export function isOpenCheckout(row: BillingRow): boolean {
+  return row.status === "pending" && row.providerSubscriptionId === null;
+}
+
+/** The gateway itself reports the cancellation (status or cancellation date): no future charge. */
+export function isCancelledAtGateway(sub: GatewaySubscription): boolean {
+  return sub.status === "CANCELLED" || sub.canceledAt !== null;
 }
 
 export interface SubscriptionNotice {
@@ -98,10 +127,11 @@ export function subscriptionNotice(
   devMode: boolean,
   now: Date,
 ): SubscriptionNotice {
-  const relevant = rows.filter(
-    (row) => canStillCharge(row) && (row.devMode === devMode || !row.devMode),
-  );
-  const checkoutPending = hasRecentPendingCheckout(rows, now);
+  const inScope = (row: BillingRow) => row.devMode === devMode || !row.devMode;
+  const relevant = rows.filter((row) => canStillCharge(row) && inScope(row));
+  // informative only: the server confirms the checkout state at AbacatePay before deleting
+  const checkoutPending = rows.some((row) => isOpenCheckout(row) && inScope(row));
+  void now;
   if (!relevant.length) return { state: "none", accessUntil: null, checkoutPending };
   const latest = [...relevant].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   const state = relevant.every((row) => row.cancelRequestedAt !== null)
@@ -170,7 +200,7 @@ function defaultDeps(): AccountDeletionDeps {
       const { data, error } = await admin
         .from("billing_subscriptions")
         .select(
-          "id, dev_mode, status, provider_subscription_id, cancel_requested_at, created_at, trial_ends_at, current_period_end",
+          "id, dev_mode, status, provider_subscription_id, provider_checkout_id, cancel_requested_at, created_at, trial_ends_at, current_period_end",
         )
         .eq("teacher_id", teacherId);
       if (error) throw new AccountDeletionError("BILLING_UNAVAILABLE");
@@ -180,6 +210,7 @@ function defaultDeps(): AccountDeletionDeps {
         devMode: row.dev_mode === true,
         status: String(row.status),
         providerSubscriptionId: text(row.provider_subscription_id),
+        providerCheckoutId: text(row.provider_checkout_id),
         cancelRequestedAt: text(row.cancel_requested_at),
         createdAt: String(row.created_at),
         trialEndsAt: text(row.trial_ends_at),
@@ -187,6 +218,7 @@ function defaultDeps(): AccountDeletionDeps {
       }));
     },
     cancelAtProvider: cancelSubscriptionAtProvider,
+    gateway: (billing) => gatewayReaderFor(billing.apiKey),
     rpc: async (fn, args) => {
       const { data, error } = await admin.rpc(fn, args);
       return { data, error };
@@ -206,6 +238,7 @@ function resolve(overrides: Partial<AccountDeletionDeps>): AccountDeletionDeps {
     "billingConfig",
     "listBilling",
     "cancelAtProvider",
+    "gateway",
     "rpc",
     "removeFiles",
     "log",
@@ -280,67 +313,210 @@ export async function deleteMyAccount(
   };
 
   try {
-    // 1. Billing: nothing is deleted while a charge could still happen.
+    // 1. Billing: confirmed against AbacatePay; nothing is deleted while a charge could happen.
     const rows = await deps.listBilling(teacherId);
-    if (hasRecentPendingCheckout(rows, deps.now())) return await fail("BILLING_CHECKOUT_PENDING");
-    const billing = deps.billingConfig();
-    const devMode = billing?.devMode ?? false;
-    const resolved: string[] = [];
-    let cancelled = 0;
-    let alreadyInactive = 0;
-    for (const row of rows.filter(canStillCharge)) {
-      if (row.devMode !== devMode) {
-        // a production subscription can only be cancelled with the production key
-        if (!row.devMode) return await fail("BILLING_OTHER_ENVIRONMENT");
-        continue; // Modo Teste row seen from production: never charges real money
-      }
-      if (!billing) return await fail("BILLING_UNAVAILABLE");
-      const result = await deps.cancelAtProvider(row.providerSubscriptionId!, billing);
-      if (result.ok) cancelled += 1;
-      else if (result.alreadyInactive) alreadyInactive += 1;
-      else return await fail("BILLING_CANCEL_FAILED");
-      resolved.push(row.id);
-    }
-    const summary = { resolved, dev_mode: devMode, cancelled, already_inactive: alreadyInactive };
+    const billing = await clearBilling(rows, deps);
+    if (!billing.ok) return await fail(billing.code);
     const marked = await deps.rpc("account_deletion_mark", {
       p_request: requestId,
       p_status: "billing_cleared",
-      p_summary: summary,
+      p_summary: billing.summary,
     });
     if (marked.error) return await fail("ACCOUNT_DELETION_FAILED", auditErrorCode(marked.error));
-    deps.log("billing cleared", { requestId, cancelled, alreadyInactive });
-
-    // 2. Files (Storage API: the database never deletes objects directly).
-    const listed = await deps.rpc("account_deletion_storage_objects", { p_request: requestId });
-    if (listed.error) return await fail("STORAGE_CLEANUP_FAILED", auditErrorCode(listed.error));
-    const byBucket = new Map<string, string[]>();
-    for (const item of (listed.data ?? []) as { bucket_id: string; name: string }[]) {
-      byBucket.set(item.bucket_id, [...(byBucket.get(item.bucket_id) ?? []), item.name]);
-    }
-    let removed = 0;
-    for (const [bucket, names] of byBucket) {
-      for (let i = 0; i < names.length; i += 100) {
-        const chunk = names.slice(i, i + 100);
-        if (!(await deps.removeFiles(bucket, chunk))) return await fail("STORAGE_CLEANUP_FAILED");
-        removed += chunk.length;
-      }
-    }
-    const storageMarked = await deps.rpc("account_deletion_mark", {
-      p_request: requestId,
-      p_status: "storage_cleared",
-      p_storage_removed: removed,
+    deps.log("billing cleared", {
+      requestId,
+      cancelled: billing.summary.cancelled,
+      alreadyCancelled: billing.summary.already_cancelled,
+      checkoutsResolved: billing.summary.checkouts_resolved.length,
     });
-    if (storageMarked.error)
-      return await fail("ACCOUNT_DELETION_FAILED", auditErrorCode(storageMarked.error));
 
-    // 3. Account and data: one transaction in the database.
+    // 2. Account and data: one database transaction (files are only queued here).
     const executed = await deps.rpc("account_deletion_execute", { p_request: requestId });
     if (executed.error)
       return await fail("ACCOUNT_DELETION_FAILED", auditErrorCode(executed.error));
-    deps.log("completed", { requestId, filesRemoved: removed });
-    return { deleted: true };
   } catch (error) {
     if (error instanceof AccountDeletionError) throw error;
     return await fail("ACCOUNT_DELETION_FAILED");
+  }
+
+  // 3. The account no longer exists: files are removed after the commit. A failure here never
+  //    reports the account as active; the items stay queued for the cleanup retry.
+  const cleanup = await cleanupQueuedFiles(requestId, deps).catch(() => ({
+    removed: 0,
+    failed: 1,
+  }));
+  deps.log("completed", {
+    requestId,
+    filesRemoved: cleanup.removed,
+    filesPending: cleanup.failed > 0,
+  });
+  return { deleted: true };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Billing confirmation (AbacatePay)
+
+export interface BillingClearance {
+  resolved: string[];
+  checkouts_resolved: string[];
+  dev_mode: boolean;
+  cancelled: number;
+  already_cancelled: number;
+}
+
+type Clearance =
+  | { ok: true; summary: BillingClearance }
+  | { ok: false; code: AccountDeletionErrorCode };
+
+/**
+ * Confirms with AbacatePay that no charge can happen after the deletion. Fail closed: any read
+ * failure or state that cannot be confirmed stops the deletion. Only a subscription of THIS teacher
+ * (its id comes from Bloom's own record) is cancelled; checkouts are never cancelled or refunded.
+ */
+export async function clearBilling(
+  rows: BillingRow[],
+  deps: Pick<AccountDeletionDeps, "billingConfig" | "cancelAtProvider" | "gateway">,
+): Promise<Clearance> {
+  const config = deps.billingConfig();
+  const devMode = config?.devMode ?? false;
+  const summary: BillingClearance = {
+    resolved: [],
+    checkouts_resolved: [],
+    dev_mode: devMode,
+    cancelled: 0,
+    already_cancelled: 0,
+  };
+  const stop = (code: AccountDeletionErrorCode): Clearance => ({ ok: false, code });
+  for (const row of rows) {
+    const live = canStillCharge(row);
+    if (!live && !isOpenCheckout(row)) continue;
+    if (row.devMode !== devMode) {
+      // a production row can only be checked with the production key
+      if (!row.devMode) return stop("BILLING_OTHER_ENVIRONMENT");
+      continue; // Modo Teste row seen from production: never charges real money
+    }
+    if (!config) return stop("BILLING_UNAVAILABLE");
+    const gateway = deps.gateway(config);
+    const sameEnvironment = (value: boolean | null) => value === null || value === devMode;
+    try {
+      if (live) {
+        const id = row.providerSubscriptionId!;
+        const before = await gateway.getSubscription(id);
+        if (before === "not_found" || !sameEnvironment(before.devMode))
+          return stop("BILLING_CANCEL_UNCONFIRMED");
+        if (isCancelledAtGateway(before)) {
+          summary.already_cancelled += 1;
+          summary.resolved.push(row.id);
+          continue;
+        }
+        const result = await deps.cancelAtProvider(id, config);
+        if (!result.ok && !result.alreadyInactive) return stop("BILLING_CANCEL_FAILED");
+        const after = await gateway.getSubscription(id);
+        if (after === "not_found" || !isCancelledAtGateway(after))
+          return stop("BILLING_CANCEL_UNCONFIRMED");
+        summary.cancelled += 1;
+        summary.resolved.push(row.id);
+        continue;
+      }
+      // open checkout: only a checkout AbacatePay reports as closed (and with no live
+      // subscription created from it) is resolved — its age never decides
+      const checkoutId = row.providerCheckoutId;
+      if (!checkoutId) return stop("BILLING_CHECKOUT_UNCONFIRMED");
+      const subscriptions = await gateway.listCheckoutSubscriptions(checkoutId);
+      const checkout = await gateway.getCheckout(checkoutId);
+      if (!checkout || !sameEnvironment(checkout.devMode))
+        return stop("BILLING_CHECKOUT_UNCONFIRMED");
+      if (checkout.status === "PENDING") return stop("BILLING_CHECKOUT_PENDING");
+      if (subscriptions.length > 0) {
+        // paid at the gateway but not registered in Bloom yet: wait for the confirmation
+        if (!subscriptions.every(isCancelledAtGateway)) return stop("BILLING_CHECKOUT_PENDING");
+      } else if (!CLOSED_CHECKOUT_STATUSES.includes(checkout.status)) {
+        return stop("BILLING_CHECKOUT_UNCONFIRMED");
+      }
+      summary.checkouts_resolved.push(row.id);
+    } catch {
+      return stop("BILLING_STATUS_UNAVAILABLE");
+    }
+  }
+  return { ok: true, summary };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Storage cleanup after the commit (recoverable queue)
+
+type QueuedFile = { request_id: string; bucket_id: string; name: string };
+
+/**
+ * Removes queued files of deleted accounts (one request, or every pending one when null). Each
+ * successful batch is removed from the queue; a failed batch stays queued with its error code.
+ * Removing a file that is already gone succeeds, so retries are idempotent.
+ */
+export async function cleanupQueuedFiles(
+  requestId: string | null,
+  deps: Pick<AccountDeletionDeps, "rpc" | "removeFiles" | "log">,
+  limit = 1000,
+): Promise<{ removed: number; failed: number }> {
+  const listed = await deps.rpc("account_deletion_storage_pending", {
+    p_request: requestId,
+    p_limit: limit,
+  });
+  if (listed.error) throw new AccountDeletionError("ACCOUNT_DELETION_FAILED");
+  const groups = new Map<string, QueuedFile[]>();
+  for (const item of (listed.data ?? []) as QueuedFile[]) {
+    const key = `${item.request_id}\u0000${item.bucket_id}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  let removed = 0;
+  let failed = 0;
+  for (const items of groups.values()) {
+    const { request_id: request, bucket_id: bucket } = items[0];
+    for (let i = 0; i < items.length; i += STORAGE_CHUNK) {
+      const names = items.slice(i, i + STORAGE_CHUNK).map((item) => item.name);
+      const ok = await deps.removeFiles(bucket, names).catch(() => false);
+      const done = await deps.rpc("account_deletion_storage_done", {
+        p_request: request,
+        p_bucket: bucket,
+        p_names: names,
+        p_error: ok ? null : "STORAGE_REMOVE_FAILED",
+      });
+      if (ok && !done.error) removed += names.length;
+      else failed += names.length;
+    }
+  }
+  if (failed) deps.log("storage cleanup pending", { requestId, failed });
+  return { removed, failed };
+}
+
+/**
+ * Retry endpoint for the cleanup queue: GET with `Authorization: Bearer <CRON_SECRET>`. Inert (503)
+ * without a CRON_SECRET of 32+ characters or the service configuration; counts only in the reply.
+ */
+export async function handleAccountDeletionCleanupCron(
+  request: Request,
+  overrides: Partial<AccountDeletionDeps> & { cronSecret?: string | null } = {},
+): Promise<Response> {
+  const json = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
+  const { cronSecret: secretOverride, ...depOverrides } = overrides;
+  const cronSecret = "cronSecret" in overrides ? secretOverride : process.env.CRON_SECRET?.trim();
+  if (!cronSecret || cronSecret.length < MIN_CRON_SECRET_LENGTH)
+    return json(503, { error: "not_configured" });
+  const { safeEqual } = await import("../billing/abacatepay-webhook");
+  if (!safeEqual(request.headers.get("authorization") ?? "", `Bearer ${cronSecret}`))
+    return json(401, { error: "unauthorized" });
+  let deps: AccountDeletionDeps;
+  try {
+    deps = resolve(depOverrides);
+  } catch {
+    return json(503, { error: "not_configured" });
+  }
+  try {
+    const result = await cleanupQueuedFiles(null, deps);
+    return json(result.failed ? 500 : 200, result);
+  } catch {
+    return json(500, { error: "cleanup_failed" });
   }
 }
