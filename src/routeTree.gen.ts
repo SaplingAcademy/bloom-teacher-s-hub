@@ -47,6 +47,7 @@ import { Route as AppWorkspaceProjectsRouteImport } from './routes/_app.workspac
 import { Route as AlunoPortalIndexRouteImport } from './routes/aluno._portal.index'
 import { Route as AlunoPortalBibliotecaRouteImport } from './routes/aluno._portal.biblioteca'
 import { Route as AlunoPortalProgressoRouteImport } from './routes/aluno._portal.progresso'
+import { Route as ApiCronAccountDeletionCleanupRouteImport } from './routes/api.cron.account-deletion-cleanup'
 import { Route as ApiCronBillingReconcileRouteImport } from './routes/api.cron.billing-reconcile'
 import { Route as ApiWebhooksAbacatepayRouteImport } from './routes/api.webhooks.abacatepay'
 import { Route as AppAcademyCourseCourseIdRouteImport } from './routes/_app.academy_.course.$courseId'
@@ -251,6 +252,12 @@ const AlunoPortalProgressoRoute = AlunoPortalProgressoRouteImport.update({
   path: '/progresso',
   getParentRoute: () => AlunoPortalRoute,
 } as any)
+const ApiCronAccountDeletionCleanupRoute =
+  ApiCronAccountDeletionCleanupRouteImport.update({
+    id: '/api/cron/account-deletion-cleanup',
+    path: '/api/cron/account-deletion-cleanup',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiCronBillingReconcileRoute = ApiCronBillingReconcileRouteImport.update({
   id: '/api/cron/billing-reconcile',
   path: '/api/cron/billing-reconcile',
@@ -365,6 +372,7 @@ export interface FileRoutesByFullPath {
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
   '/aluno/biblioteca': typeof AlunoPortalBibliotecaRoute
   '/aluno/progresso': typeof AlunoPortalProgressoRoute
+  '/api/cron/account-deletion-cleanup': typeof ApiCronAccountDeletionCleanupRoute
   '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace/': typeof AppWorkspaceIndexRoute
@@ -416,6 +424,7 @@ export interface FileRoutesByTo {
   '/workspace/projects': typeof AppWorkspaceProjectsRoute
   '/aluno/biblioteca': typeof AlunoPortalBibliotecaRoute
   '/aluno/progresso': typeof AlunoPortalProgressoRoute
+  '/api/cron/account-deletion-cleanup': typeof ApiCronAccountDeletionCleanupRoute
   '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/workspace': typeof AppWorkspaceIndexRoute
@@ -471,6 +480,7 @@ export interface FileRoutesById {
   '/_app/workspace/projects': typeof AppWorkspaceProjectsRoute
   '/aluno/_portal/biblioteca': typeof AlunoPortalBibliotecaRoute
   '/aluno/_portal/progresso': typeof AlunoPortalProgressoRoute
+  '/api/cron/account-deletion-cleanup': typeof ApiCronAccountDeletionCleanupRoute
   '/api/cron/billing-reconcile': typeof ApiCronBillingReconcileRoute
   '/api/webhooks/abacatepay': typeof ApiWebhooksAbacatepayRoute
   '/_app/workspace/': typeof AppWorkspaceIndexRoute
@@ -526,6 +536,7 @@ export interface FileRouteTypes {
     | '/workspace/projects'
     | '/aluno/biblioteca'
     | '/aluno/progresso'
+    | '/api/cron/account-deletion-cleanup'
     | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
     | '/workspace/'
@@ -577,6 +588,7 @@ export interface FileRouteTypes {
     | '/workspace/projects'
     | '/aluno/biblioteca'
     | '/aluno/progresso'
+    | '/api/cron/account-deletion-cleanup'
     | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
     | '/workspace'
@@ -631,6 +643,7 @@ export interface FileRouteTypes {
     | '/_app/workspace/projects'
     | '/aluno/_portal/biblioteca'
     | '/aluno/_portal/progresso'
+    | '/api/cron/account-deletion-cleanup'
     | '/api/cron/billing-reconcile'
     | '/api/webhooks/abacatepay'
     | '/_app/workspace/'
@@ -659,6 +672,7 @@ export interface RootRouteChildren {
   AlunoPortalRoute: typeof AlunoPortalRouteWithChildren
   AlunoAtivarRoute: typeof AlunoAtivarRoute
   AlunoEntrarRoute: typeof AlunoEntrarRoute
+  ApiCronAccountDeletionCleanupRoute: typeof ApiCronAccountDeletionCleanupRoute
   ApiCronBillingReconcileRoute: typeof ApiCronBillingReconcileRoute
   ApiWebhooksAbacatepayRoute: typeof ApiWebhooksAbacatepayRoute
 }
@@ -931,6 +945,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AlunoPortalProgressoRouteImport
       parentRoute: typeof AlunoPortalRoute
     }
+    '/api/cron/account-deletion-cleanup': {
+      id: '/api/cron/account-deletion-cleanup'
+      path: '/api/cron/account-deletion-cleanup'
+      fullPath: '/api/cron/account-deletion-cleanup'
+      preLoaderRoute: typeof ApiCronAccountDeletionCleanupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/billing-reconcile': {
       id: '/api/cron/billing-reconcile'
       path: '/api/cron/billing-reconcile'
@@ -1153,6 +1174,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlunoPortalRoute: AlunoPortalRouteWithChildren,
   AlunoAtivarRoute: AlunoAtivarRoute,
   AlunoEntrarRoute: AlunoEntrarRoute,
+  ApiCronAccountDeletionCleanupRoute: ApiCronAccountDeletionCleanupRoute,
   ApiCronBillingReconcileRoute: ApiCronBillingReconcileRoute,
   ApiWebhooksAbacatepayRoute: ApiWebhooksAbacatepayRoute,
 }

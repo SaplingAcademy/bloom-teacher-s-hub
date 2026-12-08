@@ -42,6 +42,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/bloom/PageHeader";
+import { AccountSecurityCard } from "@/components/account/AccountSecurityCard";
+import { DangerZoneCard } from "@/components/account/DangerZoneCard";
 import {
   Dialog,
   DialogContent,
@@ -719,6 +721,10 @@ function ProfilePage() {
           </div>
         )}
       </div>
+
+      {/* ACCOUNT: security (change password) and danger zone (delete account) */}
+      <AccountSecurityCard />
+      <DangerZoneCard />
 
       {/* EDIT PROFILE MODAL */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>

@@ -608,6 +608,13 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
   },
 };
 
+/**
+ * The same POST /subscriptions/cancel used by the teacher cancellation, reused by the account
+ * deletion (src/lib/account/account-deletion.server.ts); no rule of its own.
+ */
+export const cancelSubscriptionAtProvider: CheckoutDeps["cancelAtProvider"] = (id, config) =>
+  defaultDeps.cancelAtProvider(id, config);
+
 function resolveDeps(overrides: Partial<CheckoutDeps>): CheckoutDeps {
   return {
     ...defaultDeps,
