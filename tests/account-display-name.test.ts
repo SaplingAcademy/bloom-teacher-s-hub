@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { profileDisplayName, resolveAccountDisplayName, resolveTeacherName } from "../src/lib/teacher-name";
+import {
+  profileDisplayName,
+  resolveAccountDisplayName,
+  resolveTeacherName,
+} from "../src/lib/teacher-name";
 
 const user = { email: "mariana.albuquerque@escola.com", user_metadata: {} };
 
@@ -19,9 +23,19 @@ describe("sidebar account display name", () => {
   });
 
   it("without a saved name, falls back to the existing Auth-metadata rule, else null", () => {
-    expect(resolveAccountDisplayName({ full_name: null }, { email: "x@y.com", user_metadata: { full_name: "Carla Dias" } })).toBe("Carla Dias");
+    expect(
+      resolveAccountDisplayName(
+        { full_name: null },
+        { email: "x@y.com", user_metadata: { full_name: "Carla Dias" } },
+      ),
+    ).toBe("Carla Dias");
     // Metadata derived from the e-mail is still filtered.
-    expect(resolveAccountDisplayName({ full_name: null }, { email: "carla@y.com", user_metadata: { full_name: "carla" } })).toBeNull();
+    expect(
+      resolveAccountDisplayName(
+        { full_name: null },
+        { email: "carla@y.com", user_metadata: { full_name: "carla" } },
+      ),
+    ).toBeNull();
     expect(resolveAccountDisplayName(null, { email: "x@y.com" })).toBeNull();
   });
 });
