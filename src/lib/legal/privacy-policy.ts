@@ -1,8 +1,8 @@
 /**
- * Política de Privacidade da Bloom — MINUTA EM REVISÃO. Redigida exclusivamente a partir dos fluxos
+ * Política de Privacidade da Bloom — versão 2026-12-08, publicada em 08/12/2026. Redigida exclusivamente a partir dos fluxos
  * de dados existentes no código (Supabase Auth/DB/Storage com região a confirmar no painel, Vercel em iad1/EUA, Cloudflare
  * Turnstile, login com Google, AbacatePay, e-mails transacionais pelo Resend, Bloom Student
- * desativado por padrão, sem analytics/anúncios/IA). A data de publicação ("[A DEFINIR: data de publicação]") é preenchida na aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
+ * desativado por padrão, sem analytics/anúncios/IA). Aprovada pela responsável (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_PRIVACY_VERSION (src/lib/legal-documents.ts) e
  * public.legal_settings.privacy_version juntos.
  */
@@ -10,7 +10,7 @@ import type { LegalDocument } from "./types";
 
 export const PRIVACY_POLICY: LegalDocument = {
   title: "Política de Privacidade da Bloom",
-  updatedAt: "Minuta em revisão — não vigente. Última atualização: [A DEFINIR: data de publicação]",
+  updatedAt: "Vigente a partir de 08/12/2026. Última atualização: 08/12/2026",
   sections: [
     {
       heading: "1. Quem somos",

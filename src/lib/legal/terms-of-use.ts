@@ -1,8 +1,7 @@
 /**
- * Termos de Uso da Bloom — MINUTA EM REVISÃO (texto fornecido pela responsável, ajustado à operação
+ * Termos de Uso da Bloom — versão 2026-12-08, publicada em 08/12/2026 (texto fornecido pela responsável, ajustado à operação
  * real: gateway AbacatePay, Bloom Pro R$ 89/mês no cartão, 4 dias de teste com cartão obrigatório,
- * cancelamento pela página Assinatura). A data de publicação ("[A DEFINIR: data de publicação]") é preenchida
- * na aprovação (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
+ * cancelamento pela página Assinatura). Aprovada pela responsável (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_TERMS_VERSION (src/lib/legal-documents.ts) e
  * public.legal_settings.terms_version juntos: o aceite anterior deixa de valer para a nova versão.
  */
@@ -10,7 +9,7 @@ import type { LegalDocument } from "./types";
 
 export const TERMS_OF_USE: LegalDocument = {
   title: "Termos de Uso da Bloom",
-  updatedAt: "Minuta em revisão — não vigente. Última atualização: [A DEFINIR: data de publicação]",
+  updatedAt: "Vigente a partir de 08/12/2026. Última atualização: 08/12/2026",
   sections: [
     {
       heading: "1. Quem somos e aceitação dos termos",

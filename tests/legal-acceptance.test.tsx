@@ -103,7 +103,8 @@ describe("legal documents", () => {
     expect(privacy).toContain("AbacatePay");
     expect(privacy).toContain("LGPD");
     for (const doc of [TERMS_OF_USE, PRIVACY_POLICY]) {
-      expect(doc.updatedAt).toMatch(/^Minuta em revisão — não vigente/);
+      expect(doc.updatedAt).toBe("Vigente a partir de 08/12/2026. Última atualização: 08/12/2026");
+      expect(JSON.stringify(doc)).not.toMatch(/\[A DEFINIR|Minuta|MINUTA/);
       const body = JSON.stringify(doc.sections);
       expect(body).toContain("Cambé/PR");
       expect(body).toContain("contato.bloomtool@gmail.com");
