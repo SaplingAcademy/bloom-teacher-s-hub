@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAllowedWithoutSubscription,
   isGateNotDeployed,
   isSubscriptionRoute,
   parseAccessGate,
@@ -34,6 +35,14 @@ describe("app access gate (card free trial)", () => {
     expect(isSubscriptionRoute("/assinatura/retorno")).toBe(true);
     expect(isSubscriptionRoute("/assinaturas-falsas")).toBe(false);
     expect(isSubscriptionRoute("/")).toBe(false);
+  });
+
+  it("lets a blocked teacher open only the subscription pages and Meu Perfil", () => {
+    expect(isAllowedWithoutSubscription("/assinatura")).toBe(true);
+    expect(isAllowedWithoutSubscription("/assinatura/retorno")).toBe(true);
+    expect(isAllowedWithoutSubscription("/profile")).toBe(true);
+    for (const path of ["/", "/students", "/calendar", "/finance", "/profiles", "/profile-x"])
+      expect(isAllowedWithoutSubscription(path)).toBe(false);
   });
 
   it("counts the trial days left", () => {
