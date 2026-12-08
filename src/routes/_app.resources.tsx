@@ -38,6 +38,7 @@ import {
   X,
   Lock,
   ReceiptText,
+  Gamepad2,
 } from "lucide-react";
 import { PageHeader } from "@/components/bloom/PageHeader";
 import { InfoTooltip } from "@/components/bloom/InfoTooltip";
@@ -613,6 +614,18 @@ function ResourcesPage() {
                 )] : card;
               })}
             </div>
+            {/* Interactive games builder (/jogos): teacher-owned games under RLS, separate from Bloom Student. */}
+            <Link to="/jogos" data-testid="resources-games-shortcut"
+              className="group flex items-center gap-4 rounded-[20px] border border-border/80 bg-card p-4 transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <Gamepad2 className="h-6 w-6" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-display text-sm font-bold sm:text-base">{translate("interactiveGames.shortcut.title")}</span>
+                <span className="block text-xs text-muted-foreground sm:text-[13px]">{translate("interactiveGames.shortcut.description")}</span>
+              </span>
+              <span className="hidden shrink-0 text-[13px] font-semibold text-primary sm:block">{translate("interactiveGames.shortcut.open")} →</span>
+            </Link>
           </div>
 
           {/* SECTION 2: ADMINISTRATIVE RESOURCES */}
