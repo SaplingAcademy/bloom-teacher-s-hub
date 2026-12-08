@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   signOut: vi.fn(),
   navigate: vi.fn(),
   preview: vi.fn(),
+  exportRun: vi.fn(),
   del: vi.fn(),
   signIn: vi.fn(),
   updateUser: vi.fn(),
@@ -84,6 +85,14 @@ const click = async (el: Element | null | undefined) => {
 };
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+const exporter = { status: "idle" as const, progress: 0, run: m.exportRun };
+const danger = () => createElement(DangerZoneCard, { exporter });
+const dialog = () => document.querySelector('[role="dialog"]');
+/** The submit button inside the window (the card's opener has the same label). */
+const submitButton = () =>
+  [...(dialog()?.querySelectorAll("button") ?? [])].find((b) =>
+    b.textContent?.includes("Excluir minha conta"),
+  ) as HTMLButtonElement;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -146,24 +155,34 @@ describe("Segurança → Alterar senha", () => {
 });
 
 describe("Zona de perigo → Excluir minha conta", () => {
-  it("shows the subscription state; 'Manter minha conta' cancels without deleting", async () => {
+  it("compact window: privacy link, export link and 'Cancelar' closes without deleting", async () => {
     m.user = emailUser;
-    await render(createElement(DangerZoneCard));
+    m.exportRun.mockReset();
+    await render(danger());
     await click(button("Excluir minha conta"));
-    expect(document.body.textContent).toContain("Tem certeza de que deseja excluir sua conta?");
-    expect(document.querySelector('[data-testid="subscription-state"]')?.textContent).toContain(
-      "será cancelada na AbacatePay",
-    );
-    await click(button("Manter minha conta"));
-    expect(document.body.textContent).not.toContain("Tem certeza de que deseja excluir sua conta?");
+    const text = dialog()?.textContent ?? "";
+    expect(text).toContain("Excluir minha conta?");
+    expect(text).toContain("Esta ação é permanente. Sua conta e seus dados serão excluídos");
+    expect(text).not.toContain("Será excluído");
+    expect(text).not.toContain("obrigação legal");
+    expect(text).not.toContain("AbacatePay");
+    const privacy = dialog()?.querySelector<HTMLAnchorElement>('a[href="/privacidade"]');
+    expect(privacy?.textContent).toBe("Política de Privacidade");
+    expect(privacy?.target).toBe("_blank");
+    await click(button("Exporte seus dados antes de excluir."));
+    expect(m.exportRun).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeTruthy(); // the window stays open (context kept)
+    expect(m.preview).not.toHaveBeenCalled();
+    await click(button("Cancelar"));
+    expect(dialog()).toBeNull();
     expect(m.del).not.toHaveBeenCalled();
   });
 
   it("requires the checkbox, the typed word and the password; re-verifies before deleting", async () => {
     m.user = emailUser;
-    await render(createElement(DangerZoneCard));
+    await render(danger());
     await click(button("Excluir minha conta"));
-    const del = () => button("Excluir conta permanentemente") as HTMLButtonElement;
+    const del = submitButton;
     expect(del().disabled).toBe(true);
     await click(document.querySelector("#delete-understand"));
     type("#delete-confirm-word", "excluir");
@@ -180,12 +199,12 @@ describe("Zona de perigo → Excluir minha conta", () => {
   it("AbacatePay failure keeps the account and explains it", async () => {
     m.user = emailUser;
     m.del.mockRejectedValue(new Error("BILLING_CANCEL_FAILED"));
-    await render(createElement(DangerZoneCard));
+    await render(danger());
     await click(button("Excluir minha conta"));
     await click(document.querySelector("#delete-understand"));
     type("#delete-confirm-word", "EXCLUIR");
     type("#delete-password", "Senha@123");
-    await click(button("Excluir conta permanentemente"));
+    await click(submitButton());
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("Nada foi excluído");
     expect(m.signOut).not.toHaveBeenCalled();
   });
@@ -193,11 +212,11 @@ describe("Zona de perigo → Excluir minha conta", () => {
   it("Google-only account without a recent sign-in must sign in again with Google", async () => {
     m.user = googleUser;
     m.session = { access_token: "x.e30.s" };
-    await render(createElement(DangerZoneCard));
+    await render(danger());
     await click(button("Excluir minha conta"));
     expect(button("Entrar novamente com o Google")).toBeTruthy();
     await click(document.querySelector("#delete-understand"));
     type("#delete-confirm-word", "EXCLUIR");
-    expect((button("Excluir conta permanentemente") as HTMLButtonElement).disabled).toBe(true);
+    expect(submitButton().disabled).toBe(true);
   });
 });
