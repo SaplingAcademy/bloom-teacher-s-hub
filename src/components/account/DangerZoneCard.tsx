@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,8 +21,13 @@ import { readTurnstileSiteKey } from "@/lib/turnstile";
 import { markOAuthPending, oauthRedirectUrl, clearOAuthPending } from "@/lib/oauth-callback";
 import { hasPasswordLogin, isRecentAuthentication } from "@/lib/account/account-security";
 import { reverifyPassword } from "@/lib/account/change-password";
-import { deleteMyAccount, getAccountDeletionPreview } from "@/lib/account/account.functions";
+import { deleteMyAccount } from "@/lib/account/account.functions";
+import { LEGAL_PRIVACY_PATH } from "@/lib/legal-documents";
+import type { useDataExport } from "@/hooks/use-data-export";
 import { AccountTurnstile } from "./AccountTurnstile";
+import { DataExportStatusText } from "./DataExportCard";
+
+type DataExporter = ReturnType<typeof useDataExport>;
 
 const K = "accountSettings";
 const KNOWN_ERRORS = new Set([
@@ -49,7 +53,7 @@ export function deletionErrorKey(error: unknown): string {
 }
 
 /** "Zona de perigo" → Excluir minha conta (confirmation window, reauthentication, server deletion). */
-export function DangerZoneCard() {
+export function DangerZoneCard({ exporter }: { exporter: DataExporter }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   return (
@@ -78,12 +82,18 @@ export function DangerZoneCard() {
           {t(`${K}.deleteAccount`)}
         </button>
       </div>
-      {open && <DeleteAccountDialog onClose={() => setOpen(false)} />}
+      {open && <DeleteAccountDialog exporter={exporter} onClose={() => setOpen(false)} />}
     </section>
   );
 }
 
-function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
+function DeleteAccountDialog({
+  exporter,
+  onClose,
+}: {
+  exporter: DataExporter;
+  onClose: () => void;
+}) {
   const { t, lang } = useLanguage();
   const { user, session, signOut } = useAuth();
   const navigate = useNavigate();
@@ -98,14 +108,6 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [needsReauth, setNeedsReauth] = useState(false);
-  const preview = useQuery({
-    queryKey: ["account-deletion-preview", user?.id],
-    queryFn: () => getAccountDeletionPreview(),
-    enabled: Boolean(user),
-    retry: false,
-    staleTime: 0,
-  });
-
   // Google-only accounts confirm by signing in again (fresh `amr` in the session token).
   const googleFresh =
     !hasPassword &&
@@ -116,23 +118,8 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
 
   const word = t(`${K}.confirmWord`);
   const confirmed = typed.trim().toUpperCase() === word;
-  const checkoutPending = preview.data?.checkoutPending === true;
   const canSubmit =
-    understood &&
-    confirmed &&
-    !busy &&
-    (hasPassword ? password.length > 0 : googleFresh);
-
-  const subscriptionText = preview.isPending
-    ? t(`${K}.subscriptionChecking`)
-    : preview.isError
-      ? t(`${K}.subscriptionUnknown`)
-      : {
-          none: t(`${K}.subscriptionNone`),
-          trial: t(`${K}.subscriptionTrial`),
-          active: t(`${K}.subscriptionActive`),
-          cancel_pending: t(`${K}.subscriptionCancelPending`),
-        }[preview.data.state];
+    understood && confirmed && !busy && (hasPassword ? password.length > 0 : googleFresh);
 
   const reauthWithGoogle = async () => {
     markOAuthPending(sessionStorage);
@@ -175,7 +162,6 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
       const key = deletionErrorKey(err);
       if (key.endsWith("ACCOUNT_DELETION_REAUTH_REQUIRED") && !hasPassword) setNeedsReauth(true);
       setError(t(key));
-      void preview.refetch();
     } finally {
       if (hasPassword) turnstile.reset();
       setBusy(false);
@@ -184,43 +170,38 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl sm:max-w-lg">
-        <DialogHeader className="space-y-2 text-left">
-          <DialogTitle className="font-display text-xl font-extrabold text-foreground">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] gap-4 overflow-y-auto rounded-2xl p-5 sm:max-w-md">
+        <DialogHeader className="space-y-1.5 text-left">
+          <DialogTitle className="font-display text-lg font-extrabold text-foreground">
             {t(`${K}.dialogTitle`)}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {t(`${K}.dialogBody`)}
+            {t(`${K}.dialogBodyBefore`)}
+            <a
+              href={LEGAL_PRIVACY_PATH}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-foreground underline underline-offset-2 hover:text-primary"
+            >
+              {t(`${K}.dialogPrivacyLink`)}
+            </a>
+            {t(`${K}.dialogBodyAfter`)}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 text-sm">
-          <p className="text-muted-foreground">{t(`${K}.dialogSubscriptionBody`)}</p>
-          <p
-            role="status"
-            data-testid="subscription-state"
-            className="rounded-xl bg-secondary/40 p-3 font-semibold text-foreground"
-          >
-            {subscriptionText}
-          </p>
-          {checkoutPending && (
-            <p
-              role="alert"
-              className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900"
+        <div className="space-y-3 text-sm">
+          <p className="text-xs text-muted-foreground">
+            {t(`${K}.exportPrompt`)}{" "}
+            <button
+              type="button"
+              onClick={() => void exporter.run()}
+              disabled={exporter.status === "running" || busy}
+              className="font-semibold text-primary underline underline-offset-2 hover:text-primary/80 disabled:cursor-wait disabled:opacity-60"
             >
-              {t(`${K}.checkoutPendingNotice`)}
-            </p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-border p-3">
-              <p className="text-xs font-bold text-foreground">{t(`${K}.deletedDataTitle`)}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{t(`${K}.deletedData`)}</p>
-            </div>
-            <div className="rounded-xl border border-border p-3">
-              <p className="text-xs font-bold text-foreground">{t(`${K}.retainedDataTitle`)}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{t(`${K}.retainedData`)}</p>
-            </div>
-          </div>
+              {t(`${K}.exportLink`)}
+            </button>
+          </p>
+          <DataExportStatusText exporter={exporter} className="text-xs" />
 
           <div className="flex items-start gap-3">
             <Checkbox
@@ -235,7 +216,7 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
             </label>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <Label htmlFor="delete-confirm-word" className="text-xs font-semibold">
               {t(`${K}.confirmLabel`)}
             </Label>
@@ -292,14 +273,14 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:space-x-0">
           <button
             type="button"
             onClick={onClose}
             disabled={busy}
             className="inline-flex h-10 items-center justify-center rounded-xl bg-[#163020] px-4 text-sm font-bold text-white hover:bg-emerald-950 disabled:opacity-50"
           >
-            {t(`${K}.keepAccount`)}
+            {t(`${K}.cancel`)}
           </button>
           <button
             type="button"
