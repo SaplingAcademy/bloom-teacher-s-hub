@@ -203,7 +203,10 @@ select pg_temp.expect(pg_temp.fail_detail($$insert into public.interactive_games
   like '23514 GAME_INVALID%', 'Jogo vazio não vira pronto nem compartilhado contornando o editor');
 select pg_temp.expect(pg_temp.fail_detail($$insert into public.interactive_games (kind, title, status, content) values ('crossword', 'grade falsa', 'ready',
   '{"entries":[{"id":"a","answer":"cat","clue":"x"},{"id":"b","answer":"dog","clue":"y"}],"layout":{"rows":3,"cols":3,"placements":[{"id":"a","row":0,"col":0,"dir":"across","number":1},{"id":"b","row":2,"col":0,"dir":"across","number":2}]}}')$$)
-  = '23514 GAME_INVALID crosswordLayout', 'Cruzadinha com palavras soltas (sem cruzamento) recusada no servidor');
+  = 'executou', 'Cruzadinha com palavras separadas (sem cruzamento) aceita como pronta no servidor');
+select pg_temp.expect(pg_temp.fail_detail($$insert into public.interactive_games (kind, title, status, content) values ('crossword', 'grade sobreposta', 'ready',
+  '{"entries":[{"id":"a","answer":"cat","clue":"x"},{"id":"b","answer":"dog","clue":"y"}],"layout":{"rows":3,"cols":3,"placements":[{"id":"a","row":0,"col":0,"dir":"across","number":1},{"id":"b","row":0,"col":2,"dir":"down","number":2}]}}')$$)
+  = '23514 GAME_INVALID crosswordLayout', 'Cruzadinha com letras diferentes na mesma casa recusada no servidor');
 \o /dev/null
 insert into public.interactive_games (kind, title, status, content) values ('quiz', 'Rascunho incompleto', 'draft', '{"questions":[{"id":"q1","prompt":"","options":[]}]}');
 \o

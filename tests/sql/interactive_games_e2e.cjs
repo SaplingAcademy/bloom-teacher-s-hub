@@ -427,12 +427,14 @@ const PLAYS = {
         await input.fill(text[i] ?? "");
       }
     };
+    check(layout.placements.length === entries.length, "nem todas as palavras estão na grade");
+    check((await page.getByText("Penugem").count()) > 0, "pista da palavra isolada ausente");
     const [first, ...rest] = layout.placements;
     // round 1: one wrong word → Verificar shows the count, never the solutions
     await write(first, entries.find((e) => e.id === first.id).answer.toUpperCase());
     for (const p of rest) await write(p, "ZZZZZZZ");
     await ui.press("Verificar");
-    await ui.see("/ 3");
+    await ui.see(`/ ${entries.length}`);
     for (const p of rest) {
       const [r, c] = cellsOf(p).find(
         ([rr, cc]) => !cellsOf(first).some(([fr, fc]) => fr === rr && fc === cc),
@@ -442,14 +444,14 @@ const PLAYS = {
     // correct everything → completion
     for (const p of rest) await write(p, entries.find((e) => e.id === p.id).answer.toUpperCase());
     await ui.press("Verificar");
-    await ui.score(3, 3);
+    await ui.score(entries.length, entries.length);
     await ui.restart();
     check((await cell(first.row, first.col).inputValue()) === "", "reinício não limpou a grade");
     // round 2: give up → answers revealed, play ends
     await ui.press("Verificar");
     await ui.press("Mostrar respostas");
     await ui.see("Respostas reveladas");
-    await ui.score(0, 3);
+    await ui.score(0, entries.length);
     const solved = entries.find((e) => e.id === first.id).answer.toUpperCase()[0];
     check(
       (await cell(first.row, first.col).inputValue()) === solved,

@@ -36,7 +36,9 @@ for f in \
   "$M/20261207120000_subscription_write_gate_manual.sql" \
   "$M/20261208120000_bloom_student_portal_manual.sql" \
   "$M/20261219120000_interactive_games_manual.sql" \
-  "$M/20261219120000_interactive_games_manual.sql"; do
+  "$M/20261219120000_interactive_games_manual.sql" \
+  "$M/20261220120000_interactive_games_crossword_islands_manual.sql" \
+  "$M/20261220120000_interactive_games_crossword_islands_manual.sql"; do
   psql_file "$f" >/dev/null 2>"$WORK/err" || { echo "ERRO ao aplicar $(basename "$f")"; cat "$WORK/err"; exit 1; }
 done
 
@@ -49,6 +51,15 @@ OUT="$WORK/out"
   "${RUN_AS[@]}" "$BIN/psql" -X -q -h "$WORK" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 \
     -v fixtures="$WORK/fixtures.sql" -f "$T/interactive_games.test.sql"
   psql_file "$M/20261219120000_interactive_games_verify.sql" | sed 's/^/VERIFY /'
+  psql_file "$M/20261220120000_interactive_games_crossword_islands_verify.sql" | sed 's/^/VERIFY /'
+  psql_file "$M/20261220120000_interactive_games_crossword_islands_rollback.sql" >/dev/null 2>&1
+  psql_file "$M/20261220120000_interactive_games_crossword_islands_rollback.sql" >/dev/null 2>&1
+  "${RUN_AS[@]}" "$BIN/psql" -X -q -t -h "$WORK" -p "$PORT" -U postgres -d postgres -c \
+    "select case when not public.interactive_game_crossword_ok(
+                   '[{\"id\":\"a\",\"answer\":\"cat\"},{\"id\":\"b\",\"answer\":\"dog\"}]',
+                   '{\"rows\":3,\"cols\":3,\"placements\":[{\"id\":\"a\",\"row\":0,\"col\":0,\"dir\":\"across\",\"number\":1},{\"id\":\"b\",\"row\":2,\"col\":0,\"dir\":\"across\",\"number\":2}]}')
+             then 'OK    Rollback das ilhas volta a exigir palavras ligadas'
+             else 'FAIL  Rollback das ilhas' end"
   psql_file "$M/20261219120000_interactive_games_rollback.sql" >/dev/null 2>&1
   psql_file "$M/20261219120000_interactive_games_rollback.sql" >/dev/null 2>&1
   "${RUN_AS[@]}" "$BIN/psql" -X -q -t -h "$WORK" -p "$PORT" -U postgres -d postgres -c \

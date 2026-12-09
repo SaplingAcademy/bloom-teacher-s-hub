@@ -1,9 +1,12 @@
 /**
- * Crossword generator: every word after the first must CROSS an already placed word on a shared
- * letter; words never touch side by side (no accidental words), never overlap in the same
- * direction and always have empty cells before/after. Bounded work: a fixed number of attempts
- * over shuffled orders, each one O(words² × letters²). A layout that does not place every word is
- * reported as failure (the editor lists the words that do not cross), never "stacked" words.
+ * Crossword generator: words are placed crossing an already placed word on a shared letter
+ * whenever possible; words never touch side by side (no accidental words), never overlap in the
+ * same direction and always have empty cells before/after. A word that cannot cross any placed
+ * word becomes a separate "island": it goes into the free spot that keeps the whole grid smallest
+ * and closest to square, with a one-cell empty margin all around (so it never touches other
+ * words), and later words may still cross it. Every word is always placed; among a fixed number
+ * of attempts over shuffled orders the layout with the fewest islands, then the smallest area,
+ * wins.
  */
 import { letterList } from "./text";
 import { seededRng, shuffle, type Rng } from "./random";
@@ -56,6 +59,44 @@ class Grid {
     return crossings;
   }
 
+  /** True when the word and the ring of cells around it (diagonals included) are all empty. */
+  free(len: number, row: number, col: number, dir: Dir): boolean {
+    const [dr, dc] = step(dir);
+    const r1 = row + dr * (len - 1);
+    const c1 = col + dc * (len - 1);
+    for (let r = row - 1; r <= r1 + 1; r++)
+      for (let c = col - 1; c <= c1 + 1; c++) if (this.cells.has(key(r, c))) return false;
+    return true;
+  }
+
+  /** Places a word that crosses nothing where the grid grows least and stays closest to square. */
+  island(id: string, word: string[], rng: Rng) {
+    const b = this.bounds();
+    const len = word.length;
+    let best: { row: number; col: number; dir: Dir; value: number } | null = null;
+    for (const dir of ["across", "down"] as Dir[]) {
+      const [dr, dc] = step(dir);
+      const h = dr * (len - 1) + 1;
+      const w = dc * (len - 1) + 1;
+      // candidates inside the current box or just outside it (one empty cell of margin)
+      for (let row = b.minR - h - 1; row <= b.minR + b.rows + 1; row++) {
+        for (let col = b.minC - w - 1; col <= b.minC + b.cols + 1; col++) {
+          if (!this.free(len, row, col, dir)) continue;
+          const rows = Math.max(b.minR + b.rows, row + h) - Math.min(b.minR, row);
+          const cols = Math.max(b.minC + b.cols, col + w) - Math.min(b.minC, col);
+          const side = Math.max(rows, cols);
+          const value = rows * cols + side * side * 0.25 + rng() * 0.1;
+          if (!best || value < best.value) best = { row, col, dir, value };
+        }
+      }
+    }
+    // the outer ring of candidates is always free, so `best` is always found
+    this.put(id, word, best!.row, best!.col, best!.dir);
+    this.islands++;
+  }
+
+  islands = 0;
+
   put(id: string, word: string[], row: number, col: number, dir: Dir) {
     const [dr, dc] = step(dir);
     word.forEach((letter, i) => {
@@ -83,38 +124,63 @@ class Grid {
   }
 }
 
+/** Best crossing placement for a word, or null when it crosses nothing placed so far. */
+function crossing(grid: Grid, word: string[], rng: Rng) {
+  let best: { row: number; col: number; dir: Dir; score: number } | null = null;
+  for (const p of grid.placed) {
+    const dir: Dir = p.dir === "across" ? "down" : "across";
+    const [pdr, pdc] = step(p.dir);
+    const [dr, dc] = step(dir);
+    for (let i = 0; i < p.word.length; i++) {
+      for (let j = 0; j < word.length; j++) {
+        if (p.word[i] !== word[j]) continue;
+        const row = p.row + pdr * i - dr * j;
+        const col = p.col + pdc * i - dc * j;
+        const s = grid.score(word, row, col, dir);
+        if (s < 1) continue;
+        // prefer more crossings, then a random tie-break for variety
+        const value = s + rng() * 0.5;
+        if (!best || value > best.score) best = { row, col, dir, score: value };
+      }
+    }
+  }
+  return best;
+}
+
 function attempt(words: { id: string; word: string[] }[], rng: Rng): Grid {
   const grid = new Grid();
   const [first, ...rest] = words;
   grid.put(first.id, first.word, 0, 0, "across");
   let pending = rest;
-  // a word that does not fit now may fit after others are placed: repeat while progress happens
-  for (let pass = 0; pass < 3 && pending.length; pass++) {
-    const still: typeof pending = [];
-    for (const w of pending) {
-      let best: { row: number; col: number; dir: Dir; score: number } | null = null;
-      for (const p of grid.placed) {
-        const dir: Dir = p.dir === "across" ? "down" : "across";
-        const [pdr, pdc] = step(p.dir);
-        const [dr, dc] = step(dir);
-        for (let i = 0; i < p.word.length; i++) {
-          for (let j = 0; j < w.word.length; j++) {
-            if (p.word[i] !== w.word[j]) continue;
-            const row = p.row + pdr * i - dr * j;
-            const col = p.col + pdc * i - dc * j;
-            const s = grid.score(w.word, row, col, dir);
-            if (s < 1) continue;
-            // prefer more crossings, then a random tie-break for variety
-            const value = s + rng() * 0.5;
-            if (!best || value > best.score) best = { row, col, dir, score: value };
-          }
-        }
+  while (pending.length) {
+    // a word that does not cross now may cross after others are placed: repeat while progress happens
+    let progress = true;
+    while (progress && pending.length) {
+      progress = false;
+      const still: typeof pending = [];
+      for (const w of pending) {
+        const best = crossing(grid, w.word, rng);
+        if (best) (grid.put(w.id, w.word, best.row, best.col, best.dir), (progress = true));
+        else still.push(w);
       }
-      if (best) grid.put(w.id, w.word, best.row, best.col, best.dir);
-      else still.push(w);
+      pending = still;
     }
-    if (still.length === pending.length) break;
-    pending = still;
+    if (!pending.length) break;
+    // nothing else crosses: start an island with the word that has most letters in common with
+    // the remaining ones (so the next words can cross it), longest first on ties
+    const common = (w: string[]) =>
+      pending.reduce(
+        (n, o) => n + (o.word === w ? 0 : o.word.filter((l) => w.includes(l)).length),
+        0,
+      );
+    const next = pending.reduce((a, b) =>
+      common(b.word) > common(a.word) ||
+      (common(b.word) === common(a.word) && b.word.length > a.word.length)
+        ? b
+        : a,
+    );
+    grid.island(next.id, next.word, rng);
+    pending = pending.filter((w) => w !== next);
   }
   return grid;
 }
@@ -122,8 +188,8 @@ function attempt(words: { id: string; word: string[] }[], rng: Rng): Grid {
 export interface CrosswordResult {
   ok: boolean;
   layout: CrosswordLayout | null;
-  /** Entry ids that could not be crossed with the others. */
-  unplaced: string[];
+  /** Number of words placed apart because they cross nothing (0 = fully connected grid). */
+  islands: number;
 }
 
 export const CROSSWORD_ATTEMPTS = 40;
@@ -132,7 +198,7 @@ export function generateCrossword(entries: CrosswordEntry[], seed = Date.now()):
   const words = entries
     .map((e) => ({ id: e.id, word: letterList(e.answer) }))
     .filter((w) => w.word.length > 0);
-  if (words.length < 2) return { ok: false, layout: null, unplaced: words.map((w) => w.id) };
+  if (words.length < 2) return { ok: false, layout: null, islands: 0 };
   const rng = seededRng(seed);
   let best: Grid | null = null;
   for (let a = 0; a < CROSSWORD_ATTEMPTS; a++) {
@@ -140,17 +206,15 @@ export function generateCrossword(entries: CrosswordEntry[], seed = Date.now()):
     const order =
       a === 0 ? words.slice().sort((x, y) => y.word.length - x.word.length) : shuffle(words, rng);
     const grid = attempt(order, rng);
-    if (!best || grid.placed.length > best.placed.length) best = grid;
-    else if (grid.placed.length === best.placed.length) {
+    if (!best || grid.islands < best.islands) best = grid;
+    else if (grid.islands === best.islands) {
       const g = grid.bounds();
       const b = best.bounds();
       if (g.rows * g.cols < b.rows * b.cols) best = grid;
     }
-    if (best.placed.length === words.length && a >= 8) break;
+    if (best.islands === 0 && a >= 8) break;
   }
   const grid = best!;
-  const placedIds = new Set(grid.placed.map((p) => p.id));
-  const unplaced = words.filter((w) => !placedIds.has(w.id)).map((w) => w.id);
   const { minR, minC, rows, cols } = grid.bounds();
   // numbering: reading order of start cells; a cell starting two words shares its number
   const starts = [...new Set(grid.placed.map((p) => key(p.row - minR, p.col - minC)))]
@@ -164,13 +228,13 @@ export function generateCrossword(entries: CrosswordEntry[], seed = Date.now()):
     dir: p.dir,
     number: numberAt.get(key(p.row - minR, p.col - minC))!,
   }));
-  return { ok: unplaced.length === 0, layout: { rows, cols, placements }, unplaced };
+  return { ok: true, layout: { rows, cols, placements }, islands: grid.islands };
 }
 
 /**
  * Independent check of a stored layout (used before saving as "ready" and in tests): every entry
- * placed once inside the grid, letters agree on shared cells, no same-direction overlaps and all
- * words connected through crossings.
+ * placed once inside the grid, letters agree on shared cells and no same-direction overlaps. Words
+ * do not need to be connected: words without letters in common are valid separate islands.
  */
 export function verifyCrossword(
   entries: CrosswordEntry[],
@@ -179,7 +243,7 @@ export function verifyCrossword(
   if (!layout || !Array.isArray(layout.placements)) return false;
   const byId = new Map(entries.map((e) => [e.id, letterList(e.answer)]));
   if (layout.placements.length !== entries.length || byId.size !== entries.length) return false;
-  const cells = new Map<string, { letter: string; owners: string[]; dirs: Dir[] }>();
+  const cells = new Map<string, { letter: string; dirs: Dir[] }>();
   for (const p of layout.placements) {
     const word = byId.get(p.id);
     if (!word || word.length === 0 || (p.dir !== "across" && p.dir !== "down")) return false;
@@ -191,21 +255,12 @@ export function verifyCrossword(
       const cell = cells.get(key(r, c));
       if (cell) {
         if (cell.letter !== word[i] || cell.dirs.includes(p.dir)) return false;
-        cell.owners.push(p.id);
         cell.dirs.push(p.dir);
-      } else cells.set(key(r, c), { letter: word[i], owners: [p.id], dirs: [p.dir] });
+      } else cells.set(key(r, c), { letter: word[i], dirs: [p.dir] });
     }
   }
   if (new Set(layout.placements.map((p) => p.id)).size !== layout.placements.length) return false;
-  // connectivity through shared cells
-  const links = new Map<string, Set<string>>(entries.map((e) => [e.id, new Set<string>()]));
-  for (const cell of cells.values())
-    for (const a of cell.owners) for (const b of cell.owners) if (a !== b) links.get(a)!.add(b);
-  const seen = new Set<string>([entries[0].id]);
-  const queue = [entries[0].id];
-  while (queue.length)
-    for (const n of links.get(queue.shift()!)!) if (!seen.has(n)) (seen.add(n), queue.push(n));
-  return seen.size === entries.length && entries.length >= 2;
+  return entries.length >= 2;
 }
 
 /** Letters of the solved grid (null = black cell); for previews and tests. */
