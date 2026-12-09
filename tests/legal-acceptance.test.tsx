@@ -4,10 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import {
+  forgetOAuthLegalIntent,
   isLegalSchemaMissing,
   LEGAL_PRIVACY_VERSION,
   LEGAL_TERMS_VERSION,
+  legalSignupMetadata,
   legalSourceFor,
+  rememberOAuthLegalIntent,
+  takeOAuthLegalIntent,
 } from "../src/lib/legal-documents";
 import { TERMS_OF_USE } from "../src/lib/legal/terms-of-use";
 import { PRIVACY_POLICY } from "../src/lib/legal/privacy-policy";
@@ -126,11 +130,25 @@ describe("legal documents", () => {
     expect(isLegalSchemaMissing({ code: "42501", message: "LEGAL_VERSION_MISMATCH" })).toBe(false);
   });
 
-  it("sign-up never declares an acceptance: it happens once, on the first-access screen", () => {
-    const auth = readFileSync("src/routes/auth.tsx", "utf8");
-    const lib = readFileSync("src/lib/legal-documents.ts", "utf8");
-    expect(auth).not.toMatch(/bloom_legal|legalSignupMetadata|LegalAcceptanceCheckbox|OAuthLegalIntent/);
-    expect(lib).not.toMatch(/export function (legalSignupMetadata|rememberOAuthLegalIntent|takeOAuthLegalIntent)/);
+  it("e-mail sign-up declares only the document versions; the database sets user and time", () => {
+    expect(legalSignupMetadata()).toEqual({
+      bloom_legal: {
+        accepted: true,
+        terms_version: LEGAL_TERMS_VERSION,
+        privacy_version: LEGAL_PRIVACY_VERSION,
+      },
+    });
+  });
+
+  it("a Google intent is honoured once and only for the current versions", () => {
+    rememberOAuthLegalIntent();
+    expect(takeOAuthLegalIntent()).toBe(true);
+    expect(takeOAuthLegalIntent()).toBe(false); // consumed
+    sessionStorage.setItem("bloom.legal.oauthIntent", "2020-01-01|2020-01-01");
+    expect(takeOAuthLegalIntent()).toBe(false);
+    rememberOAuthLegalIntent();
+    forgetOAuthLegalIntent();
+    expect(takeOAuthLegalIntent()).toBe(false);
   });
 
   it("every legal UI key exists in pt and en", () => {
@@ -139,6 +157,10 @@ describe("legal documents", () => {
     expect(Object.keys(pt).sort()).toEqual(Object.keys(en).sort());
     expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffix}`).toBe(
       "Li e concordo com os Termos de Uso e a Política de Privacidade. Tenho 18 anos ou mais.",
+    );
+    // shorter wording on the sign-up form, same documents and 18+ declaration
+    expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffixShort}`).toBe(
+      "Li e concordo com os Termos de Uso e a Política de Privacidade e tenho 18 anos ou mais.",
     );
   });
 
@@ -233,33 +255,57 @@ describe("public sign-up form", () => {
     expect(m.settings).not.toHaveBeenCalled();
   });
 
-  it("greets the teacher (no Closed Alpha) and shows the password rules as compact chips", async () => {
+  it("greets the teacher (no Closed Alpha) and shows the password rules as a simple check list", async () => {
     await render();
     expect(host.textContent).toContain("Boas-vindas à Bloom");
     expect(host.textContent).not.toContain("Closed Alpha");
-    const rules = [...host.querySelectorAll("form ul li")];
+    const rules = [...host.querySelectorAll("#password-rules li")];
     expect(rules).toHaveLength(5);
     expect(rules[0].textContent).toContain("Mínimo de 8 caracteres: Pendente");
+    expect(rules.every((li) => li.getAttribute("data-met") === "false")).toBe(true);
+    // no pill/box styling anymore
+    expect(rules.some((li) => /rounded-full|bg-/.test(li.className))).toBe(false);
     fill(); // a valid password satisfies every rule (same checks as before)
-    expect([...host.querySelectorAll("form ul li")].every((li) => li.textContent?.includes("Atendido"))).toBe(true);
+    const met = [...host.querySelectorAll("#password-rules li")];
+    expect(met.every((li) => li.textContent?.includes("Atendido") && li.getAttribute("data-met") === "true")).toBe(true);
   });
 
-  it("has no acceptance box on the sign-up form and tells the teacher about the next step", async () => {
+  it("stacks password and confirmation and shows the short acceptance box (unchecked)", async () => {
     await render();
-    expect(host.querySelector('[role="checkbox"]')).toBeNull();
-    expect(host.textContent).toContain(
-      "Antes de começar, você vai ler e aceitar os Termos de Uso e a Política de Privacidade.",
-    );
+    const password = host.querySelector("#password")!;
+    const confirm = host.querySelector("#confirmPassword")!;
+    // not side by side: no multi-column grid holds both fields
+    for (let el = password.parentElement; el && el.tagName !== "FORM"; el = el.parentElement)
+      expect(el.contains(confirm) && /grid-cols-2/.test(el.className)).toBe(false);
+    expect(password.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const box = host.querySelector("#legal-accept")!;
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("e tenho 18 anos ou mais.");
+    expect(host.textContent).not.toContain("Antes de começar, você vai ler e aceitar");
+    const links = [...host.querySelectorAll("form a")].map((a) => a.getAttribute("href"));
+    expect(links).toEqual(["/termos", "/privacidade"]);
   });
 
-  it("signs up with e-mail confirmation without declaring any acceptance", async () => {
+  it("e-mail sign-up requires the box", async () => {
     await render();
     fill();
+    await click(submitButton());
+    expect(m.signUp).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("Marque o aceite dos Termos e da Política para criar sua conta.");
+  });
+
+  it("signs up with e-mail confirmation declaring the accepted versions", async () => {
+    await render();
+    fill();
+    await click(host.querySelector("#legal-accept"));
     await click(submitButton());
     expect(m.signUp).toHaveBeenCalledWith({
       email: "new.teacher@example.com",
       password: "Senha@123",
-      options: { emailRedirectTo: `${window.location.origin}/auth` },
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth`,
+        data: legalSignupMetadata(),
+      },
     });
     expect(sessionStorage.getItem("bloom.confirmation.email")).toBe("new.teacher@example.com");
   });
@@ -267,16 +313,28 @@ describe("public sign-up form", () => {
   it("still validates the password before signing up", async () => {
     await render();
     fill();
+    await click(host.querySelector("#legal-accept"));
     type("password", "fraca");
     type("confirmPassword", "fraca");
     await click(submitButton());
     expect(m.signUp).not.toHaveBeenCalled();
   });
 
-  it("Google sign-up starts right away and leaves no acceptance behind", async () => {
+  it("Google sign-up never waits for the box; unticked leaves no acceptance behind", async () => {
     await render();
     await click(googleButton());
     expect(m.oauth).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem("bloom.legal.oauthIntent")).toBeNull();
+    expect(host.textContent).not.toContain("Marque o aceite");
+  });
+
+  it("a box ticked before Google is carried to the first-access screen (not asked twice)", async () => {
+    await render();
+    await click(host.querySelector("#legal-accept"));
+    await click(googleButton());
+    expect(m.oauth).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem("bloom.legal.oauthIntent")).toBe(
+      `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`,
+    );
   });
 });

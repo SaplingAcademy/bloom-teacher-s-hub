@@ -118,8 +118,7 @@ describe("LegalAcceptanceGate", () => {
     expect(host.textContent).toBe("APP");
   });
 
-  it("Google sign-up asks once on this screen; a leftover intent from the old flow never auto-accepts", async () => {
-    sessionStorage.setItem("bloom.legal.oauthIntent", `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`);
+  it("Google without a ticked box: asks once on this screen", async () => {
     await render(googleUser);
     expect(host.querySelector("#legal-gate-accept")).not.toBeNull();
     expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
@@ -132,7 +131,25 @@ describe("LegalAcceptanceGate", () => {
     expect(host.textContent).toBe("APP");
   });
 
-  it("e-mail sign-up accepts here once (Terms and Privacy links, 18+, continue and sign out)", async () => {
+  it("Google after ticking the sign-up box: recorded once by the database, not asked again", async () => {
+    sessionStorage.setItem("bloom.legal.oauthIntent", `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`);
+    await render(googleUser);
+    expect(m.rpc).toHaveBeenCalledWith(
+      "accept_legal_documents",
+      expect.objectContaining({ p_source: "oauth" }),
+    );
+    expect(host.textContent).toBe("APP");
+    expect(sessionStorage.getItem("bloom.legal.oauthIntent")).toBeNull();
+  });
+
+  it("an intent for outdated versions never auto-accepts", async () => {
+    sessionStorage.setItem("bloom.legal.oauthIntent", "2020-01-01|2020-01-01");
+    await render(googleUser);
+    expect(host.querySelector("#legal-gate-accept")).not.toBeNull();
+    expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+  });
+
+  it("an account without a recorded acceptance accepts here once (Terms and Privacy links, 18+, continue and sign out)", async () => {
     await render(emailUser);
     const links = [...host.querySelectorAll<HTMLAnchorElement>("label a")];
     expect(links.map((a) => [a.getAttribute("href"), a.target])).toEqual([

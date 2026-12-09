@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
 import { useLanguage } from "@/hooks/use-language";
 import { t as i18nT } from "@/lib/i18n";
-import { Mail, Lock, User, ArrowRight, ShieldCheck, Check } from "lucide-react";
+import { Mail, Lock, User, ArrowRight, ShieldCheck, Check, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -19,7 +19,13 @@ import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey
 import { clearInitialPasswordLink, initialPasswordLink, isExpiredLinkError, type PasswordLinkType } from "@/lib/auth-link";
 import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
 import { useTurnstile, type TurnstileController } from "@/hooks/use-turnstile";
-import { isPublicSignupReady } from "@/lib/legal-documents";
+import { LegalAcceptanceCheckbox } from "@/components/legal/LegalAcceptanceCheckbox";
+import {
+  forgetOAuthLegalIntent,
+  isPublicSignupReady,
+  legalSignupMetadata,
+  rememberOAuthLegalIntent,
+} from "@/lib/legal-documents";
 
 const authSearchSchema = z.object({
   error: z.string().optional(),
@@ -297,6 +303,10 @@ function AuthPage() {
   // shows (legal_settings); otherwise the closed-alpha notice stays. The acceptance box always starts
   // unchecked and the database records the acceptance (never a value trusted from the browser).
   const [signupReady, setSignupReady] = useState<"checking" | "ready" | "closed">("checking");
+  // Required for e-mail sign-up only; "Continuar com Google" never waits for it (a ticked box is
+  // honoured once on the first-access screen, an unticked one means the screen asks there).
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [legalError, setLegalError] = useState("");
   useEffect(() => {
     if (view !== "signup" || signupReady !== "checking") return;
     let active = true;
@@ -535,6 +545,8 @@ function AuthPage() {
     if (carriesEmail) prefillEmailRef.current = "";
     setPassword("");
     setConfirmPassword("");
+    setLegalAccepted(false);
+    setLegalError("");
     toast.dismiss();
 
     const focusTimer = setTimeout(() => {
@@ -782,6 +794,11 @@ function AuthPage() {
     if (!email) return;
     if (view === "signup") {
       if (signupReady !== "ready") return;
+      if (!legalAccepted) {
+        setLegalError(tr("legal.required"));
+        document.getElementById("legal-accept")?.focus();
+        return;
+      }
       if (!isNewPasswordValid) {
         toast.error(isMatchValid ? tr("auditUi.thePasswordDoesNotMeetAllSecurity") : t.passwordsDontMatch);
         return;
@@ -826,14 +843,16 @@ function AuthPage() {
         // Navigation happens in the effect above once the AuthProvider has loaded this teacher's
         // profile (onboarding status from Supabase), never from a partial read or browser storage.
       } else if (view === "signup") {
-        // Same Supabase Auth sign-up (e-mail confirmation + Turnstile). No acceptance is declared
-        // here: the Terms/Privacy (with the 18+ declaration) are accepted once, explicitly, on the
-        // "Antes de continuar" screen right after the first sign-in (LegalAcceptanceGate), and the
-        // database refuses the onboarding until then (legal_onboarding_guard).
+        // Same Supabase Auth sign-up (e-mail confirmation + Turnstile). The required box was ticked:
+        // the metadata only names the document versions; the database trigger records the acceptance
+        // with its own user id and time, so the "Antes de continuar" screen does not ask again.
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: withCaptcha({ emailRedirectTo: `${window.location.origin}/auth` }, captchaToken),
+          options: withCaptcha(
+            { emailRedirectTo: `${window.location.origin}/auth`, data: legalSignupMetadata() },
+            captchaToken,
+          ),
         });
         if (error) throw error;
         sessionStorage.setItem("bloom.confirmation.email", email);
@@ -934,7 +953,8 @@ function AuthPage() {
     }
   };
 
-  // Sign-up is the longest view (form + legal box + Turnstile): it uses tighter spacing.
+  // Sign-up is the longest view (stacked passwords, rules, legal box, Turnstile): its own spacing,
+  // a slightly wider card and centred header, tuned to fit a 1366×768 laptop without scrolling.
   const compactSignup = view === "signup";
 
   return (
@@ -942,7 +962,12 @@ function AuthPage() {
       {/* Bloom pattern over the whole screen under a green veil (approved "Imersivo" layout) */}
       <div aria-hidden="true" className="auth-immersive-bg pointer-events-none absolute inset-0 -z-10" />
 
-      <div className="relative mx-auto grid min-h-screen min-h-[100dvh] w-full max-w-[1320px] grid-cols-1 items-center gap-[18px] px-4 pb-8 pt-[18px] lg:grid-cols-[minmax(0,1fr)_500px] lg:gap-12 lg:px-14 lg:py-[clamp(12px,3vh,36px)]">
+      <div
+        className={cn(
+          "relative mx-auto grid min-h-screen min-h-[100dvh] w-full max-w-[1320px] grid-cols-1 items-center gap-[18px] px-4 pb-8 pt-[18px] lg:gap-12 lg:px-14 lg:py-[clamp(12px,3vh,36px)]",
+          compactSignup ? "lg:grid-cols-[minmax(0,1fr)_540px]" : "lg:grid-cols-[minmax(0,1fr)_500px]",
+        )}
+      >
         {/* Brand message */}
         <div className="flex select-none flex-col gap-6 self-stretch text-[#f4f7ea] lg:justify-between lg:gap-0">
           <div className="flex items-center gap-[9px]">
@@ -975,18 +1000,18 @@ function AuthPage() {
             "auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[22px] shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11",
             // sign-up is the longest view: tighter padding so the whole form fits a laptop screen
             compactSignup
-              ? "pb-5 pt-6 lg:pb-[clamp(14px,2.4vh,24px)] lg:pt-[clamp(16px,3vh,30px)]"
+              ? "pb-6 pt-7 lg:px-12 lg:pb-[clamp(18px,3.2vh,30px)] lg:pt-[clamp(20px,3.8vh,36px)]"
               : "pb-[26px] pt-8 lg:pb-[clamp(18px,3.6vh,32px)] lg:pt-[clamp(22px,4.4vh,40px)]",
           )}
         >
         <div
           className={cn(
             "w-full animate-in fade-in slide-in-from-bottom-4 duration-300",
-            compactSignup ? "space-y-4 lg:space-y-[clamp(10px,1.8vh,16px)]" : "space-y-8 lg:space-y-[clamp(14px,3vh,32px)]",
+            compactSignup ? "space-y-5 lg:space-y-[clamp(12px,2.2vh,20px)]" : "space-y-8 lg:space-y-[clamp(14px,3vh,32px)]",
           )}
         >
           {/* Header */}
-          <div className={cn("text-left", compactSignup ? "space-y-1" : "space-y-2")}>
+          <div className={cn(compactSignup ? "space-y-1.5 text-center" : "space-y-2 text-left")}>
             {/* Small logo (the page shows the logo above the card on every size) */}
             <div className="hidden">
               <div className="flex items-center gap-2">
@@ -1002,7 +1027,7 @@ function AuthPage() {
             <h2
               className={cn(
                 "font-extrabold font-outfit tracking-tight text-foreground",
-                compactSignup ? "text-[26px] leading-tight" : "text-3xl",
+                compactSignup ? "text-[28px] leading-tight" : "text-3xl",
               )}
             >
               {view === "signin" && t.titleSignIn}
@@ -1019,7 +1044,7 @@ function AuthPage() {
               {view === "link_error" && tr("passwordSetup.linkErrorTitle")}
             </h2>
             {/* login has no subtitle: the element is not rendered, so no empty gap below the title */}
-            {view !== "signin" && <p className="text-sm text-muted-foreground font-medium">
+            {view !== "signin" && <p className={cn("text-sm text-muted-foreground font-medium", compactSignup && "mx-auto max-w-[360px]")}>
               {view === "signup" && t.subtitleSignUp}
               {view === "reset" && (email.trim() ? tr("forgotPassword.subtitle") : tr("forgotPassword.missingSubtitle"))}
               {view === "unconfirmed" &&
@@ -1036,15 +1061,22 @@ function AuthPage() {
 
           {/* Google Sign In Option */}
           {(view === "signin" || view === "signup") && (
-            <div className={compactSignup ? "space-y-2" : "space-y-4"}>
+            <div className={compactSignup ? "space-y-3" : "space-y-4"}>
               <button
                 type="button"
-                // Google accounts accept the Terms/Privacy once, on the first-access screen.
-                onClick={() => void handleGoogleSignIn()}
+                // Google never waits for the box: the Terms/Privacy are accepted on the first-access
+                // screen, which records a box already ticked here instead of asking twice.
+                onClick={() => {
+                  if (view === "signup" && signupReady === "ready") {
+                    if (legalAccepted) rememberOAuthLegalIntent();
+                    else forgetOAuthLegalIntent();
+                  }
+                  void handleGoogleSignIn();
+                }}
                 disabled={loading}
                 className={cn(
                   "w-full flex items-center justify-center gap-3 rounded-xl border border-border bg-card text-foreground hover:bg-secondary/45 font-bold text-sm shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
-                  compactSignup ? "h-10" : "h-11",
+                  "h-11",
                 )}
               >
                 <svg
@@ -1076,7 +1108,7 @@ function AuthPage() {
                 <span>{t.googleBtn}</span>
               </button>
 
-              <div className={cn("relative flex items-center", compactSignup ? "py-0.5" : "py-2")}>
+              <div className={cn("relative flex items-center", compactSignup ? "py-0" : "py-2")}>
                 <div className="flex-grow border-t border-border/80"></div>
                 <span className="flex-shrink mx-4 text-xs font-bold text-muted-foreground/60 uppercase tracking-wider select-none">
                   {t.orDivider}
@@ -1315,8 +1347,8 @@ function AuthPage() {
               {t.loadingText}
             </p>
           ) : view === "signup" && signupReady === "ready" ? (
-            <form onSubmit={handleSubmit} noValidate className="space-y-3 lg:space-y-[clamp(8px,1.5vh,14px)]">
-              <div className="space-y-1">
+            <form onSubmit={handleSubmit} noValidate className="space-y-3.5 lg:space-y-[clamp(10px,1.7vh,16px)]">
+              <div className="space-y-1.5">
                 <Label htmlFor="email">{t.emailLabel}</Label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
@@ -1329,82 +1361,100 @@ function AuthPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={t.emailPlaceholder}
-                    className="pl-10 h-10 rounded-xl focus:ring-2 focus:ring-primary/20"
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="password">{t.passwordLabel}</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
-                    <Input
-                      id="password"
-                      type="password"
-                      autoComplete="new-password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={t.passwordPlaceholder}
-                      className="pl-10 h-10 rounded-xl focus:ring-2 focus:ring-primary/20"
-                    />
-                  </div>
+              {/* Password and confirmation stacked: one reading line, top to bottom */}
+              <div className="space-y-1.5">
+                <Label htmlFor="password">{t.passwordLabel}</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t.passwordPlaceholder}
+                    aria-describedby="password-rules"
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                  />
                 </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="confirmPassword">{t.confirmPasswordLabel}</Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      autoComplete="new-password"
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder={t.confirmPasswordPlaceholder}
-                      className="pl-10 h-10 rounded-xl focus:ring-2 focus:ring-primary/20"
-                    />
-                  </div>
-                  {confirmPassword.length > 0 && !isMatchValid && (
-                    <div className="flex items-center gap-1.5 text-xs font-semibold mt-1">
-                      <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                      <span className="text-rose-600">{tr("passwordSetup.mismatch")}</span>
-                    </div>
-                  )}
-                </div>
+                {/* Password rules: simple check list (same checks as before); full rule for screen readers */}
+                <ul
+                  id="password-rules"
+                  aria-label={t.passwordLabel}
+                  className="grid grid-cols-2 gap-x-4 gap-y-0.5 pt-1 select-none sm:grid-cols-3"
+                >
+                  {[
+                    [isLengthValid, tr("auth.reqLengthShort"), t.reqLength],
+                    [isUppercaseValid, tr("auth.reqUppercaseShort"), t.reqUppercase],
+                    [isLowercaseValid, tr("auth.reqLowercaseShort"), t.reqLowercase],
+                    [isNumberValid, tr("auth.reqNumberShort"), t.reqNumber],
+                    [isSpecialValid, tr("auth.reqSpecialShort"), t.reqSpecial],
+                  ].map(([ok, short, full]) => (
+                    <li
+                      key={String(full)}
+                      title={String(full)}
+                      data-met={ok ? "true" : "false"}
+                      className={cn(
+                        "flex items-center gap-1.5 text-xs transition-colors",
+                        ok ? "font-semibold text-emerald-700" : "font-medium text-muted-foreground/80",
+                      )}
+                    >
+                      {ok ? (
+                        <Check aria-hidden="true" strokeWidth={3} className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Circle aria-hidden="true" strokeWidth={2} className="h-3 w-3 shrink-0 opacity-60" />
+                      )}
+                      <span aria-hidden="true">{short}</span>
+                      <span className="sr-only">
+                        {full}: {ok ? tr("auth.reqMet") : tr("auth.reqUnmet")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              {/* Password rules: compact chips (same checks as before); full rule read by screen readers */}
-              <ul aria-label={t.passwordLabel} className="-mt-1 flex flex-wrap gap-1 select-none">
-                {[
-                  [isLengthValid, tr("auth.reqLengthShort"), t.reqLength],
-                  [isUppercaseValid, tr("auth.reqUppercaseShort"), t.reqUppercase],
-                  [isLowercaseValid, tr("auth.reqLowercaseShort"), t.reqLowercase],
-                  [isNumberValid, tr("auth.reqNumberShort"), t.reqNumber],
-                  [isSpecialValid, tr("auth.reqSpecialShort"), t.reqSpecial],
-                ].map(([ok, short, full]) => (
-                  <li
-                    key={String(full)}
-                    title={String(full)}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-[7px] py-0.5 text-[11px] font-semibold transition-colors",
-                      ok ? "bg-emerald-100/80 text-emerald-800" : "bg-secondary/60 text-muted-foreground",
-                    )}
-                  >
-                    {ok ? (
-                      <Check aria-hidden="true" className="h-3 w-3" />
-                    ) : (
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-50" />
-                    )}
-                    <span aria-hidden="true">{short}</span>
-                    <span className="sr-only">
-                      {full}: {ok ? tr("auth.reqMet") : tr("auth.reqUnmet")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <div className="space-y-1.5">
+                <Label htmlFor="confirmPassword">{t.confirmPasswordLabel}</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground/70" />
+                  <Input
+                    id="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t.confirmPasswordPlaceholder}
+                    className="pl-10 h-11 rounded-xl focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                {confirmPassword.length > 0 && !isMatchValid && (
+                  <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                    <span className="text-rose-600">{tr("passwordSetup.mismatch")}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Required for e-mail sign-up; "Continuar com Google" does not wait for it */}
+              <div className="pt-0.5">
+                <LegalAcceptanceCheckbox
+                  id="legal-accept"
+                  compact
+                  checked={legalAccepted}
+                  onChange={(checked) => {
+                    setLegalAccepted(checked);
+                    if (checked) setLegalError("");
+                  }}
+                  error={legalError}
+                />
+              </div>
 
               <TurnstileSlot controller={turnstile} />
 
@@ -1422,10 +1472,6 @@ function AuthPage() {
                   </>
                 )}
               </button>
-              {/* The acceptance itself happens once, explicitly, on the first-access screen. */}
-              <p className="text-center text-[11px] leading-snug text-muted-foreground">
-                {tr("legal.signupNotice")}
-              </p>
             </form>
           ) : view === "signup" ? (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
