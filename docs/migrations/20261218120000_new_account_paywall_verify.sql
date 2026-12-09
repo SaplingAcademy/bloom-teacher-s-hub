@@ -36,9 +36,13 @@ select 'classificação do bloqueio completa',
 -- PRÉVIA (somente leitura, rodar à parte antes de definir o corte):
 -- quem ficaria bloqueado com um corte em <data>. Troque a data e rode no SQL Editor.
 -- ---------------------------------------------------------------------------------------
--- select s.teacher_id, s.created_at, s.plan, s.access_source, s.requires_subscription, s.subscription_exempt,
+-- Colunas de auth.users ajudam a reconhecer convidadas (convidado_em preenchido = convite enviado
+-- pelo painel do Supabase) e o provedor (google/email); marque as legítimas com subscription_exempt.
+-- select s.teacher_id, u.email, u.raw_app_meta_data ->> 'provider' as provedor, u.invited_at as convidado_em,
+--        s.created_at, s.plan, s.access_source, s.requires_subscription, s.subscription_exempt,
 --        (select g.gate from public.billing_access_gate(s.teacher_id) g) as portao_hoje
 --   from public.teacher_subscriptions s
+--   left join auth.users u on u.id = s.teacher_id
 --  where not s.subscription_exempt
 --    and (s.requires_subscription or s.created_at >= timestamptz '2026-12-01 00:00:00-03')
 --    and not public.has_role(s.teacher_id, 'super_admin'::public.app_role)

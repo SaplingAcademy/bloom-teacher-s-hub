@@ -142,16 +142,10 @@ function AppLayout() {
         />
       );
     }
+    // No confirmed subscription or trial: straight to the subscription page (start the trial or
+    // subscribe). Nothing else renders, so no teacher data is read; the database blocks writes.
     if (accessGate.data.gate === "subscription_required") {
-      return (
-        <GateScreen
-          title={t("billingCheckout.gate.title")}
-          body={t("billingCheckout.gate.body")}
-          primary={{ label: t("billingCheckout.gate.subscribe"), to: "/assinatura" }}
-          secondary={{ label: t("billingCheckout.gate.profile"), to: "/profile" }}
-          signOut={{ label: t("billingCheckout.gate.signOut"), onClick: () => void signOut() }}
-        />
-      );
+      return <Navigate to="/assinatura" replace />;
     }
   }
   const trialLeft =
