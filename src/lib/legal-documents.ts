@@ -4,10 +4,10 @@
  * The database is the authority (docs/migrations/20261216120000_legal_acceptance_manual.sql):
  * - current versions live in public.legal_settings and must equal the constants below (the text
  *   shown at /termos and /privacidade); a mismatch makes the server refuse the acceptance;
- * - e-mail sign-up declares the accepted versions in user_metadata.bloom_legal and a trigger on
- *   auth.users records the acceptance with the server's user id and time (never client values);
- * - Google and invited accounts accept on first access through accept_legal_documents (auth.uid(),
- *   now()); without acceptance the database refuses to finish or skip the onboarding.
+ * - every new account (e-mail, Google or invite) accepts once, on the first-access screen, through
+ *   accept_legal_documents (auth.uid(), now()); sign-up itself declares nothing, and without the
+ *   acceptance the database refuses to finish or skip the onboarding. (The auth.users trigger that
+ *   records a declaration sent with signUp stays installed but the app no longer sends one.)
  * Accounts created before the requirement are not affected. Marketing consent is never mixed in.
  */
 import { supabase } from "@/lib/supabase";
@@ -21,17 +21,6 @@ export const LEGAL_TERMS_PATH = "/termos";
 export const LEGAL_PRIVACY_PATH = "/privacidade";
 
 export type LegalAcceptanceSource = "oauth" | "invite" | "app";
-
-/** user_metadata sent with signUp: a declaration the database checks against the current versions. */
-export function legalSignupMetadata() {
-  return {
-    bloom_legal: {
-      accepted: true,
-      terms_version: LEGAL_TERMS_VERSION,
-      privacy_version: LEGAL_PRIVACY_VERSION,
-    },
-  };
-}
 
 type RpcError = { code?: string; message?: string } | null;
 
@@ -119,31 +108,4 @@ export function legalSourceFor(
   if (user.invited_at) return "invite";
   const provider = user.app_metadata?.provider;
   return typeof provider === "string" && provider !== "email" ? "oauth" : "app";
-}
-
-/**
- * "Create account with Google" after ticking the box on the sign-up form: the intent survives the
- * OAuth round-trip in this tab only, so the first-access screen records it without asking again.
- * It is only an intent; the database still checks versions and sets user and time.
- */
-const OAUTH_INTENT_KEY = "bloom.legal.oauthIntent";
-
-export function rememberOAuthLegalIntent(storage: Pick<Storage, "setItem"> = sessionStorage) {
-  try {
-    storage.setItem(OAUTH_INTENT_KEY, `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`);
-  } catch {
-    /* storage unavailable: the first-access screen asks for the acceptance */
-  }
-}
-
-export function takeOAuthLegalIntent(
-  storage: Pick<Storage, "getItem" | "removeItem"> = sessionStorage,
-): boolean {
-  try {
-    const value = storage.getItem(OAUTH_INTENT_KEY);
-    storage.removeItem(OAUTH_INTENT_KEY);
-    return value === `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`;
-  } catch {
-    return false;
-  }
 }
