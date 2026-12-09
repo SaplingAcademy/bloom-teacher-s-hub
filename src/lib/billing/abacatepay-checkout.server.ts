@@ -22,6 +22,12 @@
  *   A second subscription that still reaches the webhook is marked 'duplicate' and cancelled there.
  * - Cancellation: AbacatePay only cancels immediately (no future charges). The request is marked in
  *   the database first, so the webhook keeps access until the end of the paid period.
+ * - Legal acceptance: no checkout is created for a teacher who still owes the acceptance of the
+ *   current Terms of Use and Privacy Policy. The server asks the database (service role, teacher id
+ *   from the validated bearer) — legal_acceptance_required + legal_has_current_acceptance — and never
+ *   trusts the browser. Accounts the database exempts (created before legal_settings.required_since,
+ *   students) pass; without the legal migration nothing is required (same rule as the app); any
+ *   other read failure refuses the checkout (fail closed).
  * - Secrets are never logged or returned; errors carry stable codes only.
  */
 import { createClient } from "@supabase/supabase-js";
@@ -35,6 +41,7 @@ import {
   type BloomProPaymentMethod,
 } from "./pro-plan";
 import { normalizeSupabaseUrl, readPublicSupabaseEnv } from "../supabase-public-env";
+import { LEGAL_DOCUMENTS_APPROVED } from "../legal/status";
 
 type Env = Record<string, string | undefined>;
 
@@ -49,6 +56,7 @@ export type CheckoutErrorCode =
   | "CHECKOUT_PRICE_MISMATCH"
   | "CHECKOUT_NOT_PENDING"
   | "CHECKOUT_REGISTER_FAILED"
+  | "CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED"
   | "CANCEL_NOT_ALLOWED"
   | "CANCEL_PROVIDER_ERROR";
 
@@ -394,6 +402,14 @@ export interface CheckoutDeps {
     config: CheckoutConfig,
   ) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
+  /**
+   * The teacher's legal-acceptance state read by the server from the database; "not_deployed" when
+   * the legal migration is not applied (nothing is required, as in the app).
+   */
+  legalAcceptance: (
+    teacherId: string,
+    config: CheckoutConfig,
+  ) => Promise<{ required: boolean; accepted: boolean } | "not_deployed">;
   /** public.billing_trial_eligible: no previous subscription or trial in this environment. */
   trialEligible: (teacherId: string, config: CheckoutConfig) => Promise<boolean>;
   currentSubscription: (
@@ -409,6 +425,17 @@ export interface CheckoutDeps {
     providerSubscriptionId: string,
     config: CheckoutConfig,
   ) => Promise<{ ok: true } | { ok: false; definite: boolean; alreadyInactive: boolean }>;
+}
+
+/** Same "migration not applied" signals the app uses for the legal schema (legal-documents.ts). */
+function isLegalSchemaMissing(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === "PGRST202" ||
+    error.code === "PGRST205" ||
+    error.code === "42883" ||
+    error.code === "42P01" ||
+    /could not find the (function|table)/i.test(error.message ?? "")
+  );
 }
 
 const sessionOptions = {
@@ -430,6 +457,19 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     });
     if (roleError) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
     return { userId: data.user.id, isSuperAdmin: isSuperAdmin === true };
+  },
+  async legalAcceptance(teacherId, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const [required, accepted] = await Promise.all([
+      admin.rpc("legal_acceptance_required", { p_user_id: teacherId }),
+      admin.rpc("legal_has_current_acceptance", { p_user_id: teacherId }),
+    ]);
+    const error = required.error ?? accepted.error;
+    if (error) {
+      if (isLegalSchemaMissing(error)) return "not_deployed";
+      throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    }
+    return { required: required.data === true, accepted: accepted.data === true };
   },
   async teacherAccess(teacherId, config) {
     const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
@@ -643,6 +683,19 @@ function checkoutAllowed(config: CheckoutConfig, teacherId: string, isSuperAdmin
   return config.publicCheckout || isSuperAdmin || config.testerIds.has(teacherId);
 }
 
+/** Refuses the checkout while the teacher owes the current legal acceptance (decided by the DB). */
+async function assertLegalAcceptance(
+  teacherId: string,
+  config: CheckoutConfig,
+  deps: CheckoutDeps,
+) {
+  if (!LEGAL_DOCUMENTS_APPROVED) return; // drafts are never offered for acceptance
+  const status = await deps.legalAcceptance(teacherId, config);
+  if (status === "not_deployed") return;
+  if (status.required && !status.accepted)
+    throw new CheckoutError("CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED");
+}
+
 async function assertCanSubscribe(teacherId: string, config: CheckoutConfig, deps: CheckoutDeps) {
   if (!config.devMode) {
     // production: the database is the authority (manual Pro is never sold a subscription)
@@ -666,7 +719,10 @@ export type CheckoutAvailability =
       /** 4 for a first subscription (free trial), 0 when the account already used its trial. */
       trialDays: number;
     }
-  | { available: false; reason: "unavailable" | "already_pro" | "already_subscribed" };
+  | {
+      available: false;
+      reason: "unavailable" | "already_pro" | "already_subscribed" | "legal_required";
+    };
 
 export interface BillingOverview {
   mode: "sandbox" | "production" | null;
@@ -701,6 +757,7 @@ export async function getBillingOverview(
   if (!checkoutAllowed(config, teacherId, isSuperAdmin))
     return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
   try {
+    await assertLegalAcceptance(teacherId, config, deps);
     await assertCanSubscribe(teacherId, config, deps);
     const trial = await deps.trialEligible(teacherId, config);
     // a first subscription always starts with the trial: without the trial product it stays closed
@@ -723,7 +780,9 @@ export async function getBillingOverview(
         ? "already_pro"
         : error.code === "CHECKOUT_ALREADY_SUBSCRIBED"
           ? "already_subscribed"
-          : "unavailable";
+          : error.code === "CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED"
+            ? "legal_required"
+            : "unavailable";
     return { mode, subscription, checkout: { available: false, reason } };
   }
 }
@@ -778,6 +837,8 @@ export async function startProCheckout(
   const { config, teacherId, isSuperAdmin } = await identifyTeacher(authorization, deps);
   if (!checkoutAllowed(config, teacherId, isSuperAdmin))
     throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+  // before anything is claimed or created at AbacatePay
+  await assertLegalAcceptance(teacherId, config, deps);
   await assertCanSubscribe(teacherId, config, deps);
 
   const appUrl = config.appUrl ?? requestOrigin;

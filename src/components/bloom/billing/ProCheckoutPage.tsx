@@ -182,11 +182,13 @@ export function ProCheckoutPage(
         </section>
       )}
 
-      {availability && !availability.available && !subscription && (
-        <p className="mt-8 rounded-lg border border-border bg-card p-4 text-foreground">
-          {t(`billingCheckout.states.${availability.reason}`)}
-        </p>
-      )}
+      {availability &&
+        !availability.available &&
+        (!subscription || availability.reason === "legal_required") && (
+          <p className="mt-8 rounded-lg border border-border bg-card p-4 text-foreground">
+            {t(`billingCheckout.states.${availability.reason}`)}
+          </p>
+        )}
 
       {availability?.available && (
         <section className="mt-8 flex flex-col rounded-xl border border-primary bg-card p-5 ring-2 ring-primary/30">

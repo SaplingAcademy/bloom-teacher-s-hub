@@ -67,6 +67,12 @@ function deps(overrides: Partial<CheckoutDeps> = {}) {
     now: () => new Date("2027-01-01T12:00:00Z"),
     identify: vi.fn(async () => ({ userId: TEACHER, isSuperAdmin: false })),
     teacherAccess: vi.fn(async () => ({ source: "none" as const, hasAccess: false })),
+    legalAcceptance: vi.fn(
+      async (): Promise<{ required: boolean; accepted: boolean } | "not_deployed"> => ({
+        required: true,
+        accepted: true,
+      }),
+    ),
     createCheckout: vi.fn(async () => created({ amount: 8900 })),
     registerCheckout: vi.fn(async () => undefined),
     claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "create", lease: LEASE })),
@@ -667,13 +673,11 @@ describe("one subscription per teacher (checkout claim)", () => {
 
   it("another tab or a repeated click reuses the pending checkout (no new checkout)", async () => {
     const d = trialDeps({
-      claimCheckout: vi.fn(
-        async (): Promise<CheckoutClaim> => ({
-          action: "reuse",
-          checkoutId: "bill_pendente",
-          url: "https://app.abacatepay.com/pay/bill_pendente",
-        }),
-      ),
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({
+        action: "reuse",
+        checkoutId: "bill_pendente",
+        url: "https://app.abacatepay.com/pay/bill_pendente",
+      })),
     });
     expect(await startProCheckout(AUTH, "CARD", "https://app.bloom.test", d)).toEqual({
       url: "https://app.abacatepay.com/pay/bill_pendente",
@@ -773,5 +777,93 @@ describe("one subscription per teacher (checkout claim)", () => {
     const d = trialDeps();
     const overview = await getBillingOverview(AUTH, d);
     expect(overview.checkout).toMatchObject({ available: true, priceCents: 8900, trialDays: 4 });
+  });
+});
+
+describe("legal acceptance before the checkout (server-side)", () => {
+  const legal = (status: { required: boolean; accepted: boolean } | "not_deployed") =>
+    vi.fn(async (): Promise<{ required: boolean; accepted: boolean } | "not_deployed"> => status);
+
+  it("creates the checkout for a teacher with the current acceptance", async () => {
+    const d = deps({ legalAcceptance: legal({ required: true, accepted: true }) });
+    await expect(startProCheckout(AUTH, "CARD", "https://bloom.example", d)).resolves.toEqual({
+      url: "https://app.abacatepay.com/pay/bill_abc123xyz",
+    });
+    // asked for the session teacher, never for an id sent by the browser
+    expect(d.legalAcceptance.mock.calls[0][0]).toBe(TEACHER);
+  });
+
+  it("refuses a teacher without the acceptance before claiming or creating anything", async () => {
+    const d = deps({ legalAcceptance: legal({ required: true, accepted: false }) });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", d))).toBe(
+      "CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED",
+    );
+    expect(d.claimCheckout).not.toHaveBeenCalled();
+    expect(d.createCheckout).not.toHaveBeenCalled();
+    expect(d.registerCheckout).not.toHaveBeenCalled();
+    expect(d.trialEligible).not.toHaveBeenCalled();
+    // also for super_admin/testers and in production
+    const admin = prodDeps({
+      identify: vi.fn(async () => ({ userId: TEACHER, isSuperAdmin: true })),
+      legalAcceptance: legal({ required: true, accepted: false }),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", admin))).toBe(
+      "CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED",
+    );
+    expect(admin.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("lets an older account the database exempts subscribe without a new acceptance", async () => {
+    const d = deps({ legalAcceptance: legal({ required: false, accepted: false }) });
+    await expect(startProCheckout(AUTH, "CARD", "https://bloom.example", d)).resolves.toEqual({
+      url: "https://app.abacatepay.com/pay/bill_abc123xyz",
+    });
+  });
+
+  it("requires nothing without the legal migration, and fails closed on read errors", async () => {
+    const missing = deps({ legalAcceptance: legal("not_deployed") });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", missing))).toBe("ok");
+    const broken = deps({
+      legalAcceptance: vi.fn(async () => {
+        throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+      }),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", broken))).toBe(
+      "CHECKOUT_UNAVAILABLE",
+    );
+    expect(broken.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("the overview explains the pending acceptance instead of offering the checkout", async () => {
+    await expect(
+      getBillingOverview(
+        AUTH,
+        deps({ legalAcceptance: legal({ required: true, accepted: false }) }),
+      ),
+    ).resolves.toMatchObject({ checkout: { available: false, reason: "legal_required" } });
+    await expect(
+      getBillingOverview(
+        AUTH,
+        deps({ legalAcceptance: legal({ required: false, accepted: false }) }),
+      ),
+    ).resolves.toMatchObject({ checkout: { available: true } });
+  });
+
+  it("maps the refusal to a clear message in pt and en", async () => {
+    const { checkoutErrorKey } = await import("@/lib/billing/checkout-return");
+    expect(checkoutErrorKey(new Error("CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED"))).toBe(
+      "billingCheckout.errors.legalRequired",
+    );
+    const { t } = await import("@/lib/i18n");
+    for (const lang of ["pt", "en"] as const) {
+      for (const key of [
+        "billingCheckout.errors.legalRequired",
+        "billingCheckout.states.legal_required",
+      ]) {
+        const text = t(key, lang);
+        expect(text).not.toBe(key);
+        expect(text).toMatch(/Termos de Uso|Terms of Use/);
+      }
+    }
   });
 });
