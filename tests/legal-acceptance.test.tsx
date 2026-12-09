@@ -154,7 +154,7 @@ describe("legal documents", () => {
     const en = (uiTranslations.en as unknown as Record<string, Record<string, string>>).legal;
     expect(Object.keys(pt).sort()).toEqual(Object.keys(en).sort());
     expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffix}`).toBe(
-      "Li e concordo com os Termos de Uso e a Política de Privacidade e declaro ter 18 anos completos ou mais.",
+      "Li e concordo com os Termos de Uso e a Política de Privacidade. Tenho 18 anos ou mais.",
     );
   });
 
@@ -230,22 +230,35 @@ describe("public sign-up form", () => {
     vi.unstubAllEnvs();
   });
 
-  it("keeps the closed-alpha notice while the legal schema is not applied", async () => {
+  it("keeps the sign-up-closed notice while the legal schema is not applied", async () => {
     m.settings.mockResolvedValue({
       data: null,
       error: { code: "PGRST205", message: "Could not find the table" },
     });
     await render();
     expect(checkbox()).toBeNull();
-    expect(host.textContent).toContain("Closed Alpha");
+    expect(host.textContent).toContain("Cadastro em breve");
+    expect(host.textContent).not.toContain("Closed Alpha");
   });
 
-  it("keeps the closed-alpha notice while the legal texts are drafts, even with the schema applied", async () => {
+  it("keeps the sign-up-closed notice while the legal texts are drafts, even with the schema applied", async () => {
     m.approved = false;
     await render();
     expect(checkbox()).toBeNull();
-    expect(host.textContent).toContain("Closed Alpha");
+    expect(host.textContent).toContain("Cadastro em breve");
+    expect(host.textContent).not.toContain("Closed Alpha");
     expect(m.settings).not.toHaveBeenCalled();
+  });
+
+  it("greets the teacher (no Closed Alpha) and shows the password rules as compact chips", async () => {
+    await render();
+    expect(host.textContent).toContain("Boas-vindas à Bloom");
+    expect(host.textContent).not.toContain("Closed Alpha");
+    const rules = [...host.querySelectorAll("form ul li")];
+    expect(rules).toHaveLength(5);
+    expect(rules[0].textContent).toContain("Mínimo de 8 caracteres: Pendente");
+    fill(); // a valid password satisfies every rule (same checks as before)
+    expect([...host.querySelectorAll("form ul li")].every((li) => li.textContent?.includes("Atendido"))).toBe(true);
   });
 
   it("starts unchecked, opens the documents in a new tab and blocks sign-up without acceptance", async () => {
