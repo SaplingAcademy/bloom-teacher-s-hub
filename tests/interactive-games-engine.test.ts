@@ -119,7 +119,7 @@ describe("text rules", () => {
 });
 
 describe("crossword", () => {
-  it("builds a valid grid where every word crosses another on a shared letter", () => {
+  it("builds a connected grid when every word shares letters with another", () => {
     const entries = (examples.crossword.content as GameContent<"crossword">).entries;
     for (let seed = 1; seed < 15; seed++) {
       const result = generateCrossword(entries, seed);
@@ -132,18 +132,66 @@ describe("crossword", () => {
     }
   });
 
-  it("rejects words that cannot cross (never stacks them)", () => {
-    const result = generateCrossword(
-      [
-        { id: "a", answer: "cat" },
-        { id: "b", answer: "dog" },
-        { id: "c", answer: "moon" },
-      ],
-      1,
+  /**
+   * Legibility of a layout: every horizontal/vertical run of 2+ letters is exactly one placed word
+   * (no accidental words from touching words), every entry is placed once and the grid is compact.
+   */
+  const assertLegible = (entries: { id: string; answer: string }[], seed: number) => {
+    const result = generateCrossword(entries, seed);
+    expect(result.ok).toBe(true);
+    const layout = result.layout!;
+    expect(verifyCrossword(entries, layout)).toBe(true);
+    expect(layout.placements.map((p) => p.id).sort()).toEqual(entries.map((e) => e.id).sort());
+    const grid = crosswordSolution(entries, layout);
+    const words = new Set(
+      layout.placements.map((p) => {
+        const e = entries.find((x) => x.id === p.id)!;
+        return `${p.dir}:${p.row}:${p.col}:${letterList(e.answer).join("")}`;
+      }),
     );
-    expect(result.ok).toBe(false);
-    expect(result.unplaced.length).toBeGreaterThan(0);
-    const { issues } = ready(
+    for (const dir of ["across", "down"] as const) {
+      const outer = dir === "across" ? layout.rows : layout.cols;
+      const inner = dir === "across" ? layout.cols : layout.rows;
+      for (let o = 0; o < outer; o++) {
+        let run = "";
+        let start = 0;
+        for (let i = 0; i <= inner; i++) {
+          const cell = i < inner ? (dir === "across" ? grid[o][i] : grid[i][o]) : null;
+          if (cell) {
+            if (!run) start = i;
+            run += cell;
+          } else {
+            if (run.length >= 2) {
+              const [r, c] = dir === "across" ? [o, start] : [start, o];
+              expect(words.has(`${dir}:${r}:${c}:${run}`)).toBe(true);
+            }
+            run = "";
+          }
+        }
+      }
+    }
+    const letters = entries.reduce((n, e) => n + letterList(e.answer).length, 0);
+    // compact: no huge empty areas between groups of words
+    expect(layout.rows * layout.cols).toBeLessThanOrEqual(Math.max(30, letters * 4));
+    return result;
+  };
+
+  it("crosses words that share letters", () => {
+    const entries = ["teacher", "each", "reach", "cheat"].map((answer, i) => ({
+      id: `w${i}`,
+      answer,
+    }));
+    for (let seed = 1; seed < 10; seed++) expect(assertLegible(entries, seed).islands).toBe(0);
+  });
+
+  it("places words with no letters in common as separate islands (all words, all clues)", () => {
+    const entries = [
+      { id: "a", answer: "cat" },
+      { id: "b", answer: "dog" },
+      { id: "c", answer: "fizz" },
+    ];
+    for (let seed = 1; seed < 10; seed++) expect(assertLegible(entries, seed).islands).toBe(2);
+    const { draft: d, issues } = ready(
       draft("crossword", {
         entries: [
           { id: "a", answer: "cat", clue: "x" },
@@ -151,7 +199,55 @@ describe("crossword", () => {
         ],
       }),
     );
-    expect(issues.map((i) => i.key)).toContain("crosswordNoCross");
+    expect(issues).toEqual([]);
+    const play = toPlayData(d, SECRET) as { words: { clue: string }[] };
+    expect(play.words.map((w) => w.clue).sort()).toEqual(["x", "y"]);
+  });
+
+  it("mixes connected and disconnected words, crossing as many as possible", () => {
+    const entries = ["teacher", "each", "reach", "dog", "moon", "fizz"].map((answer, i) => ({
+      id: `w${i}`,
+      answer,
+    }));
+    for (let seed = 1; seed < 10; seed++) {
+      // teacher/each/reach cross; dog/moon cross (o); fizz alone ⇒ at most 2 islands
+      expect(assertLegible(entries, seed).islands).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("handles many words and repeated letters", () => {
+    const answers = [
+      "banana",
+      "anagram",
+      "llama",
+      "letter",
+      "settee",
+      "bookkeeper",
+      "mississippi",
+      "coffee",
+      "jazz",
+      "fuzz",
+      "pizza",
+      "lynx",
+      "rhythm",
+      "queue",
+      "kiwi",
+      "vodka",
+      "glyph",
+      "crypt",
+      "nymph",
+      "wombat",
+    ];
+    const entries = answers.map((answer, i) => ({ id: `m${i}`, answer }));
+    const t0 = Date.now();
+    for (let seed = 1; seed < 4; seed++) assertLegible(entries, seed);
+    expect(Date.now() - t0).toBeLessThan(6000);
+    const twins = [
+      { id: "a", answer: "aaa" },
+      { id: "b", answer: "aa" },
+      { id: "c", answer: "zz" },
+    ];
+    for (let seed = 1; seed < 6; seed++) assertLegible(twins, seed);
   });
 
   it("verify catches tampered layouts and the generator stays bounded", () => {

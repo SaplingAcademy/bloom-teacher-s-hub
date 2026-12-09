@@ -311,7 +311,8 @@ returns boolean language sql immutable set search_path = '' as $$
 $$;
 
 -- Grade da cruzadinha: cada palavra posicionada uma vez, dentro da grade, letras iguais nos
--- cruzamentos, sem duas palavras na mesma direção na mesma casa, todas ligadas por cruzamentos.
+-- cruzamentos, sem duas palavras na mesma direção na mesma casa. Palavras sem letras em comum
+-- podem ficar separadas (ilhas): não é exigido que todas estejam ligadas (ver 20261220120000).
 create or replace function public.interactive_game_crossword_ok(p_entries jsonb, p_layout jsonb)
 returns boolean language plpgsql immutable set search_path = '' as $$
 declare
@@ -339,7 +340,7 @@ begin
                        else true end) then
     return false;
   end if;
-  with recursive w as (
+  with w as (
     select p ->> 'id' as id, (p ->> 'row')::int as r0, (p ->> 'col')::int as c0, p ->> 'dir' as dir,
            public.interactive_game_letters(e ->> 'answer') as word
       from jsonb_array_elements(p_layout -> 'placements') p
@@ -348,16 +349,9 @@ begin
     select w.id, w.dir, ch,
            w.r0 + case when w.dir = 'down' then i::int - 1 else 0 end as r,
            w.c0 + case when w.dir = 'across' then i::int - 1 else 0 end as c
-      from w, regexp_split_to_table(w.word, '') with ordinality t(ch, i)),
-  links as (
-    select distinct a.id as x, b.id as y from cells a join cells b on a.r = b.r and a.c = b.c and a.id <> b.id),
-  reach(id) as (
-    select p_entries -> 0 ->> 'id'
-    union
-    select l.y from reach join links l on l.x = reach.id)
+      from w, regexp_split_to_table(w.word, '') with ordinality t(ch, i))
   select not exists (select 1 from cells where r >= v_rows or c >= v_cols)
      and not exists (select 1 from cells group by r, c having count(distinct ch) > 1 or count(*) <> count(distinct dir))
-     and (select count(*) from reach) = v_n
     into v_ok;
   return coalesce(v_ok, false);
 end;
