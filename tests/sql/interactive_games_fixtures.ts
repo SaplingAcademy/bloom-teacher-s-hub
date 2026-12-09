@@ -277,7 +277,7 @@ mut("groups bad group id", "groups", (c) => (c.groups[0].id = "g a"));
 mut("true_false string value", "true_false", (c) => (c.statements[0].value = "false"));
 mut("true_false blank text", "true_false", (c) => (c.statements[0].text = ""));
 
-// ---------- crossword that the generator cannot build (words do not cross) ----------
+// ---------- crosswords with words that do not cross: separate islands are valid ----------
 add(
   "crossword words do not cross",
   d("crossword", {
@@ -288,9 +288,48 @@ add(
   }),
   true,
 );
-// sanity: the generator itself never returns a disconnected layout
+add(
+  "crossword connected and disconnected words",
+  d("crossword", {
+    entries: ["teacher", "each", "reach", "dog", "moon", "fizz"].map((answer, i) => ({
+      id: `w${i}`,
+      answer,
+      clue: `c${i}`,
+    })),
+  }),
+  true,
+);
+add(
+  "crossword many words with repeated letters",
+  d("crossword", {
+    entries: [
+      "banana",
+      "anagram",
+      "llama",
+      "letter",
+      "settee",
+      "bookkeeper",
+      "mississippi",
+      "coffee",
+      "jazz",
+      "fuzz",
+      "pizza",
+      "lynx",
+      "rhythm",
+      "queue",
+      "kiwi",
+      "vodka",
+      "glyph",
+      "crypt",
+      "nymph",
+      "wombat",
+    ].map((answer, i) => ({ id: `m${i}`, answer, clue: `c${i}` })),
+  }),
+  true,
+);
+// sanity: the generator always places every word
 if (
-  generateCrossword(
+  !generateCrossword(
     [
       { id: "a", answer: "cat" },
       { id: "b", answer: "dog" },
@@ -298,7 +337,7 @@ if (
     1,
   ).ok
 )
-  throw new Error("generator stacked words");
+  throw new Error("generator did not place every word");
 
 const q = (v: unknown) => `'${JSON.stringify(v).replaceAll("'", "''")}'::jsonb`;
 const rows = cases.map(({ name, draft, prepare }) => {

@@ -286,14 +286,8 @@ export function prepareDraft(
     const valid = c.entries.filter((e) => letterList(e.answer).length >= 2);
     if (valid.length !== c.entries.length || valid.length < 2)
       return { draft: withContent(draft, { ...c, layout: null }), issue: null };
+    // words that cross nothing become separate islands: generation always places every word
     const result = generateCrossword(c.entries, seed);
-    if (!result.ok) {
-      const index = c.entries.findIndex((e) => e.id === result.unplaced[0]);
-      return {
-        draft: withContent(draft, { ...c, layout: null }),
-        issue: { key: "crosswordNoCross", index },
-      };
-    }
     return { draft: withContent(draft, { ...c, layout: result.layout }), issue: null };
   }
   if (draft.kind === "wordsearch") {

@@ -27,6 +27,8 @@ const drafts: GameDraft[] = [
       { id: "e1", answer: "teacher", clue: "Pessoa que ensina" },
       { id: "e2", answer: "each", clue: "Cada" },
       { id: "e3", answer: "chair", clue: "Cadeira" },
+      // no letters in common with the others: placed as a separate island
+      { id: "e4", answer: "fuzz", clue: "Penugem" },
     ],
   }),
   d(
