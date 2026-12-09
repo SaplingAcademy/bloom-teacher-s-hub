@@ -11,11 +11,14 @@ export function LegalAcceptanceCheckbox({
   checked,
   onChange,
   error,
+  compact = false,
 }: {
   id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   error?: string;
+  /** Sign-up form: smaller, shorter wording (same documents and 18+ declaration). */
+  compact?: boolean;
 }) {
   const { t } = useLanguage();
   const errorId = `${id}-error`;
@@ -32,7 +35,7 @@ export function LegalAcceptanceCheckbox({
   );
   return (
     <div className="space-y-1.5">
-      <div className="flex items-start gap-3">
+      <div className={compact ? "flex items-start gap-2.5" : "flex items-start gap-3"}>
         <Checkbox
           id={id}
           checked={checked}
@@ -40,14 +43,21 @@ export function LegalAcceptanceCheckbox({
           aria-required="true"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          className="mt-0.5"
+          className={compact ? "mt-px h-4 w-4" : "mt-0.5"}
         />
-        <label htmlFor={id} className="text-sm leading-snug text-foreground">
+        <label
+          htmlFor={id}
+          className={
+            compact
+              ? "text-xs leading-snug text-muted-foreground"
+              : "text-sm leading-snug text-foreground"
+          }
+        >
           {t("legal.acceptPrefix")}
           {link(LEGAL_TERMS_PATH, t("legal.terms"))}
           {t("legal.and")}
           {link(LEGAL_PRIVACY_PATH, t("legal.privacy"))}
-          {t("legal.acceptSuffix")}
+          {t(compact ? "legal.acceptSuffixShort" : "legal.acceptSuffix")}
         </label>
       </div>
       {error && (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { useLanguage } from "@/hooks/use-language";
@@ -8,6 +8,7 @@ import {
   fetchMyLegalStatus,
   LegalAcceptanceError,
   legalSourceFor,
+  takeOAuthLegalIntent,
 } from "@/lib/legal-documents";
 
 export const legalStatusQueryKey = (userId: string | undefined) =>
@@ -37,9 +38,10 @@ export function useLegalAcceptanceGate(userId: string | undefined) {
 /**
  * The single place where a new teacher accepts the Terms of Use and the Privacy Policy (with the
  * 18+ declaration): every account created after the requirement (e-mail, Google or invite) sees it
- * on the first access, before onboarding, the app or the subscription. The box starts unchecked and
- * only an explicit "Aceitar e continuar" records the acceptance (the database sets user, versions
- * and time); "Sair" records nothing.
+ * on the first access unless the e-mail sign-up already recorded it, before onboarding, the app or
+ * the subscription. The box starts unchecked and only an explicit "Aceitar e continuar" records the
+ * acceptance (the database sets user, versions and time); "Sair" records nothing. A box the teacher
+ * ticked on the sign-up form before "Continuar com Google" is honoured once after the redirect.
  */
 export function LegalAcceptanceScreen({
   user,
@@ -57,6 +59,7 @@ export function LegalAcceptanceScreen({
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const intentHandled = useRef(false);
 
   const accept = async () => {
     setSaving(true);
@@ -74,6 +77,16 @@ export function LegalAcceptanceScreen({
       setSaving(false);
     }
   };
+
+  useEffect(() => {
+    if (state !== "required" || intentHandled.current) return;
+    intentHandled.current = true;
+    if (takeOAuthLegalIntent()) {
+      setChecked(true);
+      void accept();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
