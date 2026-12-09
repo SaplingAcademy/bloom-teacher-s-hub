@@ -138,7 +138,7 @@ select pg_temp.expect((select count(*) from public.students where teacher_id = p
 select pg_temp.expect(pg_temp.writes_ok('d1') and pg_temp.writes_ok('e2'), 'Teste confirmado e assinante: gravações liberadas');
 select pg_temp.expect(pg_temp.writes_ok('a1') and pg_temp.writes_ok('a2') and pg_temp.writes_ok('c1'),
   'Antiga, Pro manual e super_admin: gravações liberadas');
-select pg_temp.expect(pg_temp.writes_ok('f3'), 'Quem já pagou e venceu: continua dependendo de enforce_write_block (inalterado)');
+select pg_temp.expect(pg_temp.writes_ok('f3'), 'Quem já pagou e venceu: continua dependendo de enforce_write_block só nesta migration (20261221120000 passa a bloquear; ver paywall_audit)');
 select pg_temp.expect(pg_temp.run_as('anon', null, $$select 1$$) = 'ok' and public.app_write_allowed(),
   'Chamada interna (sem papel de API) continua liberada');
 
