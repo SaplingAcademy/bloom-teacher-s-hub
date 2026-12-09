@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { LibraryContentRequest } from "./library-content.functions";
+import { assertAppAccess } from "./billing/app-access.server";
 import { PUBLIC_SUPABASE_ENV_NAMES, readPublicSupabaseEnv } from "./supabase-public-env";
 
 /** Server-only boundary, shared by the transport and focused authorization tests. */
@@ -16,6 +17,8 @@ export async function handleLibraryContent(data: LibraryContentRequest) {
     });
     const { data: identity, error: identityError } = await client.auth.getUser(data.accessToken);
     if (identityError || !identity.user) throw new Error("LIBRARY_AUTH_REQUIRED");
+    // Same subscription gate as the app layout: no library without a confirmed trial/subscription.
+    await assertAppAccess(client);
     const { data: level, error } = await client.rpc("assert_library_resource_access", { _resource_id: data.resourceId });
     if (error) throw new Error(error.message);
     if (level !== "free" && level !== "pro") throw new Error("LIBRARY_ACCESS_UNAVAILABLE");

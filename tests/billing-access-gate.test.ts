@@ -1,5 +1,7 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  isAllowedWithoutSubscription,
   isGateNotDeployed,
   isSubscriptionRoute,
   parseAccessGate,
@@ -34,6 +36,34 @@ describe("app access gate (card free trial)", () => {
     expect(isSubscriptionRoute("/assinatura/retorno")).toBe(true);
     expect(isSubscriptionRoute("/assinaturas-falsas")).toBe(false);
     expect(isSubscriptionRoute("/")).toBe(false);
+  });
+
+  it("lets a blocked teacher open only the subscription pages and Meu Perfil", () => {
+    expect(isAllowedWithoutSubscription("/assinatura")).toBe(true);
+    expect(isAllowedWithoutSubscription("/assinatura/retorno")).toBe(true);
+    expect(isAllowedWithoutSubscription("/profile")).toBe(true);
+    for (const path of ["/", "/students", "/calendar", "/finance", "/profiles", "/profile-x"])
+      expect(isAllowedWithoutSubscription(path)).toBe(false);
+  });
+
+  it("blocks direct access to every teacher route except the subscription pages and Meu Perfil", () => {
+    // every file route under the authenticated layout (_app.*.tsx) → its URL path
+    const paths = readdirSync("src/routes")
+      .filter((f) => f.startsWith("_app.") && f.endsWith(".tsx"))
+      .map(
+        (f) =>
+          "/" +
+          f
+            .slice("_app.".length, -".tsx".length)
+            .split(".")
+            .map((seg) => seg.replace(/_$/, ""))
+            .filter((seg) => seg !== "index")
+            .map((seg) => (seg.startsWith("$") ? "some-id" : seg))
+            .join("/"),
+      );
+    expect(paths.length).toBeGreaterThan(20);
+    const open = paths.filter(isAllowedWithoutSubscription).sort();
+    expect(open).toEqual(["/assinatura", "/assinatura/retorno", "/profile"]);
   });
 
   it("counts the trial days left", () => {

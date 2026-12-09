@@ -22,6 +22,17 @@ export function isSubscriptionRoute(pathname: string): boolean {
   return pathname === "/assinatura" || pathname.startsWith("/assinatura/");
 }
 
+/**
+ * Routes a teacher without a subscription may still open: the subscription pages and Meu Perfil
+ * (password, data export, account deletion). Everything else shows the subscription gate; the
+ * database blocks the writes anyway (docs/migrations/20261218120000).
+ */
+export function isAllowedWithoutSubscription(pathname: string): boolean {
+  return (
+    isSubscriptionRoute(pathname) || pathname === "/profile" || pathname.startsWith("/profile/")
+  );
+}
+
 /** Migration not applied yet: nothing to enforce (same rule as the other manual migrations). */
 export function isGateNotDeployed(error: { code?: string; message?: string } | null): boolean {
   return (

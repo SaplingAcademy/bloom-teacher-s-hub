@@ -96,7 +96,8 @@ export function ProCheckoutPage(
           role="status"
           className="mt-4 rounded-lg border border-primary/30 bg-primary/5 p-4 text-foreground"
         >
-          {t("billingCheckout.required")}
+          {/* never had a subscription (new account) vs. trial ended / subscription inactive */}
+          {t(subscription ? "billingCheckout.required" : "billingCheckout.requiredNew")}
         </p>
       )}
       {overview.data?.mode === "sandbox" && (
