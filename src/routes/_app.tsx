@@ -11,7 +11,7 @@ import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebratio
 import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal";
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
-import { isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
+import { isAllowedWithoutSubscription, isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
 import { isStudentUser } from "@/lib/student-portal/activation";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
 
@@ -32,6 +32,9 @@ function AppLayout() {
   // <Navigate> (visitor → /conheca, pending onboarding) each re-render navigates again → infinite
   // synchronous render loop (production stuck on the loading screen).
   const onSubscriptionRoute = useLocation({ select: (location) => isSubscriptionRoute(location.pathname) });
+  const allowedWithoutSubscription = useLocation({
+    select: (location) => isAllowedWithoutSubscription(location.pathname),
+  });
   // Scheduled contract renewals: activation fallback when the app opens (same RPC as the schedule).
   useScheduledContractActivation(teacherId);
   // Accounts created after the legal-acceptance requirement (Google, invite) accept on first access.
@@ -126,7 +129,7 @@ function AppLayout() {
     return <Navigate to="/onboarding" replace />;
   }
 
-  if (!onSubscriptionRoute) {
+  if (!allowedWithoutSubscription) {
     if (accessGate.isPending) return loadingScreen;
     // read failure: never treated as access, never as a block of saved data — retry or sign out
     if (accessGate.isError) {
@@ -145,6 +148,7 @@ function AppLayout() {
           title={t("billingCheckout.gate.title")}
           body={t("billingCheckout.gate.body")}
           primary={{ label: t("billingCheckout.gate.subscribe"), to: "/assinatura" }}
+          secondary={{ label: t("billingCheckout.gate.profile"), to: "/profile" }}
           signOut={{ label: t("billingCheckout.gate.signOut"), onClick: () => void signOut() }}
         />
       );
@@ -184,11 +188,13 @@ function GateScreen({
   title,
   body,
   primary,
+  secondary,
   signOut,
 }: {
   title: string;
   body: string;
   primary: { label: string; onClick?: () => void; to?: "/assinatura" };
+  secondary?: { label: string; to: "/profile" };
   signOut: { label: string; onClick: () => void };
 }) {
   const primaryClass =
@@ -212,6 +218,14 @@ function GateScreen({
             <button type="button" onClick={primary.onClick} className={primaryClass}>
               {primary.label}
             </button>
+          )}
+          {secondary && (
+            <Link
+              to={secondary.to}
+              className="w-full flex h-11 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-secondary/45 font-bold text-sm shadow-sm transition-colors cursor-pointer"
+            >
+              {secondary.label}
+            </Link>
           )}
           <button
             type="button"
