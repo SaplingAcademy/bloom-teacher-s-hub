@@ -19,8 +19,7 @@ import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey
 import { clearInitialPasswordLink, initialPasswordLink, isExpiredLinkError, type PasswordLinkType } from "@/lib/auth-link";
 import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
 import { useTurnstile, type TurnstileController } from "@/hooks/use-turnstile";
-import { LegalAcceptanceCheckbox } from "@/components/legal/LegalAcceptanceCheckbox";
-import { isPublicSignupReady, legalSignupMetadata, rememberOAuthLegalIntent } from "@/lib/legal-documents";
+import { isPublicSignupReady } from "@/lib/legal-documents";
 
 const authSearchSchema = z.object({
   error: z.string().optional(),
@@ -298,8 +297,6 @@ function AuthPage() {
   // shows (legal_settings); otherwise the closed-alpha notice stays. The acceptance box always starts
   // unchecked and the database records the acceptance (never a value trusted from the browser).
   const [signupReady, setSignupReady] = useState<"checking" | "ready" | "closed">("checking");
-  const [legalAccepted, setLegalAccepted] = useState(false);
-  const [legalError, setLegalError] = useState("");
   useEffect(() => {
     if (view !== "signup" || signupReady !== "checking") return;
     let active = true;
@@ -538,8 +535,6 @@ function AuthPage() {
     if (carriesEmail) prefillEmailRef.current = "";
     setPassword("");
     setConfirmPassword("");
-    setLegalAccepted(false);
-    setLegalError("");
     toast.dismiss();
 
     const focusTimer = setTimeout(() => {
@@ -787,10 +782,6 @@ function AuthPage() {
     if (!email) return;
     if (view === "signup") {
       if (signupReady !== "ready") return;
-      if (!legalAccepted) {
-        setLegalError(tr("legal.required"));
-        return;
-      }
       if (!isNewPasswordValid) {
         toast.error(isMatchValid ? tr("auditUi.thePasswordDoesNotMeetAllSecurity") : t.passwordsDontMatch);
         return;
@@ -835,15 +826,14 @@ function AuthPage() {
         // Navigation happens in the effect above once the AuthProvider has loaded this teacher's
         // profile (onboarding status from Supabase), never from a partial read or browser storage.
       } else if (view === "signup") {
-        // Same Supabase Auth sign-up (e-mail confirmation + Turnstile). The metadata only names the
-        // document versions; the database trigger records the acceptance with its own user id and time.
+        // Same Supabase Auth sign-up (e-mail confirmation + Turnstile). No acceptance is declared
+        // here: the Terms/Privacy (with the 18+ declaration) are accepted once, explicitly, on the
+        // "Antes de continuar" screen right after the first sign-in (LegalAcceptanceGate), and the
+        // database refuses the onboarding until then (legal_onboarding_guard).
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: withCaptcha(
-            { emailRedirectTo: `${window.location.origin}/auth`, data: legalSignupMetadata() },
-            captchaToken,
-          ),
+          options: withCaptcha({ emailRedirectTo: `${window.location.origin}/auth` }, captchaToken),
         });
         if (error) throw error;
         sessionStorage.setItem("bloom.confirmation.email", email);
@@ -1049,19 +1039,8 @@ function AuthPage() {
             <div className={compactSignup ? "space-y-2" : "space-y-4"}>
               <button
                 type="button"
-                onClick={() => {
-                  // Creating an account with Google also requires the acceptance box; the intent is
-                  // confirmed (and recorded by the database) after the redirect, never assumed.
-                  if (view === "signup" && signupReady === "ready") {
-                    if (!legalAccepted) {
-                      setLegalError(tr("legal.required"));
-                      document.getElementById("legal-accept")?.focus();
-                      return;
-                    }
-                    rememberOAuthLegalIntent();
-                  }
-                  void handleGoogleSignIn();
-                }}
+                // Google accounts accept the Terms/Privacy once, on the first-access screen.
+                onClick={() => void handleGoogleSignIn()}
                 disabled={loading}
                 className={cn(
                   "w-full flex items-center justify-center gap-3 rounded-xl border border-border bg-card text-foreground hover:bg-secondary/45 font-bold text-sm shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
@@ -1427,16 +1406,6 @@ function AuthPage() {
                 ))}
               </ul>
 
-              <LegalAcceptanceCheckbox
-                id="legal-accept"
-                checked={legalAccepted}
-                onChange={(checked) => {
-                  setLegalAccepted(checked);
-                  if (checked) setLegalError("");
-                }}
-                error={legalError}
-              />
-
               <TurnstileSlot controller={turnstile} />
 
               <button
@@ -1453,6 +1422,10 @@ function AuthPage() {
                   </>
                 )}
               </button>
+              {/* The acceptance itself happens once, explicitly, on the first-access screen. */}
+              <p className="text-center text-[11px] leading-snug text-muted-foreground">
+                {tr("legal.signupNotice")}
+              </p>
             </form>
           ) : view === "signup" ? (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">

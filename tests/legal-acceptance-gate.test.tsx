@@ -21,18 +21,17 @@ import {
   LegalAcceptanceScreen,
   useLegalAcceptanceGate,
 } from "../src/components/legal/LegalAcceptanceGate";
-import {
-  LEGAL_PRIVACY_VERSION,
-  LEGAL_TERMS_VERSION,
-  rememberOAuthLegalIntent,
-} from "../src/lib/legal-documents";
+import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from "../src/lib/legal-documents";
 
 const googleUser = { id: "u1", app_metadata: { provider: "google" } } as unknown as User;
+const emailUser = { id: "u3", app_metadata: { provider: "email" } } as unknown as User;
 const invitedUser = {
   id: "u2",
   invited_at: "2026-12-08T00:00:00Z",
   app_metadata: { provider: "email" },
 } as unknown as User;
+
+const signOut = vi.fn();
 
 function Harness({ user }: { user: User }) {
   const gate = useLegalAcceptanceGate(user.id);
@@ -42,7 +41,7 @@ function Harness({ user }: { user: User }) {
     user,
     state: gate.state,
     onRetry: gate.refetch,
-    onSignOut: () => {},
+    onSignOut: signOut,
   });
 }
 
@@ -71,6 +70,7 @@ describe("LegalAcceptanceGate", () => {
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     sessionStorage.clear();
+    signOut.mockReset();
     accepted = false;
     m.approved = true;
     m.rpc.mockReset().mockImplementation(async (name: string) => {
@@ -118,9 +118,13 @@ describe("LegalAcceptanceGate", () => {
     expect(host.textContent).toBe("APP");
   });
 
-  it("Google sign-up honours the box ticked before the redirect, once", async () => {
-    rememberOAuthLegalIntent();
+  it("Google sign-up asks once on this screen; a leftover intent from the old flow never auto-accepts", async () => {
+    sessionStorage.setItem("bloom.legal.oauthIntent", `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`);
     await render(googleUser);
+    expect(host.querySelector("#legal-gate-accept")).not.toBeNull();
+    expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+    await click(host.querySelector('[role="checkbox"]'));
+    await click(host.querySelector('button[type="submit"]'));
     expect(m.rpc).toHaveBeenCalledWith(
       "accept_legal_documents",
       expect.objectContaining({ p_source: "oauth" }),
@@ -128,9 +132,43 @@ describe("LegalAcceptanceGate", () => {
     expect(host.textContent).toBe("APP");
   });
 
-  it("Google sign-in without the intent asks for the acceptance", async () => {
+  it("e-mail sign-up accepts here once (Terms and Privacy links, 18+, continue and sign out)", async () => {
+    await render(emailUser);
+    const links = [...host.querySelectorAll<HTMLAnchorElement>("label a")];
+    expect(links.map((a) => [a.getAttribute("href"), a.target])).toEqual([
+      ["/termos", "_blank"],
+      ["/privacidade", "_blank"],
+    ]);
+    expect(host.textContent).toContain("Tenho 18 anos ou mais.");
+    expect(host.textContent).toContain("Aceitar e continuar");
+    expect(host.textContent).toContain("Sair");
+    // without the box: cannot continue
+    await click(host.querySelector('button[type="submit"]'));
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+    await click(host.querySelector('[role="checkbox"]'));
+    await click(host.querySelector('button[type="submit"]'));
+    expect(m.rpc).toHaveBeenCalledWith("accept_legal_documents", {
+      p_terms_version: LEGAL_TERMS_VERSION,
+      p_privacy_version: LEGAL_PRIVACY_VERSION,
+      p_source: "app",
+    });
+    expect(host.textContent).toBe("APP");
+  });
+
+  it("an account that already accepted is not asked again", async () => {
+    accepted = true;
+    await render(emailUser);
+    expect(host.textContent).toBe("APP");
+    expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+  });
+
+  it("\"Sair\" records nothing, even with the box ticked", async () => {
     await render(googleUser);
-    expect(host.querySelector("#legal-gate-accept")).not.toBeNull();
+    await click(host.querySelector('[role="checkbox"]'));
+    const exit = [...host.querySelectorAll("button")].find((b) => b.textContent === "Sair");
+    await click(exit);
+    expect(signOut).toHaveBeenCalledTimes(1);
     expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
   });
 });
