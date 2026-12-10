@@ -10,6 +10,7 @@ import {
   BLOOM_PRO_TRIAL_DAYS,
   NEW_SUBSCRIPTION_METHOD,
 } from "@/lib/billing/pro-plan";
+import { planSignupSearch } from "@/lib/billing/plan-choice";
 
 const PRO_ITEMS = [0, 1, 2, 3, 4, 5, 6];
 const ctaBase =
@@ -21,7 +22,8 @@ function formatCents(cents: number, locale: string) {
 
 /**
  * Light card: card-only Bloom Pro with the 4-day free trial. Price and trial length come from the
- * shared Bloom Pro constants; the button only opens /assinatura (never creates a checkout).
+ * shared Bloom Pro constants. The button opens sign-up with the plan remembered as the allowlisted
+ * `next=/assinatura?metodo=cartao` (plan-choice.ts); it never creates a checkout or grants anything.
  */
 export function ProPlanCard() {
   const { t, lang } = useLanguage();
@@ -60,7 +62,8 @@ export function ProPlanCard() {
       </ul>
 
       <Link
-        to="/assinatura"
+        to="/auth"
+        search={planSignupSearch(NEW_SUBSCRIPTION_METHOD) ?? { mode: "signup" }}
         className={cn(
           ctaBase,
           "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring",

@@ -29,7 +29,7 @@ import {
   CHECKOUT_BUSY_RETRY_MS,
   checkoutErrorKey,
   formatPriceCents,
-  shouldRetryBusyCheckout,
+  autoRetryWaitingKey,
   withCheckoutTimeout,
 } from "@/lib/billing/checkout-return";
 import type { BloomProPaymentMethod } from "@/lib/billing/pro-plan";
@@ -79,7 +79,7 @@ export function ProCheckoutPage(
   const locale = languageToLocale(lang);
   const [pending, setPending] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
-  const [busyWaiting, setBusyWaiting] = useState(false);
+  const [busyWaiting, setBusyWaiting] = useState<string | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -94,6 +94,10 @@ export function ProCheckoutPage(
     queryKey: ["billing-overview", user?.id],
     enabled: Boolean(user?.id),
     staleTime: 0,
+    // a temporary Auth failure (5xx/429) gets a few spaced retries (1 s, 2 s, 4 s, 8 s); other
+    // errors keep the app default
+    retry: (failures, error) =>
+      failures < (error instanceof Error && error.message === "CHECKOUT_AUTH_UNAVAILABLE" ? 4 : 1),
     queryFn: () => getBillingOverview(),
   });
   const availability = overview.data?.checkout;
@@ -143,9 +147,11 @@ export function ProCheckoutPage(
         window.location.assign(url);
         return;
       } catch (error) {
-        // a previous attempt still holds the reservation: wait and try again (same click)
-        if (mounted.current && shouldRetryBusyCheckout(error, performance.now() - clicked)) {
-          setBusyWaiting(true);
+        // a previous attempt still holds the reservation, or Auth is briefly unavailable (5xx/429):
+        // wait and try again (same click)
+        const waitingKey = autoRetryWaitingKey(error, performance.now() - clicked);
+        if (mounted.current && waitingKey) {
+          setBusyWaiting(waitingKey);
           await new Promise((resolve) => setTimeout(resolve, CHECKOUT_BUSY_RETRY_MS));
           if (mounted.current) continue;
         }
@@ -155,7 +161,7 @@ export function ProCheckoutPage(
           "ms",
         );
         if (!mounted.current) return;
-        setBusyWaiting(false);
+        setBusyWaiting(null);
         setErrorKey(checkoutErrorKey(error));
         setPending(false);
         starting.current = false;
@@ -420,7 +426,7 @@ export function ProCheckoutPage(
 
           {busyWaiting && pending && (
             <p role="status" className="mt-4 text-muted-foreground" data-testid="checkout-busy">
-              {t("billingCheckout.errors.inProgressWaiting")}
+              {t(busyWaiting)}
             </p>
           )}
           {errorKey && (

@@ -45,7 +45,7 @@ describe("landing plans", () => {
     host.remove();
   });
 
-  it("offers card-only Bloom Pro with the 4-day trial and opens /assinatura", () => {
+  it("offers card-only Bloom Pro with the 4-day trial and opens sign-up with the plan remembered", () => {
     act(() => root.render(createElement(ProPlanCard)));
     const text = norm(host.textContent);
     expect(text).toContain("Até 60 alunos ativos");
@@ -55,7 +55,10 @@ describe("landing plans", () => {
     expect(text).not.toMatch(/78,80|Pix|Economize/);
     expect(host.querySelector('[role="radiogroup"]')).toBeNull();
     const a = host.querySelector("a")!;
-    expect(a.getAttribute("href")).toBe("/assinatura?");
+    // sign-up first; the allowlisted destination brings the teacher to /assinatura after onboarding
+    expect(a.getAttribute("href")).toBe(
+      `/auth?${new URLSearchParams({ mode: "signup", next: "/assinatura?metodo=cartao" })}`,
+    );
     expect(a.textContent).toBe("Começar 4 dias grátis");
   });
 

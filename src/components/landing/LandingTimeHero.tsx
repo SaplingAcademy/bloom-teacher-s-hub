@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Link } from "@tanstack/react-router";
 import { useLanguage } from "@/hooks/use-language";
 import { cn } from "@/lib/utils";
 import {
@@ -313,13 +312,12 @@ export function LandingTimeHero() {
           </h1>
           <p className="mt-5 max-w-[480px] text-base leading-[1.5] text-[rgb(238_242_228/0.78)] sm:text-lg">{t("landing.hero.subtitle")}</p>
           <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-3.5">
-            <Link
-              to="/auth"
-              search={{ mode: "signup" }}
+            <a
+              href="#planos"
               className="inline-flex h-[50px] items-center rounded-full bg-[#f4f7ea] px-6 text-[15.5px] font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2f4114]"
             >
               {t("landing.hero.ctaPrimary")}
-            </Link>
+            </a>
             <a
               href="#recursos"
               className="group inline-flex h-[50px] items-center gap-2 rounded-full px-1.5 text-[15.5px] font-semibold text-[#eef2e4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]"

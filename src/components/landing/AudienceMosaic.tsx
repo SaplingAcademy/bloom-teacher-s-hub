@@ -7,7 +7,6 @@
  * names and numbers in the illustrations are examples, never real data.
  */
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useLanguage } from "@/hooks/use-language";
 
 const TAB_COLORS = ["#c9dd6a", "oklch(0.66 0.14 45)", "#7aa33a", "#b9a3d6", "#f2b58f"];
@@ -298,10 +297,10 @@ export function AudienceMosaic() {
           <p className="pq-quote">
             {t("landing.audience.closingA")} <em>{t("landing.audience.closingB")}</em>
           </p>
-          <Link to="/auth" search={{ mode: "signup" }} className="pq-cta">
+          <a href="#planos" className="pq-cta">
             {t("landing.audience.cta")}
             <span aria-hidden="true">→</span>
-          </Link>
+          </a>
         </div>
       </div>
     </section>

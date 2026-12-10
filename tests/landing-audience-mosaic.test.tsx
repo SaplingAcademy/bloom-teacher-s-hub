@@ -101,7 +101,7 @@ describe("landing Para quem mosaic", () => {
       "/auth/bloom-flower.png",
     );
     const cta = closing.querySelector<HTMLAnchorElement>("a.pq-cta")!;
-    expect(cta.getAttribute("href")).toBe("/auth?mode=signup");
+    expect(cta.getAttribute("href")).toBe("#planos");
     expect(cta.textContent).toContain("Começar agora");
   });
 

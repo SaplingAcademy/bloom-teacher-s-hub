@@ -68,6 +68,21 @@ export function rememberReturnTo(value: unknown, now = Date.now(), storage = bro
   }
 }
 
+/** Reads the pending destination without consuming it (e.g. to show the chosen plan on /auth). */
+export function peekReturnTo(now = Date.now(), storage = browserStorage()): ReturnTarget | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(RETURN_TO_STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { path?: unknown; at?: unknown };
+    if (typeof saved.at !== "number" || now - saved.at > RETURN_TO_TTL_MS || saved.at > now)
+      return null;
+    return parseReturnTo(saved.path);
+  } catch {
+    return null;
+  }
+}
+
 /** Reads and removes the pending destination (single use); expired or invalid values are dropped. */
 export function consumeReturnTo(now = Date.now(), storage = browserStorage()): ReturnTarget | null {
   if (!storage) return null;

@@ -5,6 +5,7 @@ import {
   cancelProSubscription,
   CHECKOUT_CLAIM_RETRIES,
   getBillingOverview,
+  isTemporaryAuthFailure,
   parseCheckoutClaim,
   parseCreatedCheckout,
   readCheckoutConfig,
@@ -866,5 +867,35 @@ describe("legal acceptance before the checkout (server-side)", () => {
         expect(text).toMatch(/Termos de Uso|Terms of Use/);
       }
     }
+  });
+});
+
+describe("temporary Supabase Auth failure during checkout", () => {
+  it("classifies network, 429 and 5xx as temporary; invalid sessions are not", () => {
+    expect(isTemporaryAuthFailure({ name: "AuthRetryableFetchError", status: 0 })).toBe(true);
+    expect(isTemporaryAuthFailure({ status: 429 })).toBe(true);
+    expect(isTemporaryAuthFailure({ status: 500 })).toBe(true);
+    expect(isTemporaryAuthFailure({ status: 503 })).toBe(true);
+    expect(isTemporaryAuthFailure({})).toBe(true);
+    for (const status of [400, 401, 403, 404, 422])
+      expect(isTemporaryAuthFailure({ name: "AuthApiError", status })).toBe(false);
+    expect(isTemporaryAuthFailure(null)).toBe(false);
+  });
+
+  it("answers CHECKOUT_AUTH_UNAVAILABLE before claiming or creating anything", async () => {
+    const d = deps({
+      identify: vi.fn(async () => {
+        throw new CheckoutError("CHECKOUT_AUTH_UNAVAILABLE");
+      }),
+    });
+    await expect(startProCheckout(AUTH, "CARD", "https://bloom.example", d)).rejects.toMatchObject({
+      code: "CHECKOUT_AUTH_UNAVAILABLE",
+    });
+    expect(d.claimCheckout).not.toHaveBeenCalled();
+    expect(d.createCheckout).not.toHaveBeenCalled();
+    expect(d.registerCheckout).not.toHaveBeenCalled();
+    await expect(getBillingOverview(AUTH, d)).rejects.toMatchObject({
+      code: "CHECKOUT_AUTH_UNAVAILABLE",
+    });
   });
 });

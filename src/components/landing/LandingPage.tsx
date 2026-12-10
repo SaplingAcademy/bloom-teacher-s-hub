@@ -184,9 +184,9 @@ function Header() {
           <Link to="/auth" search={{ mode: "login" }} className={cn("inline-flex h-10 items-center rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", onDark ? "text-[#eef2e4] hover:bg-white/10" : "text-foreground hover:bg-secondary")}>
             {t("landing.nav.signIn")}
           </Link>
-          <Link to="/auth" search={{ mode: "signup" }} className={onDark ? "inline-flex h-10 items-center justify-center rounded-full bg-[#f4f7ea] px-5 text-sm font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]" : cn(btnPrimary, "h-10 px-5 text-sm")}>
+          <a href="#planos" className={onDark ? "inline-flex h-10 items-center justify-center rounded-full bg-[#f4f7ea] px-5 text-sm font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]" : cn(btnPrimary, "h-10 px-5 text-sm")}>
             {t("landing.nav.start")}
-          </Link>
+          </a>
         </div>
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
@@ -217,7 +217,9 @@ function Header() {
               </ul>
             </nav>
             <div className="grid gap-3">
-              <Link to="/auth" search={{ mode: "signup" }} className={cn(btnPrimary, "w-full")}>{t("landing.nav.start")}</Link>
+              <SheetClose asChild>
+                <a href="#planos" className={cn(btnPrimary, "w-full")}>{t("landing.nav.start")}</a>
+              </SheetClose>
               <Link to="/auth" search={{ mode: "login" }} className="inline-flex h-12 items-center justify-center rounded-full border border-border text-[15px] font-semibold text-foreground hover:bg-secondary">
                 {t("landing.nav.signIn")}
               </Link>

@@ -5,6 +5,7 @@ import {
   consumeReturnTo,
   formatReturnTo,
   parseReturnTo,
+  peekReturnTo,
   rememberReturnTo,
 } from "../src/lib/post-auth-redirect";
 
@@ -70,5 +71,20 @@ describe("pending destination storage", () => {
     expect(consumeReturnTo(2000, storage)).toBeNull();
     storage.setItem(RETURN_TO_STORAGE_KEY, "not json");
     expect(consumeReturnTo(2000, storage)).toBeNull();
+  });
+});
+
+describe("peekReturnTo", () => {
+  it("reads the pending destination without consuming it and drops expired values", () => {
+    const storage = memoryStorage();
+    rememberReturnTo("/assinatura?metodo=cartao", 1_000, storage);
+    expect(peekReturnTo(2_000, storage)).toEqual({ to: "/assinatura", metodo: "cartao" });
+    expect(peekReturnTo(2_000, storage)).toEqual({ to: "/assinatura", metodo: "cartao" });
+    expect(consumeReturnTo(2_000, storage)).toEqual({ to: "/assinatura", metodo: "cartao" });
+    expect(peekReturnTo(2_000, storage)).toBeNull();
+    rememberReturnTo("/assinatura", 1_000, storage);
+    expect(peekReturnTo(1_000 + RETURN_TO_TTL_MS + 1, storage)).toBeNull();
+    storage.setItem(RETURN_TO_STORAGE_KEY, JSON.stringify({ path: "https://evil.example", at: 1_000 }));
+    expect(peekReturnTo(2_000, storage)).toBeNull();
   });
 });
