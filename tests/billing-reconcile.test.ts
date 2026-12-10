@@ -164,6 +164,25 @@ describe("decisão da conciliação", () => {
     });
   });
 
+  it("cancelamento com cancelPolicy não documentada: só pendência crítica, nada é aplicado", () => {
+    const d = decideReconciliation(
+      candidate(),
+      sub({ status: "CANCELLED", canceledAt: at(-1), cancelPolicy: "IMMEDIATELY" }),
+      NOW,
+    );
+    expect(d.correction).toBeNull();
+    expect(d.divergences[0]).toMatchObject({ reason: "unknown_cancel_policy", severity: "critical" });
+  });
+
+  it("cancelPolicy em minúsculas é normalizada antes de aplicar", () => {
+    const d = decideReconciliation(
+      candidate(),
+      sub({ status: "CANCELLED", canceledAt: at(-1), cancelPolicy: "next_cycle" }),
+      NOW,
+    );
+    expect(d.correction).toMatchObject({ cancel_policy: "NEXT_CYCLE" });
+  });
+
   it("cancelada no Bloom e ativa no gateway: pendência crítica, nunca reativa", () => {
     const d = decideReconciliation(candidate({ status: "cancelled" }), sub(), NOW);
     expect(d.correction).toBeNull();

@@ -239,6 +239,21 @@ for (const s of [1, 3, 5, 10, 20]) {
     { gateB: await gateOf(other), assinaturaFalsa: forged.results[0].status, semSegredo: noSecret.results[0].status });
 }
 
+// ---------------------------------------------------------------- 4.13 cancelPolicy fora da documentação (NOW/NEXT_CYCLE)
+{
+  const t = T[24];
+  const before = (await subsOf(t.id))[0];
+  const unknown = await sim("/_sim/deliver", { subscriptionId: t.subscription, type: "subscription.cancelled", status: "CANCELLED", cancelPolicy: "IMMEDIATELY" });
+  const mid = (await subsOf(t.id))[0];
+  const gMid = await gateOf(t);
+  const redelivery = await sim("/_sim/deliver", { subscriptionId: t.subscription, type: "subscription.cancelled", status: "CANCELLED", cancelPolicy: "IMMEDIATELY", eventId: unknown.eventId });
+  const [ev] = await sql`select count(*)::int n from public.billing_events where event_id = ${unknown.eventId}`;
+  const valid = await sim("/_sim/deliver", { subscriptionId: t.subscription, type: "subscription.cancelled", status: "CANCELLED", cancelPolicy: "next_cycle" });
+  const after = (await subsOf(t.id))[0];
+  verdict("4.13 cancelPolicy desconhecido: 503 repetível, nada muda; valor documentado aplica", unknown.result.status === 503 && redelivery.result.status === 503 && mid.status === before.status && gMid === "trial" && ev.n === 0 && valid.result.status === 200 && after.status === "cancelled",
+    { desconhecido: unknown.result.status, reentrega: redelivery.result.status, estadoDurante: mid.status, gateDurante: gMid, eventosGravados: ev.n, documentado: valid.result.status, estadoDepois: after.status });
+}
+
 // ================================================================ ETAPA 5 — segurança no estado #236/#238
 {
   const states = { trial: T[30], pago: T[23] };

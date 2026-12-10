@@ -63,10 +63,10 @@ for (const ms of [300, 1000]) {
   svc("restart-backend");
   const t0 = performance.now();
   const retry1 = await Promise.all(group.map((t) => backend("/_fn/startProCheckout", t.token, { method: "CARD" })));
-  // quem ficou com a reserva de 45 s presa tenta de novo até liberar (como um professor clicando de novo)
+  // a página tenta de novo sozinha a cada 5 s por até 60 s após o clique (CHECKOUT_BUSY_RETRY_MS/MAX_WAIT_MS)
   const recovered = new Map();
   retry1.forEach((r, i) => { if (r.ok) recovered.set(i, 0); });
-  while (recovered.size < group.length && performance.now() - t0 < 70_000) {
+  while (recovered.size < group.length && performance.now() - t0 < 60_000) {
     await sleep(5000);
     await Promise.all(group.map(async (t, i) => {
       if (recovered.has(i)) return;
@@ -77,7 +77,7 @@ for (const ms of [300, 1000]) {
   const after = await sim("/_sim/stats");
   const rows = await sql`select teacher_id, count(*)::int n from public.billing_subscriptions where teacher_id = any(${group.map((t) => t.id)}) group by 1`;
   const waits = [...recovered.values()].filter((v) => v > 0);
-  verdict("8.3 backend morre com 20 checkouts em voo → nova tentativa", recovered.size === group.length && rows.every((r) => r.n === 1),
+  verdict("8.3 backend morre com 20 checkouts em voo → nova tentativa automática (5 s / até 60 s) recupera", recovered.size === group.length && rows.every((r) => r.n === 1),
     { primeiraTentativa: count(first.map((f) => (f.ok ? "url" : f.error))), novaTentativaImediata: count(retry1.map((r) => (r.ok ? "url" : r.error))),
       recuperadosApósEspera: waits.length, esperaMaxMs: waits.length ? Math.max(...waits) : 0, criadosNoProvedor: after.create_ok - before.create_ok, linhasPorProfessorMax: Math.max(...rows.map((r) => r.n)) });
   group.forEach((t) => { t.retryDone = true; });

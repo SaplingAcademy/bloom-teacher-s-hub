@@ -161,3 +161,50 @@ describe("/assinatura — Bloom Signature with real data", () => {
     expect(assign).toHaveBeenCalledWith("https://pay.example/z");
   });
 });
+
+describe("checkout interrupted elsewhere (CHECKOUT_IN_PROGRESS)", () => {
+  const open = { subscription: null, checkout: { available: true, method: "CARD", priceCents: 8900, trialDays: 4 } };
+  const click = async (b: HTMLElement) => {
+    const cta = [...b.querySelectorAll("button")].find((x) => x.textContent === "billingCheckout.trial.start")!;
+    await act(async () => cta.click());
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps waiting with a status message and retries the same click until the reservation frees", async () => {
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", { value: { ...window.location, assign }, configurable: true });
+    start
+      .mockRejectedValueOnce(new Error("CHECKOUT_IN_PROGRESS"))
+      .mockRejectedValueOnce(new Error("CHECKOUT_IN_PROGRESS"))
+      .mockResolvedValueOnce({ url: "https://pay.example/retry" });
+    const b = await render(open);
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await click(b);
+    expect(b.querySelector("[data-testid=checkout-busy]")?.textContent).toBe("billingCheckout.errors.inProgressWaiting");
+    expect(b.querySelector("[role=alert]")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(assign).toHaveBeenCalledWith("https://pay.example/retry");
+  });
+
+  it("other errors are shown at once, without automatic retries", async () => {
+    start.mockRejectedValueOnce(new Error("CHECKOUT_PROVIDER_ERROR"));
+    const b = await render(open);
+    await click(b);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(b.querySelector("[data-testid=checkout-busy]")).toBeNull();
+    expect(b.querySelector("[role=alert]")).not.toBeNull();
+  });
+});
+
+describe("shouldRetryBusyCheckout", () => {
+  it("retries only CHECKOUT_IN_PROGRESS and only inside the 60 s window", async () => {
+    const { shouldRetryBusyCheckout, CHECKOUT_BUSY_MAX_WAIT_MS } = await import("@/lib/billing/checkout-return");
+    expect(shouldRetryBusyCheckout(new Error("CHECKOUT_IN_PROGRESS"), 0)).toBe(true);
+    expect(shouldRetryBusyCheckout(new Error("CHECKOUT_IN_PROGRESS"), CHECKOUT_BUSY_MAX_WAIT_MS - 4_000)).toBe(false);
+    expect(shouldRetryBusyCheckout(new Error("CHECKOUT_PROVIDER_ERROR"), 0)).toBe(false);
+    expect(shouldRetryBusyCheckout(new Error("CHECKOUT_ALREADY_SUBSCRIBED"), 0)).toBe(false);
+    expect(shouldRetryBusyCheckout("CHECKOUT_IN_PROGRESS", 0)).toBe(false);
+  });
+});

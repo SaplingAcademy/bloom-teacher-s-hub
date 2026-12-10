@@ -38,14 +38,14 @@ async function deliver(event, opts = {}) {
   }
 }
 
-function subscriptionEvent(type, sub, { eventId, at } = {}) {
+function subscriptionEvent(type, sub, { eventId, at, cancelPolicy } = {}) {
   const ck = checkouts.get(sub.checkoutId);
   const updatedAt = (at ?? new Date()).toISOString();
   return {
     id: eventId ?? rid("log"), event: type, devMode: DEV_MODE, apiVersion: 2,
     data: {
       subscription: { id: sub.id, method: ck.method, amount: PRICE[ck.method], status: sub.status, updatedAt, frequency: "MONTHLY",
-        ...(type === "subscription.cancelled" ? { canceledAt: updatedAt, cancelPolicy: "NOW" } : {}) },
+        ...(type === "subscription.cancelled" ? { canceledAt: updatedAt, cancelPolicy: cancelPolicy ?? "NOW" } : {}) },
       checkout: { id: ck.id, customerId: ck.customerId },
       payment: { amount: type === "subscription.trial_started" ? 0 : PRICE[ck.method], paidAmount: type === "subscription.trial_started" ? 0 : PRICE[ck.method], updatedAt },
       customer: { id: ck.customerId },
@@ -115,7 +115,7 @@ http.createServer(async (req, res) => {
     const sub = subs.get(body.subscriptionId);
     if (!sub) return send(res, 404, { error: "subscription not found" });
     if (body.status) sub.status = body.status;
-    const event = subscriptionEvent(body.type, sub, { eventId: body.eventId, at: body.at ? new Date(body.at) : undefined });
+    const event = subscriptionEvent(body.type, sub, { eventId: body.eventId, at: body.at ? new Date(body.at) : undefined, cancelPolicy: body.cancelPolicy });
     if (body.delayMs) await sleep(body.delayMs);
     return send(res, 200, { eventId: event.id, result: await deliver(event, body) });
   }

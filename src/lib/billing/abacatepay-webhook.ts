@@ -8,6 +8,9 @@
  * Payloads are read tolerantly (new fields may appear), never with a rigid schema.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { normalizeCancelPolicy, type CancelPolicy } from "./cancel-policy";
+
+export { CANCEL_POLICIES, normalizeCancelPolicy, type CancelPolicy } from "./cancel-policy";
 
 /** AbacatePay's public HMAC key, the same for every account (published in the official docs). */
 export const ABACATEPAY_WEBHOOK_SIGNING_KEY =
@@ -90,7 +93,7 @@ export interface NormalizedSubscriptionEvent {
    * amount 0: the database never activates Pro on a zero payment.
    */
   paymentAmountCents: number | null;
-  cancelPolicy: string | null;
+  cancelPolicy: CancelPolicy | null;
   cancelledDueTo: string | null;
   canceledAt: string | null;
   /** plan_changed only: PENDING while requested, absent once applied. */
@@ -102,6 +105,8 @@ export interface NormalizedSubscriptionEvent {
 export type NormalizeResult =
   | { kind: "event"; event: NormalizedSubscriptionEvent }
   | { kind: "ignored"; reason: string; eventId: string | null }
+  /** Known event carrying a value Bloom cannot interpret safely: nothing is applied, retried later. */
+  | { kind: "unsupported"; reason: string; eventId: string }
   | { kind: "invalid"; reason: string };
 
 type Obj = Record<string, unknown>;
@@ -159,6 +164,10 @@ export function normalizeAbacatePayEvent(body: unknown, now: Date = new Date()):
     return { kind: "invalid", reason: "bad_subscription_id" };
 
   const method = str(subscription.method)?.toUpperCase();
+  const policy = normalizeCancelPolicy(subscription.cancelPolicy);
+  // a cancellation is applied only with a documented policy (it decides when access ends)
+  if (type === "subscription.cancelled" && policy === "unknown")
+    return { kind: "unsupported", reason: "unknown_cancel_policy", eventId };
   const canceledAt = iso(subscription.canceledAt);
   const occurredAt =
     latest(iso(subscription.updatedAt), iso(payment.updatedAt), canceledAt) ?? now.toISOString();
@@ -176,7 +185,8 @@ export function normalizeAbacatePayEvent(body: unknown, now: Date = new Date()):
       method: method === "PIX" || method === "CARD" ? method : null,
       amountCents: int(subscription.amount),
       paymentAmountCents: cents(payment.paidAmount) ?? cents(payment.amount),
-      cancelPolicy: str(subscription.cancelPolicy),
+      // other events never use the policy: an undocumented value there is dropped, not stored
+      cancelPolicy: policy === "unknown" ? null : policy,
       cancelledDueTo: str(subscription.cancelledDueTo),
       canceledAt,
       planChangeStatus: type === "subscription.plan_changed" ? str(data.status) : null,

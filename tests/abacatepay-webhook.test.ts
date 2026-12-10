@@ -450,3 +450,92 @@ describe("handleAbacatePayWebhook", () => {
     });
   });
 });
+
+describe("cancelPolicy (documented values only: NOW, NEXT_CYCLE)", () => {
+  const cancelled = (cancelPolicy: unknown) => ({
+    ...events.cancelled_card_now,
+    data: {
+      ...events.cancelled_card_now.data,
+      subscription: { ...events.cancelled_card_now.data.subscription, cancelPolicy },
+    },
+  });
+  const deps = () => ({
+    config,
+    fetchSubscription: vi.fn(async () => ({
+      ...period,
+      checkoutId: events.cancelled_card_now.data.checkout.id,
+    })),
+    applyEvent: vi.fn(async () => ({ outcome: "cancelled" })),
+    duplicateCancelTarget: vi.fn(async () => null),
+    cancelDuplicate: vi.fn(async () => ({ ok: true })),
+    recordDuplicateCancel: vi.fn(async () => undefined),
+  });
+
+  it("normalizes the documented values, case-insensitively", () => {
+    for (const [raw, expected] of [
+      ["NOW", "NOW"],
+      ["next_cycle", "NEXT_CYCLE"],
+      [" Now ", "NOW"],
+      [null, null],
+    ] as const) {
+      const r = normalizeAbacatePayEvent(cancelled(raw));
+      expect(r.kind).toBe("event");
+      if (r.kind === "event") expect(r.event.cancelPolicy).toBe(expected);
+    }
+  });
+
+  it("an undocumented policy on a cancellation is unsupported, never guessed", () => {
+    expect(normalizeAbacatePayEvent(cancelled("IMMEDIATELY"))).toEqual({
+      kind: "unsupported",
+      reason: "unknown_cancel_policy",
+      eventId: events.cancelled_card_now.id,
+    });
+  });
+
+  it("an undocumented policy on another event is dropped, the event still applies", () => {
+    const renewed = {
+      ...events.renewed_card,
+      data: {
+        ...events.renewed_card.data,
+        subscription: { ...events.renewed_card.data.subscription, cancelPolicy: "WHATEVER" },
+      },
+    };
+    const r = normalizeAbacatePayEvent(renewed);
+    expect(r.kind).toBe("event");
+    if (r.kind === "event") expect(r.event.cancelPolicy).toBeNull();
+  });
+
+  it("webhook: unknown policy → 503 (redelivered), nothing read or applied, no payload logged", async () => {
+    const d = deps();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const res = await handleAbacatePayWebhook(delivery(asTestMode(cancelled("IMMEDIATELY"))), d);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "unsupported_event_value", reason: "unknown_cancel_policy" });
+    expect(d.fetchSubscription).not.toHaveBeenCalled();
+    expect(d.applyEvent).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      "[billing] unsupported event value",
+      events.cancelled_card_now.id,
+      "unknown_cancel_policy",
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("@");
+    warn.mockRestore();
+  });
+
+  it("webhook: a documented policy is applied as before", async () => {
+    const d = deps();
+    const res = await handleAbacatePayWebhook(delivery(asTestMode(cancelled("NEXT_CYCLE"))), d);
+    expect(res.status).toBe(200);
+    expect(d.applyEvent).toHaveBeenCalledTimes(1);
+    expect(d.applyEvent.mock.calls[0][0]).toMatchObject({ cancel_policy: "NEXT_CYCLE" });
+  });
+
+  it("a forged delivery with an unknown policy is still refused first (401)", async () => {
+    const d = deps();
+    const res = await handleAbacatePayWebhook(
+      delivery(asTestMode(cancelled("IMMEDIATELY")), { signature: "x" }),
+      d,
+    );
+    expect(res.status).toBe(401);
+  });
+});

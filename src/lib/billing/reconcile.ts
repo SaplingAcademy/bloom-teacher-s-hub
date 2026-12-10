@@ -21,6 +21,8 @@
  * approved rule), never for the legitimate subscription.
  */
 
+import { normalizeCancelPolicy, type CancelPolicy } from "./cancel-policy";
+
 type Obj = Record<string, unknown>;
 const isObj = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -161,7 +163,7 @@ export interface ReconcileEventParams {
   method: "PIX" | "CARD" | null;
   amount_cents: number | null;
   payment_amount_cents: number | null;
-  cancel_policy: string | null;
+  cancel_policy: CancelPolicy | null;
   cancelled_due_to: string | null;
   canceled_at: string | null;
   plan_change_status: null;
@@ -277,12 +279,27 @@ function event(
 }
 
 function cancellation(candidate: ReconcileCandidate, sub: GatewaySubscription, now: Date) {
+  const policy = normalizeCancelPolicy(sub.cancelPolicy);
   const canceledAt = sub.canceledAt ?? sub.updatedAt ?? now.toISOString();
   return event(candidate, sub, "subscription.cancelled", canceledAt, now, {
     canceled_at: canceledAt,
-    cancel_policy: sub.cancelPolicy,
+    cancel_policy: policy === "unknown" ? null : policy,
     cancelled_due_to: sub.cancelledDueTo,
   });
+}
+
+/** Cancellation with an undocumented policy: alert only, the row is never changed by a guess. */
+function cancellationOrAlert(
+  result: string,
+  candidate: ReconcileCandidate,
+  sub: GatewaySubscription,
+  now: Date,
+): ReconcileDecision {
+  if (normalizeCancelPolicy(sub.cancelPolicy) === "unknown")
+    return none("unknown_cancel_policy", [
+      divergence(candidate, "unknown_cancel_policy", "critical", { gateway: snapshot(sub) }),
+    ]);
+  return { ...none(result), correction: cancellation(candidate, sub, now) };
 }
 
 /** Same subscription, same checkout, same environment; otherwise nothing is touched. */
@@ -343,7 +360,7 @@ export function decideReconciliation(
     if (sub.status === "CANCELLED") {
       return candidate.duplicate_cancel_status === "cancelled"
         ? none("duplicate_cancelled")
-        : { ...none("duplicate_cancel_confirmed"), correction: cancellation(candidate, sub, now) };
+        : cancellationOrAlert("duplicate_cancel_confirmed", candidate, sub, now);
     }
     if (
       candidate.duplicate_cancel_status === "pending" ||
@@ -372,7 +389,7 @@ export function decideReconciliation(
   if (!LIVE.has(candidate.status)) return none("skipped");
 
   if (sub.status === "CANCELLED") {
-    return { ...none("cancellation_recovered"), correction: cancellation(candidate, sub, now) };
+    return cancellationOrAlert("cancellation_recovered", candidate, sub, now);
   }
   if (sub.status !== "ACTIVE") {
     return none("gateway_not_active", [
