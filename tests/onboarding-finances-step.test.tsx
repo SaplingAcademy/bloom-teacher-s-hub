@@ -31,11 +31,17 @@ describe("onboarding step 5 — Finanças", () => {
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () => root!.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Suspense, { fallback: null }, createElement(Page)))));
     for (let i = 0; i < 20 && !document.body.textContent?.includes("onboardingUi.step5Finances"); i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
-    const text = document.querySelector("main")!.textContent!;
+    // One question per screen: the monthly goal first, the hourly rate on the next screen.
+    let text = document.querySelector("main")!.textContent!;
     expect(text).toContain("onboardingUi.whatIsYourMonthlyIncome");
-    expect(text).toContain("onboardingUi.doYouKnowYourHourly");
+    expect(text).not.toContain("onboardingUi.doYouKnowYourHourly");
     expect(text).not.toMatch(/approximatelyHowMuchDoYou|donTWorryIfYou/);
     expect(document.querySelector('input[placeholder="onboardingUi.optionalAmountPh"]')).toBeNull();
     expect((document.querySelector('input[placeholder="12.000"]') as HTMLInputElement).value).toBe("8000");
+    const next = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("onboardingUi.continue"))!;
+    await act(async () => next.click());
+    text = document.querySelector("main")!.textContent!;
+    expect(text).toContain("onboardingUi.doYouKnowYourHourly");
+    expect(text).not.toContain("onboardingUi.whatIsYourMonthlyIncome");
   });
 });

@@ -11,6 +11,16 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { onboardingGate } from "@/lib/onboarding-status";
+import {
+  type OnboardingPhase,
+  type OnboardingQuestionId,
+  legacyStepOf,
+  nextPhase,
+  previousPhase,
+  questionMeta,
+  questionPosition,
+  resumePhase,
+} from "@/lib/onboarding-questions";
 import { useAuth } from "@/hooks/use-auth";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
 import { isStudentUser } from "@/lib/student-portal/activation";
@@ -277,8 +287,11 @@ export function OnboardingPage() {
   const legalGate = useLegalAcceptanceGate(isStudentUser(user) ? undefined : user?.id);
 
   // Draft/step are restored per user id inside the hydration effect below.
-  const [currentStep, setCurrentStep] = useState<number>(0); // 0 = Welcome Introduction
+  // One question per screen: "welcome", a question id, or "summary" (see onboarding-questions.ts).
+  const [phase, setPhase] = useState<OnboardingPhase>("welcome");
   const [data, setData] = useState<OnboardingData>(INITIAL_DATA);
+  // Presentation-only: whether the "same hours every day?" choice was made in this visit.
+  const [availabilityChosen, setAvailabilityChosen] = useState(false);
 
   const [showHourlySkipModal, setShowHourlySkipModal] = useState(false);
   const [showSkipWarningModal, setShowSkipWarningModal] = useState(false);
@@ -345,17 +358,19 @@ export function OnboardingPage() {
 
     // Restore only this user's local draft (scoped by user id).
     let hasLocalStep = false;
+    let localData: OnboardingData = INITIAL_DATA;
     try {
       const savedDraft = getUserItem("bloom.onboarding.draft", userId);
-      setData(savedDraft ? normalizeOnboardingData(JSON.parse(savedDraft)) : INITIAL_DATA);
-      const savedStep = getUserItem("bloom.onboarding.step", userId);
-      const parsed = savedStep ? parseInt(savedStep, 10) : NaN;
-      if (!isNaN(parsed) && parsed >= 0 && parsed <= 8) {
-        setCurrentStep(parsed);
-        hasLocalStep = true;
-      } else {
-        setCurrentStep(0);
-      }
+      localData = savedDraft ? normalizeOnboardingData(JSON.parse(savedDraft)) : INITIAL_DATA;
+      setData(localData);
+      // Exact question first; a step saved before one-question-per-screen resumes at its first question.
+      const resumed = resumePhase(
+        getUserItem("bloom.onboarding.question", userId),
+        getUserItem("bloom.onboarding.step", userId),
+        localData
+      );
+      setPhase(resumed ?? "welcome");
+      hasLocalStep = resumed !== null;
     } catch (e) {
       console.warn("Could not restore draft onboarding state", e);
     }
@@ -371,16 +386,16 @@ export function OnboardingPage() {
 
         if (!isMounted || isDirtyRef.current) return;
         if (record?.answers) {
-          const { status, current_step, updated_at, ...savedAnswers } = stripNameFromAnswers(
+          const { status, current_step, current_question, updated_at, ...savedAnswers } = stripNameFromAnswers(
             record.answers
           );
+          const merged = normalizeOnboardingData({ ...localData, ...savedAnswers });
           if (savedAnswers && Object.keys(savedAnswers).length > 0) {
             setData((prev) => normalizeOnboardingData({ ...prev, ...savedAnswers }));
           }
-          if (typeof current_step === "number" && current_step >= 0 && current_step <= 8) {
-            if (!hasLocalStep) {
-              setCurrentStep(current_step);
-            }
+          if (!hasLocalStep) {
+            const resumed = resumePhase(current_question, current_step, merged);
+            if (resumed) setPhase(resumed);
           }
         }
       } catch (err) {
@@ -419,11 +434,12 @@ export function OnboardingPage() {
       const uid = hydrationUserId;
       if (!uid || hydratedForRef.current !== uid) return;
       setUserItem("bloom.onboarding.draft", JSON.stringify(data), uid);
-      setUserItem("bloom.onboarding.step", String(currentStep), uid);
+      setUserItem("bloom.onboarding.step", String(legacyStepOf(phase)), uid);
+      setUserItem("bloom.onboarding.question", phase, uid);
     } catch (e) {
       console.warn("Draft auto-save error:", e);
     }
-  }, [data, currentStep, hydrationUserId]);
+  }, [data, phase, hydrationUserId]);
 
   // Auto-redirect to dashboard when final success screen is rendered
   useEffect(() => {
@@ -434,7 +450,7 @@ export function OnboardingPage() {
     return () => clearTimeout(timer);
   }, [isSuccessView, navigate]);
 
-  const savePartialProgress = async (status: "in_progress" | "skipped", stepNum: number) => {
+  const savePartialProgress = async (status: "in_progress" | "skipped", target: OnboardingPhase) => {
     const userId = user?.id || session?.user?.id;
     if (!userId) return;
     // The name lives only in public.profiles.full_name — never in onboarding answers.
@@ -450,7 +466,9 @@ export function OnboardingPage() {
             other_platform_text: data.otherPlatformText || "",
             other_management_text: data.otherManagementText || "",
             status,
-            current_step: stepNum,
+            // Legacy step (1–7) stays for readers of current_step; the exact screen is current_question.
+            current_step: legacyStepOf(target),
+            current_question: target,
             updated_at: new Date().toISOString(),
           },
         },
@@ -466,29 +484,30 @@ export function OnboardingPage() {
     setData((prev) => ({ ...prev, [key]: value }));
   };
 
+  // Every move to another screen is saved (local draft + onboarding.answers), so a reload or a
+  // later visit resumes on the same question with every answer kept.
+  const goTo = (target: OnboardingPhase) => {
+    setPhase(target);
+    savePartialProgress("in_progress", target);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleNext = () => {
-    if (currentStep === 1 && !toProfileFullName(data.preferredName)) {
+    if (phase === "name" && !toProfileFullName(data.preferredName)) {
       setNameError(true);
       reportValidationError();
       return;
     }
-    if (currentStep === 5 && data.knowsHourlyRate === false) {
+    if (phase === "hourlyRate" && data.knowsHourlyRate === false) {
       setShowHourlySkipModal(true);
       return;
     }
-    if (currentStep < 8) {
-      const nextStep = currentStep + 1;
-      setCurrentStep(nextStep);
-      savePartialProgress("in_progress", nextStep);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    if (phase !== "summary") goTo(nextPhase(phase, data));
   };
 
   const handleBack = () => {
-    if (currentStep > 0) {
-      setCurrentStep((prev) => prev - 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    const previous = previousPhase(phase, data);
+    if (previous) goTo(previous);
   };
 
   const handleSkipTrigger = () => {
@@ -519,7 +538,7 @@ export function OnboardingPage() {
     }
     updateProfileState(profileNameState(name));
     setShowSkipNameModal(false);
-    await savePartialProgress("skipped", currentStep);
+    await savePartialProgress("skipped", phase);
     updateProfileState({ onboarding_status: "skipped" });
     if (typeof window !== "undefined") {
       localStorage.setItem("bloom.onboarding.skipped", "true");
@@ -534,7 +553,7 @@ export function OnboardingPage() {
   const handleCompleteOnboarding = async () => {
     if (!toProfileFullName(data.preferredName)) {
       setNameError(true);
-      setCurrentStep(1);
+      setPhase("name");
       reportValidationError();
       return;
     }
@@ -702,6 +721,7 @@ export function OnboardingPage() {
         removeUserItem("bloom.onboarding.draft", user?.id ?? null);
         localStorage.removeItem("bloom.onboarding.skipped");
         removeUserItem("bloom.onboarding.step", user?.id ?? null);
+        removeUserItem("bloom.onboarding.question", user?.id ?? null);
       }
 
       setIsSuccessView(true);
@@ -740,16 +760,18 @@ export function OnboardingPage() {
     );
   }
 
-  const totalSteps = 7;
-  const isWelcomeStep = currentStep === 0;
-  const isSummaryStep = currentStep === 8;
-  const progressPercent = Math.min(100, Math.round((currentStep / totalSteps) * 100));
+  const isWelcomeStep = phase === "welcome";
+  const isSummaryStep = phase === "summary";
+  const question: OnboardingQuestionId | null = isWelcomeStep || isSummaryStep ? null : phase;
+  const step = question ? questionMeta(question).step : null;
+  const position = question ? questionPosition(question, data) : null;
+  const previous = previousPhase(phase, data);
 
   return (
     <div className="relative min-h-screen w-full bg-[#FAF7F2] font-figtree text-slate-900 flex flex-col select-none">
       {/* Top Header / Progress Bar */}
       {!isSuccessView && (
-        <header ref={headerRef} className="sticky top-0 z-30 bg-[#FAF7F2]/90 backdrop-blur-md border-b border-stone-200/70 px-4 sm:px-8 py-4">
+        <header ref={headerRef} className="sticky top-0 z-30 bg-[#FAF7F2]/90 backdrop-blur-md px-4 sm:px-8 py-3 sm:py-4">
           <div className="max-w-xl mx-auto flex items-center justify-between">
             {/* Logo & Step indicator */}
             <div className="flex items-center gap-3">
@@ -761,9 +783,9 @@ export function OnboardingPage() {
                   {t("onboardingUi.welcome")}
                 </span>
               )}
-              {!isWelcomeStep && !isSummaryStep && (
-                <span className="text-xs sm:text-sm font-semibold text-stone-500 font-outfit">
-                  {fmt(t("onboardingUi.stepOf"), currentStep, totalSteps)}
+              {position && (
+                <span className="text-xs sm:text-sm font-semibold text-stone-500 font-outfit tabular-nums" data-testid="onboarding-question-count">
+                  {fmt(t("onboardingUi.questionOf"), position.index, position.total)}
                 </span>
               )}
               {isSummaryStep && (
@@ -785,20 +807,11 @@ export function OnboardingPage() {
             )}
           </div>
 
-          {/* Progress Line */}
-          {!isWelcomeStep && !isSummaryStep && (
-            <div className="max-w-xl mx-auto mt-3 h-1.5 w-full bg-stone-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-700 transition-all duration-300 ease-out rounded-full"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          )}
         </header>
       )}
 
       {/* Main Form Container */}
-      <main className={`flex-1 w-full mx-auto px-4 flex flex-col ${isWelcomeStep && !isSuccessView ? "max-w-xl py-4 sm:py-5 justify-center" : "max-w-2xl py-6 sm:py-10"}`}>
+      <main className={`flex-1 w-full mx-auto px-4 flex flex-col ${isWelcomeStep && !isSuccessView ? "max-w-xl py-4 sm:py-5 justify-center" : isSummaryStep ? "max-w-2xl py-6 sm:py-10" : "max-w-xl py-6 sm:py-12"}`}>
         {isSuccessView ? (
           <div className="space-y-8 text-center max-w-lg mx-auto py-10 animate-in fade-in slide-in-from-bottom-4 duration-300">
             <div className="h-16 w-16 mx-auto rounded-full bg-emerald-100 flex items-center justify-center text-emerald-800 shadow-inner">
@@ -824,18 +837,16 @@ export function OnboardingPage() {
         ) : (
           <>
             <div ref={stepContentRef} className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-              {currentStep === 0 && (
+              {isWelcomeStep && (
                 <Step0Welcome
-                  onStart={() => {
-                    setCurrentStep(1);
-                    savePartialProgress("in_progress", 1);
-                  }}
+                  onStart={() => goTo(nextPhase("welcome", data))}
                   isPt={isPt}
                 />
               )}
 
-              {currentStep === 1 && (
+              {question && step === 1 && (
                 <Step1AboutYou
+                  question={question}
                   nameError={nameError}
                   setNameError={setNameError}
                   data={data}
@@ -844,66 +855,34 @@ export function OnboardingPage() {
                 />
               )}
 
-              {currentStep === 2 && (
-                <Step2YourBusiness
-                  data={data}
-                  updateData={updateData}
-                  isPt={isPt}
-                />
-              )}
+              {question && step === 2 && <Step2YourBusiness data={data} updateData={updateData} isPt={isPt} />}
 
-              {currentStep === 3 && (
+              {question && step === 3 && (
                 <Step3YourSchedule
+                  question={question}
+                  availabilityChosen={availabilityChosen}
+                  setAvailabilityChosen={setAvailabilityChosen}
                   data={data}
                   updateData={updateData}
                   isPt={isPt}
                 />
               )}
 
-              {currentStep === 4 && (
-                <Step4PlansPackages
-                  data={data}
-                  updateData={updateData}
-                  isPt={isPt}
-                />
-              )}
+              {question && step === 4 && <Step4PlansPackages question={question} data={data} updateData={updateData} isPt={isPt} />}
 
-              {currentStep === 5 && (
-                <Step5Finances
-                  data={data}
-                  updateData={updateData}
-                  isPt={isPt}
-                />
-              )}
+              {question && step === 5 && <Step5Finances question={question} data={data} updateData={updateData} isPt={isPt} />}
 
-              {currentStep === 6 && (
-                <Step6Payments
-                  data={data}
-                  updateData={updateData}
-                  isPt={isPt}
-                />
-              )}
+              {question && step === 6 && <Step6Payments data={data} updateData={updateData} isPt={isPt} />}
 
-              {currentStep === 7 && (
-                <Step7Contracts
-                  data={data}
-                  updateData={updateData}
-                  isPt={isPt}
-                />
-              )}
+              {question && step === 7 && <Step7Contracts data={data} updateData={updateData} isPt={isPt} />}
 
-              {currentStep === 8 && (
-                <StepFinalSummary
-                  data={data}
-                  isPt={isPt}
-                />
-              )}
+              {isSummaryStep && <StepFinalSummary data={data} isPt={isPt} />}
             </div>
 
             {/* Bottom Navigation CTAs */}
             {!isWelcomeStep && (
-              <div className="mt-8 pt-6 border-t border-stone-200/60 flex items-center justify-between gap-4">
-                {currentStep > 1 && !isSummaryStep ? (
+              <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
+                {previous ? (
                   <button
                     type="button"
                     onClick={handleBack}
@@ -914,6 +893,16 @@ export function OnboardingPage() {
                   </button>
                 ) : (
                   <div />
+                )}
+
+                {question && questionMeta(question).optional && (
+                  <button
+                    type="button"
+                    onClick={() => goTo(nextPhase(question, data))}
+                    className="ml-auto h-12 px-3 text-sm font-semibold text-stone-500 hover:text-stone-800 rounded-xl hover:bg-stone-200/50 transition-colors cursor-pointer"
+                  >
+                    {t("onboardingUi.skipQuestion")}
+                  </button>
                 )}
 
                 {!isSummaryStep ? (
@@ -930,7 +919,7 @@ export function OnboardingPage() {
                     type="button"
                     onClick={handleCompleteOnboarding}
                     disabled={isSubmitting}
-                    className="w-full h-14 flex items-center justify-center gap-2 rounded-2xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] active:scale-[0.98] font-extrabold text-base sm:text-lg shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                    className="flex-1 min-w-[220px] h-14 flex items-center justify-center gap-2 rounded-2xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] active:scale-[0.98] font-extrabold text-base sm:text-lg shadow-lg transition-all cursor-pointer disabled:opacity-50"
                   >
                     {isSubmitting ? (
                       <span className="flex items-center gap-2">
@@ -1053,8 +1042,7 @@ export function OnboardingPage() {
                 type="button"
                 onClick={() => {
                   setShowHourlySkipModal(false);
-                  setCurrentStep(6);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  goTo(nextPhase("hourlyRate", data));
                 }}
                 className="w-full h-11 rounded-xl bg-[#163020] hover:bg-[#1a3825] font-bold text-sm text-[#F4EBE1] transition-colors cursor-pointer"
               >
@@ -1070,10 +1058,10 @@ export function OnboardingPage() {
 
 /* Questionnaire visual hierarchy (steps 1–7): one style per role, applied consistently. */
 const STEP_EYEBROW = "text-xs font-bold text-emerald-800 tracking-wider uppercase font-outfit";
-const Q_TITLE = "text-xl sm:text-2xl font-extrabold font-outfit text-stone-900 tracking-tight leading-snug";
+const Q_TITLE = "text-2xl sm:text-[1.75rem] font-extrabold font-outfit text-stone-900 tracking-tight leading-tight";
 const Q_HELP = "text-sm text-stone-500 leading-relaxed";
 const FIELD_LABEL = "block text-sm font-semibold text-stone-700";
-const Q_GROUP = "space-y-4 pt-8 border-t border-stone-200/70";
+const Q_GROUP = "space-y-5";
 const ANSWER_BUTTON = "flex min-h-12 items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-sm sm:text-base font-semibold";
 
 /* =========================================================================
@@ -1108,12 +1096,14 @@ function Step0Welcome({ onStart }: { onStart: () => void; isPt: boolean }) {
    STEP 1 — ABOUT YOU
    ========================================================================= */
 function Step1AboutYou({
+  question,
   data,
   updateData,
   isPt,
   nameError,
   setNameError,
 }: {
+  question: OnboardingQuestionId;
   data: OnboardingData;
   updateData: <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => void;
   isPt: boolean;
@@ -1141,7 +1131,8 @@ function Step1AboutYou({
       </div>
 
       {/* Preferred name (saved to profiles.full_name) */}
-      <div data-onboarding-error-region className="space-y-2">
+      {question === "name" && (
+      <div data-onboarding-error-region className="space-y-3">
         <label
           htmlFor="onboarding-preferred-name"
           className={`block ${Q_TITLE}`}
@@ -1162,7 +1153,10 @@ function Step1AboutYou({
         />
         {nameError && <p id="onboarding-name-error" role="alert" className="text-sm text-destructive">{t("onboardingUi.nameRequired")}</p>}
       </div>
+      )}
 
+      {question === "languages" && (
+      <>
       <div className="space-y-2">
         <h2 className={Q_TITLE}>
           {t("onboardingUi.whatLanguageSDoYou")}
@@ -1215,8 +1209,11 @@ function Step1AboutYou({
           />
         </div>
       )}
+      </>
+      )}
 
-      {/* Second Question: Management Tools Multi-Selection */}
+      {/* Management Tools Multi-Selection */}
+      {question === "management" && (
       <div className={Q_GROUP}>
         <div className="space-y-1">
           <h3 className={Q_TITLE}>
@@ -1309,6 +1306,7 @@ function Step1AboutYou({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
@@ -1379,16 +1377,21 @@ function Step2YourBusiness({
    STEP 3 — YOUR SCHEDULE
    ========================================================================= */
 function Step3YourSchedule({
+  question,
+  availabilityChosen: hasChosenAvailability,
+  setAvailabilityChosen: setHasChosenAvailability,
   data,
   updateData,
   isPt,
 }: {
+  question: OnboardingQuestionId;
+  availabilityChosen: boolean;
+  setAvailabilityChosen: (chosen: boolean) => void;
   data: OnboardingData;
   updateData: <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => void;
   isPt: boolean;
 }) {
   const { lang, t } = useLanguage();
-  const [hasChosenAvailability, setHasChosenAvailability] = useState(false);
   const toggleDay = (day: string) => {
     let next: string[];
     if (data.workingDays.includes(day)) {
@@ -1432,10 +1435,8 @@ function Step3YourSchedule({
       </div>
 
       {/* Days Selection — Uniform 7-column grid */}
-      <section
-        aria-labelledby="onboarding-working-days"
-        className={`space-y-4 rounded-lg border p-4 sm:p-5 transition-colors ${hasChosenAvailability ? "border-border/70 bg-card/40" : "border-primary/20 bg-primary-soft/30"}`}
-      >
+      {question === "workingDays" && (
+      <section aria-labelledby="onboarding-working-days" className="space-y-5">
         <div className="space-y-1.5">
           <h3 id="onboarding-working-days" className={Q_TITLE}>
             {t("onboardingUi.selectYourWorkingDays")}
@@ -1468,10 +1469,11 @@ function Step3YourSchedule({
           })}
         </div>
       </section>
+      )}
 
       {/* Same availability question */}
-      {data.workingDays.length > 0 && (
-        <section aria-labelledby="onboarding-same-hours" className="space-y-4 px-1 pb-6 border-b border-border/70">
+      {question === "sameHours" && data.workingDays.length > 0 && (
+        <section aria-labelledby="onboarding-same-hours" className="space-y-5">
           <div className="space-y-1.5">
             <h3 id="onboarding-same-hours" className={Q_TITLE}>
               {t("onboardingUi.doYouUsuallyHaveThe")}
@@ -1517,8 +1519,8 @@ function Step3YourSchedule({
         </section>
       )}
 
-      {data.workingDays.length > 0 && hasChosenAvailability && (
-        <section id="onboarding-hours" aria-labelledby="onboarding-hours-title" className="space-y-4 rounded-lg border border-primary/20 bg-primary-soft/20 p-4 sm:p-5">
+      {question === "hours" && data.workingDays.length > 0 && (
+        <section id="onboarding-hours" aria-labelledby="onboarding-hours-title" className="space-y-5">
           <h3 id="onboarding-hours-title" className={Q_TITLE}>
             {t(data.sameAvailabilityAllDays ? "onboardingUi.standardTimeForAllDays" : "onboardingUi.configureEachDaySeparately")}
           </h3>
@@ -1581,11 +1583,11 @@ function Step3YourSchedule({
         </section>
       )}
 
-      {/* ---- Optional section: recurring pauses (rest_blocks) ---- */}
-      <RestBlocksSection data={data} updateData={updateData} isPt={isPt} />
+      {/* ---- Optional: recurring pauses (rest_blocks) ---- */}
+      {question === "restBlocks" && <RestBlocksSection data={data} updateData={updateData} isPt={isPt} />}
 
-      {/* ---- Optional section: vacations & days off (teacher_time_off) ---- */}
-      <TimeOffSection data={data} updateData={updateData} isPt={isPt} />
+      {/* ---- Optional: vacations & days off (teacher_time_off) ---- */}
+      {question === "timeOff" && <TimeOffSection data={data} updateData={updateData} isPt={isPt} />}
     </div>
   );
 }
@@ -1858,10 +1860,12 @@ function TimeOffSection({
    STEP 4 — PLANS & PACKAGES
    ========================================================================= */
 function Step4PlansPackages({
+  question,
   data,
   updateData,
   isPt,
 }: {
+  question: OnboardingQuestionId;
   data: OnboardingData;
   updateData: <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => void;
   isPt: boolean;
@@ -1944,6 +1948,11 @@ function Step4PlansPackages({
         <span className="text-xs font-bold text-emerald-800 tracking-wider uppercase font-outfit">
           {t("onboardingUi.step4PlansPackages")}
         </span>
+      </div>
+
+      {question === "lessonTypes" && (
+      <>
+      <div className="space-y-2">
         <h2 className={Q_TITLE}>
           {t("onboardingUi.whatTypeOfLessonsDo")}
         </h2>
@@ -1972,10 +1981,13 @@ function Step4PlansPackages({
           );
         })}
       </div>
+      </>
+      )}
 
       {/* Packages Builder */}
+      {question === "packages" && (
       <div className={Q_GROUP}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
             <h3 className={Q_TITLE}>
               {t("onboarding.packagesStepTitle")}
@@ -2068,6 +2080,7 @@ function Step4PlansPackages({
           )}
         </div>
       </div>
+      )}
 
       {/* Package Creation & Edition Shared Modal */}
       <PackageFormModal
@@ -2084,10 +2097,12 @@ function Step4PlansPackages({
    STEP 5 — FINANCES
    ========================================================================= */
 function Step5Finances({
+  question,
   data,
   updateData,
   isPt,
 }: {
+  question: OnboardingQuestionId;
   data: OnboardingData;
   updateData: <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => void;
   isPt: boolean;
@@ -2100,6 +2115,11 @@ function Step5Finances({
         <span className="text-xs font-bold text-emerald-800 tracking-wider uppercase font-outfit">
           {t("onboardingUi.step5Finances")}
         </span>
+      </div>
+
+      {question === "monthlyGoal" && (
+      <>
+      <div className="space-y-2">
         <h2 className={Q_TITLE}>
           {t("onboardingUi.whatIsYourMonthlyIncome")}
         </h2>
@@ -2121,12 +2141,15 @@ function Step5Finances({
           className="w-full h-14 pl-12 pr-4 rounded-2xl border border-stone-300 bg-white text-stone-900 font-extrabold text-xl focus:outline-none focus:ring-2 focus:ring-emerald-700 shadow-sm"
         />
       </div>
+      </>
+      )}
 
       {/* Hourly Rate Question */}
+      {question === "hourlyRate" && (
       <div className={Q_GROUP}>
-        <label className={FIELD_LABEL}>
+        <h2 className={Q_TITLE}>
           {t("onboardingUi.doYouKnowYourHourly")}
-        </label>
+        </h2>
 
         <div className="flex gap-3">
           <button
@@ -2168,6 +2191,7 @@ function Step5Finances({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
