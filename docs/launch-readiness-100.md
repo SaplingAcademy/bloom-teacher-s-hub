@@ -65,3 +65,20 @@ Garantias:
 - **Financeiro e concorrência:** 28/28.
 - **Resiliência:** 6/6. Checkout com o Supabase +1 s em 4,1 s; pico de 300 requisições com p95 de 2,0 s; reentrega com o backend fora do ar ativa o trial.
 - **Integridade das assinaturas:** 100 checkouts únicos, nenhum duplicado ou alheio; 100 trials confirmados.
+
+### Comparação com o PR #239 (mesma stack local)
+
+| 100 professores | #239 antes do limite de pool | #239 depois | esta rodada |
+|---|---|---|---|
+| Cadastro | 71% ok (87 erros) | p95 3,0 s, 100% | p95 3,4 s, 100% |
+| Checkout | 99% (1 erro) | p95 0,95 s, 100% | p95 1,0 s, 100% |
+| Exportação | 89% ok (32 erros) | p95 1,2 s, 100% | p95 1,5 s, 100% |
+| Pico de conexões | 95 de 100 | 53 | 53 |
+| Instância morta com 20 checkouts | o navegador recebia `CHECKOUT_IN_PROGRESS` por até cerca de 45 s e precisava clicar de novo | — | 20 de 20 recuperados sozinhos (espera máxima de 45,7 s), 1 linha por professor |
+
+As diferenças de p95 (de 0,1 a 0,4 s) estão dentro da variação entre rodadas da mesma máquina; não houve regressão nem erro novo.
+
+### Correções validadas
+- **Checkout interrompido** (cenário 8.3 de `resilience.mjs`, que repete a nova tentativa automática da página, a cada 5 s por até 60 s): 20 de 20 professores receberam o checkout sem clicar de novo. Foram 40 checkouts no provedor (20 órfãos da instância morta, que nunca chegam ao professor) e 1 linha por professor.
+- **`cancelPolicy` desconhecido** (cenário 4.13 de `finance.mjs`): o webhook responde 503, nada é lido nem aplicado e a assinatura continua como estava. NOW e NEXT_CYCLE continuam funcionando.
+- Testes unitários: `abacatepay-webhook`, `billing-reconcile` e `pro-checkout-page` passaram (72 + 66 testes); `tsc` sem erros.
