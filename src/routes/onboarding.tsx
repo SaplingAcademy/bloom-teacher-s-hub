@@ -1,4 +1,4 @@
-import { OnboardingWelcome, resolveWelcomeVariant } from "@/components/onboarding/OnboardingWelcome";
+import { OnboardingWelcome } from "@/components/onboarding/OnboardingWelcome";
 import { fmt } from "@/lib/i18n";
 import { mergeOnboardingNotificationPreferences } from "@/lib/unusual-hour-reminders";
 import { focusFirstOnboardingError } from "@/lib/onboarding-validation-feedback";
@@ -768,14 +768,9 @@ export function OnboardingPage() {
   const position = question ? questionPosition(question, data) : null;
   const previous = previousPhase(phase, data);
 
-  // Welcome screen: full-screen visual proposal (presentation only; same texts and onStart).
+  // Welcome screen: full-screen "Jardim imersivo" (presentation only; same texts and onStart).
   if (isWelcomeStep && !isSuccessView) {
-    return (
-      <OnboardingWelcome
-        variant={resolveWelcomeVariant(typeof window === "undefined" ? "" : window.location.search)}
-        onStart={() => goTo(nextPhase("welcome", data))}
-      />
-    );
+    return <OnboardingWelcome onStart={() => goTo(nextPhase("welcome", data))} />;
   }
 
   return (

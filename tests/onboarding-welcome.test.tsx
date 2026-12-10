@@ -61,28 +61,16 @@ describe("onboarding welcome (after the Diagnóstico Inicial)", () => {
   });
 });
 
-describe("onboarding welcome visual proposals", () => {
-  it("each of the 5 proposals keeps one title, one sentence and one button that starts the questions", async () => {
-    const { OnboardingWelcome, ONBOARDING_WELCOME_VARIANTS } = await import("../src/components/onboarding/OnboardingWelcome");
-    for (const key of Object.keys(ONBOARDING_WELCOME_VARIANTS)) {
-      const onStart = vi.fn();
-      const host = document.body.appendChild(document.createElement("div"));
-      const r = createRoot(host);
-      await act(async () => r.render(createElement(OnboardingWelcome, { variant: Number(key) as 1, onStart })));
-      const welcome = host.querySelector('[data-testid="onboarding-welcome"]')!;
-      expect(welcome.getAttribute("data-variant")).toBe(key);
-      expect(welcome.querySelectorAll("h1")).toHaveLength(1);
-      expect([...welcome.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["onboardingUi.welcomeSubtitle"]);
-      expect(welcome.querySelectorAll("button")).toHaveLength(1);
-      await act(async () => (welcome.querySelector("button") as HTMLButtonElement).click());
-      expect(onStart).toHaveBeenCalledTimes(1);
-      await act(async () => r.unmount());
-      host.remove();
-    }
-  });
-  it("?visual=1..5 previews a proposal; anything else falls back to the chosen one", async () => {
-    const { resolveWelcomeVariant, ONBOARDING_WELCOME_VARIANT } = await import("../src/components/onboarding/OnboardingWelcome");
-    expect(resolveWelcomeVariant("?visual=4")).toBe(4);
-    for (const bad of ["", "?visual=0", "?visual=9", "?visual=abc", undefined]) expect(resolveWelcomeVariant(bad)).toBe(ONBOARDING_WELCOME_VARIANT);
+describe("onboarding welcome — Jardim imersivo (definitive)", () => {
+  it("uses the botanical pattern under a dark-green veil with a frosted cream card, without URL variants", async () => {
+    window.history.replaceState(null, "", "/onboarding?visual=3");
+    await mount();
+    const welcome = document.querySelector('[data-testid="onboarding-welcome"]')!;
+    expect(welcome.hasAttribute("data-variant")).toBe(false);
+    const art = welcome.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+    expect(art.style.backgroundImage).toContain("/billing/bloom-signature-pattern.webp");
+    expect(welcome.innerHTML).toContain("from-[#163020]/70");
+    expect(welcome.querySelector("h1")!.closest("div")!.className).toContain("bg-[#FAF7F2]/90");
+    window.history.replaceState(null, "", "/");
   });
 });
