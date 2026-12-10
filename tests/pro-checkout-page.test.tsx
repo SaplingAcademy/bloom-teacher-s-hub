@@ -10,7 +10,8 @@ const overview = vi.fn();
 const start = vi.fn();
 vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (key: string) => key, lang: "pt", setLang: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "t1" } }) }));
-vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => ({ data: { gate: "ok", trialEndsAt: null } }) }));
+let gateState: Record<string, unknown> = { isPending: false, isError: false, data: { gate: "ok", trialEndsAt: null } };
+vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => gateState }));
 vi.mock("@/lib/billing/checkout.functions", () => ({
   getBillingOverview: () => overview(),
   startProCheckout: (arg: unknown) => start(arg),
@@ -19,7 +20,7 @@ vi.mock("@/lib/billing/checkout.functions", () => ({
 import { BLOOM_PRO_ART, ProCheckoutPage } from "../src/components/bloom/billing/ProCheckoutPage";
 
 let root: Root | undefined;
-beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; overview.mockReset(); start.mockReset(); });
+beforeEach(() => { gateState = { isPending: false, isError: false, data: { gate: "ok", trialEndsAt: null } }; Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; overview.mockReset(); start.mockReset(); });
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; });
 
 const sub = { status: "active", inTrial: false, method: "CARD", hasAccess: true, accessUntil: "2027-01-10T00:00:00Z", cancelRequested: false, canCancel: true };
@@ -91,5 +92,21 @@ describe("/assinatura — Bloom Signature with real data", () => {
     expect(kindOf(b)).toBe("cancelled");
     expect(b.textContent).toContain("billingCheckout.subscription.cancelRequested");
     expect([...b.querySelectorAll("button")].some((x) => x.textContent === "billingCheckout.subscription.cancel")).toBe(false);
+  });
+
+  it("shows the card's Bloom brand only outside the isolated subscription shell", async () => {
+    let b = await render({ subscription: sub, checkout: closed });
+    expect(b.querySelector("[data-testid=signature-brand]")).not.toBeNull();
+    await act(async () => root!.unmount()); root = undefined; document.body.innerHTML = "";
+
+    gateState = { isPending: false, isError: false, data: { gate: "subscription_required", trialEndsAt: null } };
+    b = await render({ subscription: null, checkout: { available: true, method: "CARD", priceCents: 8900, trialDays: 4 } });
+    expect(b.querySelector("[data-testid=signature-brand]")).toBeNull();
+    expect(b.querySelector("h1")?.className).not.toMatch(/\bmt-/);
+    await act(async () => root!.unmount()); root = undefined; document.body.innerHTML = "";
+
+    gateState = { isPending: false, isError: true, data: undefined };
+    b = await render({ subscription: null, checkout: closed });
+    expect(b.querySelector("[data-testid=signature-brand]")).toBeNull();
   });
 });

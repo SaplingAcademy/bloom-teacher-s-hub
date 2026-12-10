@@ -19,7 +19,7 @@ import { languageToLocale } from "@/lib/i18n";
 import { PLAN_QUERY_KEY } from "@/hooks/use-plan";
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { TRIAL_WELCOME_QUERY_KEY } from "@/lib/billing/trial-welcome";
-import { ACCESS_GATE_QUERY_KEY } from "@/lib/billing/access-gate";
+import { ACCESS_GATE_QUERY_KEY, appShellMode } from "@/lib/billing/access-gate";
 import {
   cancelProSubscription,
   getBillingOverview,
@@ -87,6 +87,15 @@ export function ProCheckoutPage(
   const kind = subscriptionViewKind(subscription);
   const accessGate = useAccessGate(user?.id);
   const blocked = accessGate.data?.gate === "subscription_required";
+  // Same rule as the _app layout: in the isolated subscription shell (blocked or unreadable gate)
+  // its header already shows the Bloom logo, so the card's brand row is left out.
+  const isolatedShell =
+    appShellMode({
+      pending: accessGate.isPending,
+      error: accessGate.isError,
+      gate: accessGate.data?.gate,
+      onSubscriptionRoute: true,
+    }) === "isolated";
 
   const cancel = async () => {
     setCancelling(true);
@@ -303,11 +312,13 @@ export function ProCheckoutPage(
         </div>
 
         <section className="w-full max-w-[1040px] px-5 py-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:py-12">
-          <div className="flex items-center gap-2 font-display text-[15px] font-bold">
-            <BloomMark className="h-6 w-6 text-[#3f6b52]" />
-            Bloom
-          </div>
-          <h1 className="mt-7 font-display text-[36px] font-bold leading-[1.05] tracking-[-0.025em] sm:text-[44px]">
+          {!isolatedShell && (
+            <div data-testid="signature-brand" className="mb-7 flex items-center gap-2 font-display text-[15px] font-bold">
+              <BloomMark className="h-6 w-6 text-[#3f6b52]" />
+              Bloom
+            </div>
+          )}
+          <h1 className="font-display text-[36px] font-bold leading-[1.05] tracking-[-0.025em] sm:text-[44px]">
             {t("billingCheckout.title")}
           </h1>
           <p className="mt-2 text-[16px] text-[#5b6a60]">{t("billingCheckout.subtitle")}</p>
