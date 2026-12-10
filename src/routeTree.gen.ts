@@ -39,6 +39,7 @@ import { Route as AppWorkspaceRouteImport } from './routes/_app.workspace'
 import { Route as AlunoPortalRouteImport } from './routes/aluno._portal'
 import { Route as AlunoAtivarRouteImport } from './routes/aluno.ativar'
 import { Route as AlunoEntrarRouteImport } from './routes/aluno.entrar'
+import { Route as ExplorarAssinaturaRouteImport } from './routes/explorar.assinatura'
 import { Route as JogarTokenRouteImport } from './routes/jogar.$token'
 import { Route as AppAssinaturaRetornoRouteImport } from './routes/_app.assinatura_.retorno'
 import { Route as AppCommunityContactsRouteImport } from './routes/_app.community_.contacts'
@@ -217,6 +218,11 @@ const AlunoAtivarRoute = AlunoAtivarRouteImport.update({
 const AlunoEntrarRoute = AlunoEntrarRouteImport.update({
   id: '/aluno/entrar',
   path: '/aluno/entrar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExplorarAssinaturaRoute = ExplorarAssinaturaRouteImport.update({
+  id: '/explorar/assinatura',
+  path: '/explorar/assinatura',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JogarTokenRoute = JogarTokenRouteImport.update({
@@ -408,6 +414,7 @@ export interface FileRoutesByFullPath {
   '/aluno': typeof AlunoPortalRouteWithChildren
   '/aluno/ativar': typeof AlunoAtivarRoute
   '/aluno/entrar': typeof AlunoEntrarRoute
+  '/explorar/assinatura': typeof ExplorarAssinaturaRoute
   '/jogar/$token': typeof JogarTokenRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
@@ -466,6 +473,7 @@ export interface FileRoutesByTo {
   '/students': typeof AppStudentsRoute
   '/aluno/ativar': typeof AlunoAtivarRoute
   '/aluno/entrar': typeof AlunoEntrarRoute
+  '/explorar/assinatura': typeof ExplorarAssinaturaRoute
   '/jogar/$token': typeof JogarTokenRoute
   '/': typeof AppIndexRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
@@ -529,6 +537,7 @@ export interface FileRoutesById {
   '/aluno/_portal': typeof AlunoPortalRouteWithChildren
   '/aluno/ativar': typeof AlunoAtivarRoute
   '/aluno/entrar': typeof AlunoEntrarRoute
+  '/explorar/assinatura': typeof ExplorarAssinaturaRoute
   '/jogar/$token': typeof JogarTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/assinatura_/retorno': typeof AppAssinaturaRetornoRoute
@@ -593,6 +602,7 @@ export interface FileRouteTypes {
     | '/aluno'
     | '/aluno/ativar'
     | '/aluno/entrar'
+    | '/explorar/assinatura'
     | '/jogar/$token'
     | '/assinatura/retorno'
     | '/community/contacts'
@@ -651,6 +661,7 @@ export interface FileRouteTypes {
     | '/students'
     | '/aluno/ativar'
     | '/aluno/entrar'
+    | '/explorar/assinatura'
     | '/jogar/$token'
     | '/'
     | '/assinatura/retorno'
@@ -713,6 +724,7 @@ export interface FileRouteTypes {
     | '/aluno/_portal'
     | '/aluno/ativar'
     | '/aluno/entrar'
+    | '/explorar/assinatura'
     | '/jogar/$token'
     | '/_app/'
     | '/_app/assinatura_/retorno'
@@ -758,6 +770,7 @@ export interface RootRouteChildren {
   AlunoPortalRoute: typeof AlunoPortalRouteWithChildren
   AlunoAtivarRoute: typeof AlunoAtivarRoute
   AlunoEntrarRoute: typeof AlunoEntrarRoute
+  ExplorarAssinaturaRoute: typeof ExplorarAssinaturaRoute
   JogarTokenRoute: typeof JogarTokenRoute
   ApiCronAccountDeletionCleanupRoute: typeof ApiCronAccountDeletionCleanupRoute
   ApiCronBillingReconcileRoute: typeof ApiCronBillingReconcileRoute
@@ -974,6 +987,13 @@ declare module '@tanstack/react-router' {
       path: '/aluno/entrar'
       fullPath: '/aluno/entrar'
       preLoaderRoute: typeof AlunoEntrarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/explorar/assinatura': {
+      id: '/explorar/assinatura'
+      path: '/explorar/assinatura'
+      fullPath: '/explorar/assinatura'
+      preLoaderRoute: typeof ExplorarAssinaturaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/jogar/$token': {
@@ -1320,6 +1340,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlunoPortalRoute: AlunoPortalRouteWithChildren,
   AlunoAtivarRoute: AlunoAtivarRoute,
   AlunoEntrarRoute: AlunoEntrarRoute,
+  ExplorarAssinaturaRoute: ExplorarAssinaturaRoute,
   JogarTokenRoute: JogarTokenRoute,
   ApiCronAccountDeletionCleanupRoute: ApiCronAccountDeletionCleanupRoute,
   ApiCronBillingReconcileRoute: ApiCronBillingReconcileRoute,
