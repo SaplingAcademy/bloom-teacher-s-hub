@@ -49,7 +49,8 @@ describe("onboarding welcome (after the Diagnóstico Inicial)", () => {
   });
   it("questions use the shared hierarchy: one title style, comfortable column, footer right after the content", async () => {
     await mount();
-    expect(document.querySelector("main")!.className).toContain("max-w-xl");
+    // the welcome is a full-screen visual proposal; questions keep the shared column
+    expect(document.querySelector("main")!.getAttribute("data-testid")).toBe("onboarding-welcome");
     await act(async () => (document.querySelector('[data-testid="onboarding-welcome"] button') as HTMLButtonElement).click());
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     const main = document.querySelector("main")!;
@@ -57,5 +58,31 @@ describe("onboarding welcome (after the Diagnóstico Inicial)", () => {
     expect(main.className).not.toContain("justify-between");
     const label = main.querySelector("label.block")!;
     expect(label.className).toContain("text-2xl sm:text-[1.75rem] font-extrabold font-outfit text-stone-900");
+  });
+});
+
+describe("onboarding welcome visual proposals", () => {
+  it("each of the 5 proposals keeps one title, one sentence and one button that starts the questions", async () => {
+    const { OnboardingWelcome, ONBOARDING_WELCOME_VARIANTS } = await import("../src/components/onboarding/OnboardingWelcome");
+    for (const key of Object.keys(ONBOARDING_WELCOME_VARIANTS)) {
+      const onStart = vi.fn();
+      const host = document.body.appendChild(document.createElement("div"));
+      const r = createRoot(host);
+      await act(async () => r.render(createElement(OnboardingWelcome, { variant: Number(key) as 1, onStart })));
+      const welcome = host.querySelector('[data-testid="onboarding-welcome"]')!;
+      expect(welcome.getAttribute("data-variant")).toBe(key);
+      expect(welcome.querySelectorAll("h1")).toHaveLength(1);
+      expect([...welcome.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["onboardingUi.welcomeSubtitle"]);
+      expect(welcome.querySelectorAll("button")).toHaveLength(1);
+      await act(async () => (welcome.querySelector("button") as HTMLButtonElement).click());
+      expect(onStart).toHaveBeenCalledTimes(1);
+      await act(async () => r.unmount());
+      host.remove();
+    }
+  });
+  it("?visual=1..5 previews a proposal; anything else falls back to the chosen one", async () => {
+    const { resolveWelcomeVariant, ONBOARDING_WELCOME_VARIANT } = await import("../src/components/onboarding/OnboardingWelcome");
+    expect(resolveWelcomeVariant("?visual=4")).toBe(4);
+    for (const bad of ["", "?visual=0", "?visual=9", "?visual=abc", undefined]) expect(resolveWelcomeVariant(bad)).toBe(ONBOARDING_WELCOME_VARIANT);
   });
 });
