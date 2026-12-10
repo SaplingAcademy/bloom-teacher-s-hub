@@ -1,0 +1,143 @@
+// @vitest-environment happy-dom
+import { act, createElement, Suspense } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const calls: { table: string; op: string; payload: unknown }[] = [];
+vi.mock("@/hooks/use-language", () => ({
+  useLanguage: () => ({ t: (key: string) => (key === "onboardingUi.questionOf" ? "Pergunta {0} de {1}" : key), lang: "pt", setLang: vi.fn() }),
+}));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "t1", email: "t@x.com" }, session: { user: { id: "t1" } }, loading: false, error: null,
+  profile: { id: "t1", onboarding_completed: false, onboarding_status: "in_progress" }, signOut: vi.fn(), updateProfileState: vi.fn() }) }));
+vi.mock("@/lib/supabase", () => ({ supabase: { rpc: async () => ({ data: { required: false, accepted: true }, error: null }), from: (table: string) => {
+  const chain: Record<string, unknown> = {};
+  for (const op of ["select", "eq", "order", "limit"]) chain[op] = () => chain;
+  chain.maybeSingle = async () => ({ data: null, error: null });
+  chain.upsert = (payload: unknown) => { calls.push({ table, op: "upsert", payload }); return Promise.resolve({ error: null }); };
+  chain.update = (payload: unknown) => { calls.push({ table, op: "update", payload }); return chain; };
+  chain.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null });
+  return chain;
+} } }));
+vi.mock("@/lib/onboarding-initial-setup", () => ({ saveOnboardingInitialSetup: vi.fn(async () => ({ success: true })) }));
+vi.mock("@/lib/availability-engine", async (orig) => ({
+  ...(await orig<object>()),
+  saveTeacherWorkingAvailability: vi.fn(async () => ({ success: true })),
+  saveTeacherRestBlocks: vi.fn(async () => ({ success: true })),
+}));
+import { Route } from "../src/routes/onboarding";
+import { getUserItem } from "../src/lib/user-storage";
+import { ONBOARDING_QUESTIONS } from "../src/lib/onboarding-questions";
+
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+window.scrollTo = (() => {}) as never;
+let root: Root | undefined;
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; localStorage.clear(); calls.length = 0; });
+afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; });
+
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+async function mount() {
+  const Page = Route.options.component as () => JSX.Element;
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root!.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Suspense, { fallback: null }, createElement(Page)))));
+  for (let i = 0; i < 20 && !document.querySelector("main"); i++) await tick();
+  await tick();
+}
+const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(label)) as HTMLButtonElement | undefined;
+const click = async (label: string) => { await act(async () => button(label)!.click()); await tick(); };
+const titles = () => document.querySelectorAll("main [class*='sm:text-[1.75rem]']");
+const counter = () => document.querySelector("[data-testid=onboarding-question-count]")?.textContent ?? null;
+function typeInto(el: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const draft = () => JSON.parse(getUserItem("bloom.onboarding.draft", "t1") ?? "{}");
+
+describe("onboarding — one question per screen", () => {
+  it("walks every question alone, with a real counter, back/forward, required name, multi-select, optional skip and completion", async () => {
+    await mount();
+    expect(document.querySelector("[data-testid=onboarding-welcome]")).not.toBeNull();
+    expect(document.querySelector("[role=progressbar], .h-1.rounded-full")).toBeNull();
+    await act(async () => (document.querySelector('[data-testid="onboarding-welcome"] button') as HTMLButtonElement).click());
+    await tick();
+
+    const total = ONBOARDING_QUESTIONS.length; // every working day selected by default → all 15 visible
+    expect(counter()).toBe(`Pergunta 1 de ${total}`);
+    expect(titles()).toHaveLength(1);
+    expect(button("onboardingUi.back")).toBeUndefined(); // first question: no back
+
+    // required name blocks Continue
+    await click("onboardingUi.continue");
+    expect(counter()).toBe(`Pergunta 1 de ${total}`);
+    expect(document.querySelector("#onboarding-name-error")).not.toBeNull();
+    await act(async () => typeInto(document.querySelector("#onboarding-preferred-name")!, "Débora"));
+    await click("onboardingUi.continue");
+    expect(counter()).toBe(`Pergunta 2 de ${total}`);
+
+    // multi-select: English (default) plus two more stay selected on the same screen
+    const options = [...document.querySelectorAll("main .grid button")] as HTMLButtonElement[];
+    await act(async () => { options[1].click(); });
+    await act(async () => { options[2].click(); });
+    await tick();
+    const chosen = draft().languages as string[];
+    expect(chosen).toHaveLength(3);
+
+    // back keeps answers
+    await click("onboardingUi.back");
+    expect(counter()).toBe(`Pergunta 1 de ${total}`);
+    expect((document.querySelector("#onboarding-preferred-name") as HTMLInputElement).value).toBe("Débora");
+    await click("onboardingUi.continue");
+    expect(draft().languages).toEqual(chosen);
+
+    // each Next saves the exact screen on the server row (resume) without migrations
+    const lastUpsert = calls.filter((c) => c.table === "onboarding" && c.op === "upsert").at(-1)!.payload as { answers: { current_question: string; current_step: number } };
+    expect(lastUpsert.answers.current_question).toBe("languages");
+    expect(lastUpsert.answers.current_step).toBe(1);
+
+    for (let n = 2; n <= total; n++) {
+      expect(counter()).toBe(`Pergunta ${n} de ${total}`);
+      expect(titles()).toHaveLength(1);
+      const id = ONBOARDING_QUESTIONS[n - 1];
+      if ("optional" in id && id.optional) {
+        await click("onboardingUi.skipQuestion"); // optional question
+      } else {
+        expect(button("onboardingUi.skipQuestion")).toBeUndefined();
+        await click("onboardingUi.continue");
+      }
+    }
+
+    // summary, then completion as before
+    expect(counter()).toBeNull();
+    expect(button("onboardingUi.prepareMyBloom")).toBeDefined();
+    await click("onboardingUi.prepareMyBloom");
+    for (let i = 0; i < 20 && !document.body.textContent?.includes("onboardingUi.allSetYourBloomHas"); i++) await tick();
+    expect(document.body.textContent).toContain("onboardingUi.allSetYourBloomHas");
+    expect(calls.some((c) => c.table === "profiles" && c.op === "update" && (c.payload as { onboarding_completed?: boolean }).onboarding_completed === true)).toBe(true);
+    expect(getUserItem("bloom.onboarding.question", "t1")).toBeNull();
+  });
+
+  it("resumes on the exact question after a reload, with the answers kept", async () => {
+    await mount();
+    await act(async () => (document.querySelector('[data-testid="onboarding-welcome"] button') as HTMLButtonElement).click());
+    await tick();
+    await act(async () => typeInto(document.querySelector("#onboarding-preferred-name")!, "Ana"));
+    await click("onboardingUi.continue");
+    await click("onboardingUi.continue");
+    expect(counter()).toBe(`Pergunta 3 de ${ONBOARDING_QUESTIONS.length}`);
+    expect(getUserItem("bloom.onboarding.question", "t1")).toBe("management");
+    expect(getUserItem("bloom.onboarding.step", "t1")).toBe("1");
+
+    await act(async () => root!.unmount());
+    document.body.innerHTML = "";
+    await mount(); // "reload"
+    expect(counter()).toBe(`Pergunta 3 de ${ONBOARDING_QUESTIONS.length}`);
+    await click("onboardingUi.back");
+    await click("onboardingUi.back");
+    expect((document.querySelector("#onboarding-preferred-name") as HTMLInputElement).value).toBe("Ana");
+  });
+
+  it("hides the hours questions when no working day is chosen, so the total shrinks", async () => {
+    const { visibleQuestions } = await import("../src/lib/onboarding-questions");
+    expect(visibleQuestions({ workingDays: [] } as never)).toHaveLength(ONBOARDING_QUESTIONS.length - 2);
+  });
+});
