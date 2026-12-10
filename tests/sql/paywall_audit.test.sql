@@ -86,7 +86,14 @@ create function pg_temp.w_file(p text) returns text language sql as $$
   select pg_temp.run_as('authenticated', pg_temp.u(p),
     format('insert into storage.objects (bucket_id, name, owner) values (%L, %L, auth.uid())', 'contracts', pg_temp.u(p) || '/c.pdf')) $$;
 create function pg_temp.writes_blocked(p text) returns boolean language sql as $$
-  select pg_temp.denied(pg_temp.w_insert(p)) and pg_temp.denied(pg_temp.w_update(p)) and pg_temp.denied(pg_temp.w_delete(p))
+  -- com o bloqueio de leitura (20261223120000) o UPDATE/DELETE não enxerga as linhas: 0 linhas
+  -- afetadas também é bloqueio, desde que nada tenha mudado (marcador zerado antes, como sistema)
+  update public.students set notes = null where teacher_id = pg_temp.u(p) and notes = 'x';
+  select pg_temp.denied(pg_temp.w_insert(p))
+     and (pg_temp.denied(pg_temp.w_update(p))
+          or not exists (select 1 from public.students s where s.teacher_id = pg_temp.u(p) and s.notes = 'x'))
+     and (pg_temp.denied(pg_temp.w_delete(p))
+          or exists (select 1 from public.students s where s.teacher_id = pg_temp.u(p)))
      and pg_temp.denied(pg_temp.w_package(p)) and pg_temp.denied(pg_temp.w_game(p)) and pg_temp.denied(pg_temp.w_file(p)) $$;
 create function pg_temp.writes_ok(p text) returns boolean language sql as $$
   select pg_temp.w_insert(p) = 'ok' and pg_temp.w_update(p) = 'ok' and pg_temp.w_package(p) = 'ok'
@@ -254,6 +261,7 @@ with allowed(name, why) as (values
   ('acknowledge_plan_upgrade', 'marca a comemoração do próprio plano'),
   ('app_write_allowed', 'o próprio portão de gravação'),
   ('assert_library_resource_access', 'classifica o recurso; Pro exige acesso efetivo'),
+  ('bloom_read_allowed', 'o próprio portão de leitura (20261223120000): só o booleano do próprio usuário'),
   ('bloom_event_belongs_to_teacher', 'checagem de posse usada pelas políticas'),
   ('bloom_onboarding_initial_setup', 'onboarding: só a primeira configuração, linhas do próprio usuário'),
   ('bloom_student_activity_delete_guard', 'gatilho'),
