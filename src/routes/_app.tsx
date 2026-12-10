@@ -9,6 +9,7 @@ import { onboardingGate } from "@/lib/onboarding-status";
 import { consumeReturnTo, formatReturnTo, parseReturnTo } from "@/lib/post-auth-redirect";
 import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebration";
 import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal";
+import { TrialEndReminder } from "@/components/bloom/billing/TrialEndReminder";
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
 import { appShellMode, blockedRedirectTarget, isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
@@ -174,14 +175,17 @@ function AppLayout() {
       {/* Top navigation (header + collapsible mega menu): same on every authenticated page. */}
       <ResumeAfterAuth />
       <AppTopNav />
-      {trialLeft > 0 && !onSubscriptionRoute && (
-        <div className="border-b border-primary/20 bg-primary/5 px-4 py-2 text-center text-sm text-foreground">
-          {t("billingCheckout.gate.trialBanner").replace("{days}", String(trialLeft))}{" "}
-          <Link to="/assinatura" className="font-semibold text-primary underline-offset-2 hover:underline">
-            {t("billingCheckout.gate.trialBannerLink")}
-          </Link>
-        </div>
-      )}
+      {/* Last trial day: reminder by payment preference (once per sign-in); else the trial banner. */}
+      <TrialEndReminder disabled={onSubscriptionRoute}>
+        {trialLeft > 0 && !onSubscriptionRoute && (
+          <div className="border-b border-primary/20 bg-primary/5 px-4 py-2 text-center text-sm text-foreground">
+            {t("billingCheckout.gate.trialBanner").replace("{days}", String(trialLeft))}{" "}
+            <Link to="/assinatura" className="font-semibold text-primary underline-offset-2 hover:underline">
+              {t("billingCheckout.gate.trialBannerLink")}
+            </Link>
+          </div>
+        )}
+      </TrialEndReminder>
       <main className="min-h-0 flex-1 overflow-y-auto scroll-smooth pb-6 pt-9 lg:pt-10">
         <div className={cn(APP_CONTAINER)}>
           <Outlet />

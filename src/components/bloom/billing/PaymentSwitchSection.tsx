@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import {
   AlertDialog,
@@ -9,67 +10,80 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { languageToLocale } from "@/lib/i18n";
-import { getUserItem, setUserItem } from "@/lib/user-storage";
 import { startPixSwitch, type getBillingOverview } from "@/lib/billing/checkout.functions";
 import { checkoutErrorKey, formatPriceCents } from "@/lib/billing/checkout-return";
-import { CHARGE_NOTICE_DISMISS_KEY } from "@/lib/billing/payment-switch";
+import { shouldAskPreference, type PaymentPreference } from "@/lib/billing/payment-switch";
+import {
+  fetchPaymentPreference,
+  PAYMENT_PREFERENCE_QUERY_KEY,
+  savePaymentPreference,
+} from "@/lib/billing/payment-preference";
 
 type PaymentSwitch = Awaited<ReturnType<typeof getBillingOverview>>["paymentSwitch"];
 
-const formatDateTime = (iso: string | null, locale: string) =>
+export const formatDateTime = (iso: string | null, locale: string) =>
   iso
     ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(
         new Date(iso),
       )
     : "";
 
+const CHOICE =
+  "inline-flex h-9 items-center rounded-full border border-[#c9d3cb] bg-white px-4 text-[13.5px] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70";
+
 /**
- * Card trial on /assinatura: from trial day 3 the real date/time of the first card charge, and —
- * only when the server offers it (status "available") — the switch to Pix Automático. Presentation
- * only: "Continuar no cartão" just hides the notice on this device (nothing is sent, the charge
- * stays scheduled); the switch only opens the Pix checkout created by the server, and the card is
- * cancelled by the webhook after AbacatePay confirms the first Pix payment.
+ * Card trial on /assinatura: the early "card or Pix?" preference (trial days 1–3, asked once,
+ * changeable here) and — only when the server reports it as `available` — the optional early
+ * switch to Pix Automático. Saving the preference only writes teacher_payment_preferences: no
+ * checkout, no card cancellation, no charge. The switch opens the Pix checkout created by the
+ * server; the card is cancelled by the webhook after AbacatePay confirms the first Pix payment.
  */
-export function PaymentSwitchSection({
-  paymentSwitch,
-  trialEndsAt,
-}: {
-  paymentSwitch: PaymentSwitch;
-  trialEndsAt: string | null;
-}) {
+export function PaymentSwitchSection({ paymentSwitch }: { paymentSwitch: PaymentSwitch }) {
   const { t, lang } = useLanguage();
+  const { user } = useAuth();
+  const teacherId = user?.id;
   const locale = languageToLocale(lang);
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
-  const chargeKey = paymentSwitch.firstChargeAt ?? "";
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      return chargeKey !== "" && getUserItem(CHARGE_NOTICE_DISMISS_KEY) === chargeKey;
-    } catch {
-      return false;
-    }
+
+  const active = paymentSwitch.status !== "none" && Boolean(paymentSwitch.firstChargeAt);
+  const preferenceQuery = useQuery({
+    queryKey: PAYMENT_PREFERENCE_QUERY_KEY(teacherId),
+    queryFn: () => fetchPaymentPreference(teacherId!),
+    enabled: Boolean(teacherId) && active,
+    retry: false,
   });
 
-  if (paymentSwitch.status === "none" || !paymentSwitch.firstChargeAt) return null;
+  if (!active) return null;
   const available = paymentSwitch.status === "available";
+  const preference = preferenceQuery.data ?? null;
   const fill = (text: string) =>
     text
-      .replace("{trialEnd}", formatDateTime(trialEndsAt ?? paymentSwitch.firstChargeAt, locale))
       .replace("{chargeAt}", formatDateTime(paymentSwitch.firstChargeAt, locale))
       .replace("{deadline}", formatDateTime(paymentSwitch.switchDeadline, locale))
       .replace("{cardPrice}", formatPriceCents(paymentSwitch.cardPriceCents, locale))
       .replace(/\{pixPrice\}/g, formatPriceCents(paymentSwitch.pixPriceCents, locale));
 
-  const keepCard = () => {
+  const save = async (method: PaymentPreference) => {
+    if (!teacherId || saving) return;
+    setSaving(true);
+    setErrorKey(null);
     try {
-      setUserItem(CHARGE_NOTICE_DISMISS_KEY, chargeKey);
+      await savePaymentPreference(teacherId, method);
+      queryClient.setQueryData(PAYMENT_PREFERENCE_QUERY_KEY(teacherId), method);
+      setEditing(false);
     } catch {
-      // device storage unavailable: hidden for this visit only
+      setErrorKey("billingSwitch.preference.saveError");
+    } finally {
+      setSaving(false);
     }
-    setDismissed(true);
   };
 
   const goToPix = async () => {
@@ -84,47 +98,74 @@ export function PaymentSwitchSection({
     }
   };
 
+  const ask =
+    preferenceQuery.isSuccess && (editing || shouldAskPreference(paymentSwitch, preference));
+  const pixStatusKey = available
+    ? "billingSwitch.preference.pixAvailable"
+    : paymentSwitch.status === "too_late"
+      ? "billingSwitch.preference.pixTooLate"
+      : "billingSwitch.preference.pixUnavailable";
+
   return (
     <div data-testid="payment-switch">
-      {paymentSwitch.showChargeNotice && !dismissed && (
+      {ask && (
         <div
-          role="status"
-          data-testid="charge-notice"
+          data-testid="payment-preference-question"
           className="mt-5 rounded-xl border border-[#d6dfd6] bg-white px-4 py-3.5"
         >
           <p className="text-[14px] font-semibold text-[#233229]">
-            {t("billingSwitch.notice.title")}
+            {t("billingSwitch.preference.question")}
           </p>
-          <p className="mt-1.5 text-[13.5px] leading-snug text-[#3b4a40]">
-            {fill(t("billingSwitch.notice.body"))}
+          <p className="mt-1 text-[13px] leading-snug text-[#5b6a60]">
+            {t("billingSwitch.preference.hint")}
           </p>
-          {paymentSwitch.status === "too_late" && (
-            <p className="mt-1.5 text-[13px] leading-snug text-[#5b6a60]">
-              {t("billingSwitch.notice.tooLate")}
-            </p>
-          )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={keepCard}
-              className="inline-flex h-9 items-center rounded-full bg-[#2f5a43] px-4 text-[13.5px] font-semibold text-white hover:bg-[#264b37]"
-            >
-              {t("billingSwitch.notice.keepCard")}
+            <button type="button" disabled={saving} onClick={() => void save("CARD")} className={CHOICE}>
+              {t("billingSwitch.preference.card")}
             </button>
-            {available && (
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="inline-flex h-9 items-center rounded-full border border-[#c9d3cb] bg-white px-4 text-[13.5px] font-semibold text-[#233229] hover:bg-[#f3f6f2]"
-              >
-                {t("billingSwitch.notice.requestPix")}
-              </button>
-            )}
+            <button type="button" disabled={saving} onClick={() => void save("PIX")} className={CHOICE}>
+              {t("billingSwitch.preference.pix")}
+            </button>
           </div>
         </div>
       )}
 
-      {available && (
+      {!ask && preference && (
+        <div data-testid="payment-preference" data-preference={preference} className="mt-5 text-[13.5px] leading-snug text-[#3b4a40]">
+          <p>
+            {preference === "CARD"
+              ? fill(t("billingSwitch.preference.savedCard"))
+              : t("billingSwitch.preference.savedPix")}
+          </p>
+          {preference === "PIX" && (
+            <p data-testid="pix-preference-status" className="mt-1 text-[#5b6a60]">
+              {fill(t(pixStatusKey))}
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            {preference === "PIX" && available && (
+              <button
+                type="button"
+                data-testid="switch-now"
+                onClick={() => setOpen(true)}
+                className="inline-flex h-9 items-center rounded-full bg-[#2f5a43] px-4 text-[13.5px] font-semibold text-white hover:bg-[#264b37]"
+              >
+                {t("billingSwitch.preference.switchNow")}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="change-preference"
+              onClick={() => setEditing(true)}
+              className="text-[13px] font-medium text-[#3f6b52] underline-offset-2 hover:underline"
+            >
+              {t("billingSwitch.preference.change")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {available && !(preference === "PIX" && !ask) && (
         <button
           type="button"
           data-testid="change-payment-method"

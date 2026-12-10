@@ -22,6 +22,7 @@ vi.mock("@/components/layout/AppTopNav", () => ({
 }));
 vi.mock("@/components/bloom/PlanUpgradeCelebration", () => ({ PlanUpgradeCelebration: () => null }));
 vi.mock("@/components/bloom/billing/TrialWelcomeModal", () => ({ TrialWelcomeModal: () => null }));
+vi.mock("@/components/bloom/billing/TrialEndReminder", () => ({ TrialEndReminder: ({ children }: { children?: unknown }) => children ?? null }));
 vi.mock("@/hooks/use-scheduled-contract-activation", () => ({ useScheduledContractActivation: () => {} }));
 vi.mock("@/components/legal/LegalAcceptanceGate", () => ({ useLegalAcceptanceGate: () => ({ state: "ok" }), LegalAcceptanceScreen: () => null }));
 vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (k: string) => k, lang: "pt" }) }));

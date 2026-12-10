@@ -46,4 +46,11 @@ union all
 select 'nenhum cartão substituído com cancelamento pendente há mais de 1 hora',
        not exists (select 1 from public.billing_method_switches
                     where status = 'confirmed' and cancel_status in ('pending', 'failed')
-                      and confirmed_at < now() - interval '1 hour');
+                      and confirmed_at < now() - interval '1 hour')
+union all
+select 'preferência de pagamento: RLS do próprio professor, sem anon, sem exclusão',
+       (select c.relrowsecurity from pg_class c where c.oid = 'public.teacher_payment_preferences'::regclass)
+       and has_table_privilege('authenticated', 'public.teacher_payment_preferences', 'select,insert,update')
+       and not has_table_privilege('authenticated', 'public.teacher_payment_preferences', 'delete')
+       and not has_table_privilege('anon', 'public.teacher_payment_preferences', 'select,insert,update,delete')
+       and (select count(*) from pg_policies where schemaname = 'public' and tablename = 'teacher_payment_preferences') >= 3;

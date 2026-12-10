@@ -22,8 +22,6 @@ const DAY_MS = 24 * HOUR_MS;
 
 /** Same value as public.billing_pix_switch_min_hours(). */
 export const PIX_SWITCH_MIN_HOURS_BEFORE_CHARGE = 24;
-/** The first-charge notice appears from this trial day on (day 1 = first 24 hours). */
-export const TRIAL_CHARGE_NOTICE_FROM_DAY = 3;
 
 export interface SwitchSubscriptionSource {
   status: "trialing" | "active" | "grace" | "cancelled";
@@ -53,8 +51,8 @@ export interface PixSwitchView {
   switchDeadline: string | null;
   /** Current trial day (1-based) when the trial length is known. */
   trialDay: number | null;
-  /** Show the first-charge notice (trial day ≥ 3, card trial, no cancellation requested). */
-  showChargeNotice: boolean;
+  /** Trial length in days (4). */
+  trialDays: number | null;
 }
 
 const parse = (iso: string | null | undefined) => {
@@ -94,7 +92,7 @@ export function pixSwitchView(
     firstChargeAt: null,
     switchDeadline: null,
     trialDay: null,
-    showChargeNotice: false,
+    trialDays: null,
   };
   if (!sub || !isOpenCardTrial(sub, now)) return none;
   const charge = firstChargeAt(sub)!;
@@ -113,9 +111,70 @@ export function pixSwitchView(
     firstChargeAt: charge,
     switchDeadline: new Date(deadline).toISOString(),
     trialDay,
-    showChargeNotice: trialDay !== null && trialDay >= TRIAL_CHARGE_NOTICE_FROM_DAY,
+    trialDays: options.trialDays,
   };
 }
 
-/** Per-subscription key for "Continuar no cartão" (device-level, user-scoped, presentation only). */
-export const CHARGE_NOTICE_DISMISS_KEY = "bloom.billing.chargeNoticeDismissed";
+/**
+ * Preference asked early in the trial (public.teacher_payment_preferences). ONLY a preference: it
+ * never creates a checkout, cancels the card or charges anything; the card stays the method in
+ * force until a switch is confirmed by the webhook.
+ */
+export type PaymentPreference = "CARD" | "PIX";
+
+export function parsePaymentPreference(value: unknown): PaymentPreference | null {
+  return value === "CARD" || value === "PIX" ? value : null;
+}
+
+/** Ask "card or Pix?" once, on trial days 1..(last − 1), while no answer is saved. */
+export function shouldAskPreference(
+  view: Pick<PixSwitchView, "status" | "trialDay" | "trialDays">,
+  preference: PaymentPreference | null,
+): boolean {
+  return (
+    view.status !== "none" &&
+    preference === null &&
+    view.trialDay !== null &&
+    view.trialDays !== null &&
+    view.trialDay < view.trialDays
+  );
+}
+
+export type TrialEndReminderKind =
+  /** Preference card: the subscription continues on the saved card. */
+  | "card"
+  /** Preference Pix and the switch can still be done safely: offer it. */
+  | "pix_switch"
+  /** Preference Pix, but too close to the charge (or switch unavailable): card, no action offered. */
+  | "pix_too_late"
+  /** No answer: the charge follows on the saved card unless a switch is actually completed. */
+  | "none_chosen";
+
+/**
+ * Reminder on the LAST trial day only (day 4 of 4). With the 24-hour safety window and a 4-day
+ * trial the switch is normally already closed on that day, so a Pix preference usually gets
+ * "pix_too_late" (an explanation, never an impossible action); "pix_switch" only when the server
+ * still reports the switch as available.
+ */
+export function trialEndReminder(input: {
+  trialDay: number | null;
+  trialDays: number | null;
+  preference: PaymentPreference | null;
+  switchStatus: PixSwitchStatus | null;
+}): TrialEndReminderKind | null {
+  const { trialDay, trialDays, preference, switchStatus } = input;
+  if (trialDay === null || trialDays === null || trialDay !== trialDays) return null;
+  if (preference === "CARD") return "card";
+  if (preference === "PIX") return switchStatus === "available" ? "pix_switch" : "pix_too_late";
+  return "none_chosen";
+}
+
+/**
+ * "At most once per session": the reminder is shown once per sign-in (keyed by the auth session's
+ * last sign-in instant, so a new login shows it again) and per trial; dismissing never writes to
+ * the database. Values live in sessionStorage, user-scoped.
+ */
+export const TRIAL_REMINDER_SEEN_KEY = "bloom.billing.trialEndReminderSeen";
+export function trialReminderMarker(signInAt: string | null | undefined, trialEndsAt: string) {
+  return `${signInAt ?? "session"}|${trialEndsAt}`;
+}

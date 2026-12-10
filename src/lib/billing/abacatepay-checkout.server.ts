@@ -829,7 +829,7 @@ const NO_SWITCH: BillingOverview["paymentSwitch"] = {
   firstChargeAt: null,
   switchDeadline: null,
   trialDay: null,
-  showChargeNotice: false,
+  trialDays: null,
   pixPriceCents: BLOOM_PRO_MONTHLY_PRICE_CENTS.PIX,
   cardPriceCents: BLOOM_PRO_MONTHLY_PRICE_CENTS.CARD,
 };
@@ -870,11 +870,17 @@ export async function getBillingOverview(
   const current = await deps.currentSubscription(teacherId, config).catch(() => null);
   const subscription = current ? summarizeSubscription(current, deps.now()) : null;
   const allowed = checkoutAllowed(config, teacherId, isSuperAdmin);
-  const paymentSwitch = switchOverview(
-    current,
-    deps.now(),
-    allowed && config.pixSwitchEnabled === true,
-  );
+  let paymentSwitch = switchOverview(current, deps.now(), allowed && config.pixSwitchEnabled === true);
+  // manual Pro (or super_admin) never sees the payment preference/switch flow; unreadable → hidden
+  if (paymentSwitch.status !== "none") {
+    const manual =
+      isSuperAdmin ||
+      (await deps
+        .teacherAccess(teacherId, config)
+        .then((a) => a.source === "manual")
+        .catch(() => true));
+    if (manual) paymentSwitch = NO_SWITCH;
+  }
 
   if (!allowed)
     return {

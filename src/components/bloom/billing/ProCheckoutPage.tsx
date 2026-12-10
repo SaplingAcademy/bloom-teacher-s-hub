@@ -201,10 +201,7 @@ export function ProCheckoutPage(
         </AlertDialog>
       )}
       {overview.data?.paymentSwitch && (
-        <PaymentSwitchSection
-          paymentSwitch={overview.data.paymentSwitch}
-          trialEndsAt={subscription.inTrial ? subscription.accessUntil : null}
-        />
+        <PaymentSwitchSection paymentSwitch={overview.data.paymentSwitch} />
       )}
     </div>
   );

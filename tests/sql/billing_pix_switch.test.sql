@@ -214,3 +214,66 @@ select pg_temp.expect(not has_function_privilege('authenticated', 'public.billin
   and not has_function_privilege('anon', 'public.billing_register_switch_checkout(uuid, uuid, uuid, text, text, integer, boolean, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.billing_switch_cancel_target(text, boolean)', 'execute')
   and not has_table_privilege('authenticated', 'public.billing_method_switches', 'select'), 'Nada exposto a professor/anon');
+
+\echo '--- 12. Preferência de pagamento (só preferência, nunca cobrança)'
+create function pg_temp.run_as(p_role text, p_uid uuid, p_sql text) returns text language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', p_role)::text, true);
+  perform set_config('role', p_role, true);
+  execute p_sql;
+  perform set_config('role', 'none', true);
+  perform set_config('request.jwt.claims', '', true);
+  return 'ok';
+exception when others then
+  perform set_config('role', 'none', true);
+  perform set_config('request.jwt.claims', '', true);
+  return sqlstate || ':' || sqlerrm;
+end $$;
+\o /dev/null
+insert into auth.users (id) values (pg_temp.u('d1')), (pg_temp.u('d2'));
+insert into public.profiles (id) values (pg_temp.u('d1')), (pg_temp.u('d2'));
+select pg_temp.card_trial('d1');
+\o
+create temp table d1_before as select id, status, superseded_by, cancel_requested_at from public.billing_subscriptions where teacher_id = pg_temp.u('d1');
+grant select on d1_before to authenticated;
+update public.billing_settings set enforce_write_block = true;
+select pg_temp.expect(pg_temp.run_as('authenticated', pg_temp.u('d1'),
+  $$insert into public.teacher_payment_preferences (teacher_id, preferred_method) values ('00000000-0000-0000-0000-0000000000d1', 'CARD')$$) = 'ok',
+  'Professor em teste grava a preferência "cartão" (bloqueio de gravações ligado)');
+create temp table d1_switch as select pg_temp.run_as('authenticated', pg_temp.u('d1'),
+  $$insert into public.teacher_payment_preferences (teacher_id, preferred_method) values ('00000000-0000-0000-0000-0000000000d1', 'PIX')
+    on conflict (teacher_id) do update set preferred_method = excluded.preferred_method$$) r;
+select pg_temp.expect((select r from d1_switch) = 'ok'
+  and (select preferred_method from public.teacher_payment_preferences where teacher_id = pg_temp.u('d1')) = 'PIX',
+  'Alterar a preferência para Pix');
+create temp table d1_dup as select pg_temp.run_as('authenticated', pg_temp.u('d1'),
+  $$insert into public.teacher_payment_preferences (teacher_id, preferred_method) values ('00000000-0000-0000-0000-0000000000d1', 'PIX')
+    on conflict (teacher_id) do update set preferred_method = excluded.preferred_method$$) r;
+select pg_temp.expect((select r from d1_dup) = 'ok'
+  and (select count(*) from public.teacher_payment_preferences where teacher_id = pg_temp.u('d1')) = 1,
+  'Requisições duplicadas: uma única preferência por professor');
+select pg_temp.expect(
+  (select count(*) from public.billing_subscriptions where teacher_id = pg_temp.u('d1')) = 1
+  and not exists (select 1 from public.billing_method_switches where teacher_id = pg_temp.u('d1'))
+  and not exists (select 1 from public.billing_checkout_leases where teacher_id = pg_temp.u('d1'))
+  and (select row(status, superseded_by, cancel_requested_at)::text from public.billing_subscriptions where teacher_id = pg_temp.u('d1'))
+      = (select row(status, superseded_by, cancel_requested_at)::text from d1_before),
+  'Preferência Pix não cria checkout, não cancela o cartão e não muda a assinatura');
+select pg_temp.expect(public.teacher_has_pro_access(pg_temp.u('d1')) and pg_temp.status('bill_d1_card') = 'trialing',
+  'Cartão segue vigente (cobrança agendada) e o teste continua');
+select pg_temp.expect(pg_temp.run_as('authenticated', pg_temp.u('d1'),
+  $$insert into public.teacher_payment_preferences (teacher_id, preferred_method) values ('00000000-0000-0000-0000-0000000000d2', 'PIX')$$) like '42501:%',
+  'Nunca grava a preferência de outro professor');
+select pg_temp.expect(pg_temp.run_as('authenticated', pg_temp.u('d1'),
+  $$insert into public.teacher_payment_preferences (teacher_id, preferred_method) values ('00000000-0000-0000-0000-0000000000d1', 'BOLETO')
+    on conflict (teacher_id) do update set preferred_method = excluded.preferred_method$$) like '23514:%',
+  'Só cartão ou Pix');
+select pg_temp.expect(pg_temp.run_as('authenticated', pg_temp.u('d1'),
+  $$delete from public.teacher_payment_preferences$$) like '42501:%', 'Sem exclusão pelo cliente');
+select pg_temp.expect(pg_temp.run_as('anon', null, $$select * from public.teacher_payment_preferences$$) like '42501:%',
+  'anon não lê preferências');
+insert into public.teacher_payment_preferences (teacher_id, preferred_method) values (pg_temp.u('d2'), 'CARD');
+select pg_temp.expect(pg_temp.run_as('authenticated', pg_temp.u('d1'),
+  $q$do $b$ begin if (select count(*) from public.teacher_payment_preferences) <> 1 then raise exception 'leak'; end if; end $b$$q$) = 'ok',
+  'Cada professor lê só a própria preferência');
+update public.billing_settings set enforce_write_block = false;

@@ -47,7 +47,7 @@ PSQL=("${RUN_AS[@]}" "$BIN/psql" -X -q -A -t -h "$WORK" -p "$PORT" -U postgres -
 {
   psql_file "$T/billing_pix_switch.test.sql"
 
-  echo "--- 12. Corrida real (sessões paralelas)"
+  echo "--- 13. Corrida real (sessões paralelas)"
   "${PSQL[@]}" -c "insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000c9');
     insert into public.profiles (id) values ('00000000-0000-0000-0000-0000000000c9');
     insert into public.billing_subscriptions (teacher_id, dev_mode, provider_checkout_id, provider_subscription_id, method, amount_cents, with_trial, status, trial_ends_at)

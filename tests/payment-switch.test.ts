@@ -16,7 +16,11 @@ import {
 import {
   PIX_SWITCH_MIN_HOURS_BEFORE_CHARGE,
   firstChargeAt,
+  parsePaymentPreference,
   pixSwitchView,
+  shouldAskPreference,
+  trialEndReminder,
+  trialReminderMarker,
 } from "@/lib/billing/payment-switch";
 import { checkoutErrorKey } from "@/lib/billing/checkout-return";
 
@@ -148,15 +152,19 @@ describe("pure rules (payment-switch.ts)", () => {
     expect(firstChargeAt(cardTrial(60, { nextChargeAt: null }))).toBe(iso(NOW.getTime() + 60 * HOUR));
   });
 
-  it("charge notice from trial day 3 of 4", () => {
-    // 4-day trial ending in 90 h → day 1; in 47 h → day 3; in 10 h → day 4
+  it("trial days 1, 2, 3 and 4 from the webhook-confirmed trial end", () => {
+    // 4-day trial ending in 90 h → day 1; 49 h → day 2; 47 h → day 3; 10 h → day 4
     expect(view(cardTrial(90)).trialDay).toBe(1);
-    expect(view(cardTrial(90)).showChargeNotice).toBe(false);
     expect(view(cardTrial(49)).trialDay).toBe(2);
     expect(view(cardTrial(47)).trialDay).toBe(3);
-    expect(view(cardTrial(47)).showChargeNotice).toBe(true);
     expect(view(cardTrial(10)).trialDay).toBe(4);
-    expect(view(cardTrial(10), false).showChargeNotice).toBe(true);
+    expect(view(cardTrial(10)).trialDays).toBe(4);
+  });
+
+  it("the switch window always closes before day 4 (24 h safety margin on a 4-day trial)", () => {
+    for (const hours of [23.9, 12, 1]) expect(view(cardTrial(hours)).status).toBe("too_late");
+    expect(view(cardTrial(24.5)).status).toBe("available"); // still day 3
+    expect(view(cardTrial(24.5)).trialDay).toBe(3);
   });
 });
 
@@ -303,5 +311,64 @@ describe("overview", () => {
     expect((await getBillingOverview(AUTH, deps({ currentSubscription: vi.fn(async () => null) }))).paymentSwitch.status).toBe("none");
     const pix = cardTrial(60, { method: "PIX", status: "active", activatedAt: NOW.toISOString(), currentPeriodEnd: iso(NOW.getTime() + 600 * HOUR) });
     expect((await getBillingOverview(AUTH, deps({ currentSubscription: vi.fn(async () => pix) }))).paymentSwitch.status).toBe("none");
+  });
+});
+
+describe("early payment preference and last-day reminder (pure rules)", () => {
+  const view = (hours: number, enabled = true) =>
+    pixSwitchView(cardTrial(hours), NOW, { enabled, trialDays: 4 });
+
+  it("asked once on days 1, 2 and 3 while nothing is saved; never on day 4", () => {
+    expect(shouldAskPreference(view(90), null)).toBe(true);
+    expect(shouldAskPreference(view(49), null)).toBe(true);
+    expect(shouldAskPreference(view(47), null)).toBe(true);
+    expect(shouldAskPreference(view(47, false), null)).toBe(true); // preference works even with the switch off
+    expect(shouldAskPreference(view(10), null)).toBe(false);
+    expect(shouldAskPreference(view(47), "CARD")).toBe(false);
+    expect(shouldAskPreference(view(47), "PIX")).toBe(false);
+  });
+
+  it("not asked for paid subscriptions, expired trials or after a cancellation", () => {
+    const none = pixSwitchView(null, NOW, { enabled: true, trialDays: 4 });
+    expect(shouldAskPreference(none, null)).toBe(false);
+    expect(shouldAskPreference(pixSwitchView(cardTrial(-1), NOW, { enabled: true, trialDays: 4 }), null)).toBe(false);
+    expect(shouldAskPreference(pixSwitchView(cardTrial(60, { status: "active", activatedAt: NOW.toISOString() }), NOW, { enabled: true, trialDays: 4 }), null)).toBe(false);
+  });
+
+  it("reminder only on the last day, by preference", () => {
+    const r = (trialDay: number, preference: "CARD" | "PIX" | null, switchStatus: "available" | "too_late" | "unavailable" | null = "too_late") =>
+      trialEndReminder({ trialDay, trialDays: 4, preference, switchStatus });
+    for (const day of [1, 2, 3]) expect(r(day, "CARD")).toBeNull();
+    expect(r(4, "CARD")).toBe("card");
+    expect(r(4, null)).toBe("none_chosen");
+    expect(r(4, "PIX", "too_late")).toBe("pix_too_late");
+    expect(r(4, "PIX", "unavailable")).toBe("pix_too_late");
+    expect(r(4, "PIX", null)).toBe("pix_too_late"); // unknown → never an impossible action
+    expect(r(4, "PIX", "available")).toBe("pix_switch");
+    expect(trialEndReminder({ trialDay: null, trialDays: null, preference: "PIX", switchStatus: "available" })).toBeNull();
+  });
+
+  it("new login → new marker (shown again); same session → same marker", () => {
+    const end = "2027-01-02T10:00:00.000Z";
+    expect(trialReminderMarker("2027-01-01T08:00:00Z", end)).toBe(trialReminderMarker("2027-01-01T08:00:00Z", end));
+    expect(trialReminderMarker("2027-01-01T08:00:00Z", end)).not.toBe(trialReminderMarker("2027-01-01T20:00:00Z", end));
+  });
+
+  it("only card or Pix are valid preferences", () => {
+    expect(parsePaymentPreference("CARD")).toBe("CARD");
+    expect(parsePaymentPreference("PIX")).toBe("PIX");
+    expect(parsePaymentPreference("BOLETO")).toBeNull();
+    expect(parsePaymentPreference(null)).toBeNull();
+  });
+});
+
+describe("overview hides the flow for manual Pro", () => {
+  it("manual Pro, super_admin or an unreadable access: nothing", async () => {
+    const manual = deps({ teacherAccess: vi.fn(async () => ({ source: "manual" as const, hasAccess: true })) });
+    expect((await getBillingOverview(AUTH, manual)).paymentSwitch.status).toBe("none");
+    const admin = deps({ identify: vi.fn(async () => ({ userId: TEACHER, isSuperAdmin: true })) });
+    expect((await getBillingOverview(AUTH, admin)).paymentSwitch.status).toBe("none");
+    const broken = deps({ teacherAccess: vi.fn(async () => Promise.reject(new Error("db"))) });
+    expect((await getBillingOverview(AUTH, broken)).paymentSwitch.status).toBe("none");
   });
 });

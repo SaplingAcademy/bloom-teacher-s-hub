@@ -45,9 +45,12 @@ O que a AbacatePay diz sobre o Pix Automático:
 4. Aplicar no banco de teste `docs/migrations/20261222120000_billing_pix_switch_manual.sql` e
    conferir com o `_verify.sql`.
 5. Assinar com o cartão de teste `4242 4242 4242 4242` (teste grátis de 4 dias). Para chegar ao
-   aviso do dia 3 sem esperar, crie o produto de teste com `trialDays` menor ou ajuste
-   `trial_ends_at` só no banco de teste.
-6. Em /assinatura, clique em **Alterar forma de pagamento** e depois em **Continuar para o Pix**. No
+   último dia sem esperar, crie o produto de teste com `trialDays` menor ou ajuste
+   `trial_ends_at` só no banco de teste. O lembrete do último dia usa a mesma regra da pílula do
+   teste no cabeçalho: só aparece para um teste de produção (no Modo Teste, confira a pergunta e a
+   troca em /assinatura).
+6. Em /assinatura, responda "Prefiro Pix Automático" e clique em **Mudar para Pix agora** (ou em
+   **Alterar forma de pagamento**). Depois clique em **Continuar para o Pix**. No
    checkout do Modo Teste, o botão **"Simular Pagamento"** aprova a autorização e a 1ª cobrança.
 7. Conferir o resultado:
    - o webhook responde `switch_confirmed`;
@@ -80,8 +83,8 @@ sempre sem teste.
 
 ### Fluxo seguro implementado (atrás de `BILLING_PIX_SWITCH_ENABLED`, desligado por padrão)
 
-1. **Pedido.** "Alterar forma de pagamento" aparece em /assinatura. A partir do 3º dia, o aviso com a
-   data e a hora reais da 1ª cobrança também oferece "Solicitar Pix Automático". O servidor
+1. **Pedido.** A troca é opcional e antecipada: aparece em /assinatura como "Mudar para Pix agora"
+   (para quem respondeu que prefere Pix) ou "Alterar forma de pagamento". O servidor
    (`startPixSwitch`) e depois o banco (`billing_claim_method_switch`, com a mesma trava por
    professor do checkout único) só aceitam quando:
    - a assinatura viva é um teste de cartão confirmado pelo webhook;
@@ -115,15 +118,48 @@ sempre sem teste.
 5. **Acesso preservado.** Durante toda a transição há uma assinatura com acesso: o teste do cartão
    até a confirmação, e depois o Pix pago.
 
+### Preferência antecipada e lembrete no último dia
+
+- **Dias 1 a 3:** /assinatura pergunta uma vez "Como você prefere pagar sua assinatura depois do
+  teste grátis?", com as opções "Continuar no cartão" e "Prefiro Pix Automático".
+  - A resposta fica em `public.teacher_payment_preferences` (uma linha por professor, gravada pelo
+    próprio professor sob RLS e protegida pelo bloqueio de gravações). Pode ser alterada em
+    /assinatura.
+  - **É só uma preferência:** não abre checkout, não cancela o cartão, não cobra nada e não muda o
+    acesso.
+  - Quem prefere Pix vê, enquanto a troca é segura, a opção "Mudar para Pix agora", com a explicação
+    de que o Pix cobra na autorização e encerra os dias restantes do teste, e o prazo final.
+- **Dia 4/4:** ao entrar na Bloom aparece um lembrete discreto, dispensável e mostrado no máximo uma
+  vez por sessão (um novo login mostra de novo). O texto depende da preferência:
+  - cartão: "continuará no cartão cadastrado";
+  - Pix: só oferece "Mudar para Pix" se o servidor ainda disser que a troca é segura; senão, explica
+    que a cobrança será no cartão;
+  - sem resposta: a cobrança segue no cartão, salvo uma troca já concluída.
+
+  Não aparece para quem tem assinatura paga, Pro manual, super_admin ou teste encerrado. As datas vêm
+  do teste confirmado pelo webhook.
+
+**Limitação do último dia.** Com o teste de 4 dias e a margem de segurança de 24 horas, o dia 4 é
+exatamente o período de 24 horas antes da cobrança. Por isso a troca **já está fechada durante todo
+o dia 4**, e o lembrete de quem prefere Pix explica isso, sem oferecer uma ação impossível. A troca
+precisa ser feita até o fim do dia 3: a tela mostra esse prazo a quem escolhe Pix.
+
+Essa margem não foi reduzida. A AbacatePay não oferece forma de adiar ou suspender a cobrança agendada
+do cartão: a única forma de evitá-la é cancelar a assinatura do cartão. Isso só é seguro depois da
+confirmação do Pix, que depende da autorização no banco (QR Code válido por 1 hora) e do webhook.
+Reduzir a margem aumentaria o risco de o cartão ser cobrado antes do cancelamento (cobrança dupla,
+com reembolso manual). Se o dono quiser trocar no dia 4, a decisão é reduzir
+`billing_pix_switch_min_hours()` (e a constante espelhada em `payment-switch.ts`), aceitando esse
+risco.
+
 ### O que a tela promete (e o que não promete)
 
-- O aviso mostra a data e a hora reais da 1ª cobrança e diz que ela acontece se nada for feito.
-  "Continuar no cartão" só esconde o aviso neste aparelho.
+- Salvar a preferência por Pix não suspende a cobrança no cartão, e a tela diz isso.
 - A janela de confirmação diz que o Pix é pago na autorização e que os dias de teste não são
   mantidos. Diz também que o cartão só é cancelado depois da confirmação do Pix e que, sem
   autorização, a cobrança do cartão continua prevista para a data mostrada.
 - A menos de 24 horas da cobrança, ou com a troca desligada no servidor, **não aparece nenhum botão
-  de troca**, só a data da cobrança.
+  de troca**, só a explicação e a data da cobrança.
 
 ### Para ligar em produção (decisão do dono)
 

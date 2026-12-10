@@ -36,6 +36,8 @@
 --      Cobrança no cartão substituído (cancelamento falhou/atrasou) → 'superseded_charged':
 --      nunca uma segunda assinatura ativa; refund_status = 'required' + admin_action_required.
 --   4. Um teste grátis por conta continua valendo: o checkout Pix da troca nunca tem teste.
+--   5. teacher_payment_preferences: a preferência do professor (cartão ou Pix) perguntada cedo no
+--      teste e usada no lembrete do último dia. Só preferência: nunca muda cobrança nem acesso.
 --
 -- O QUE NÃO MUDA
 --   Preços, produtos, teste de 4 dias, regras de acesso/Pro, checkout normal (billing_claim_checkout
@@ -59,8 +61,9 @@ begin
   if to_regprocedure('public.billing_claim_checkout(uuid, boolean, text, boolean, integer)') is null
      or to_regprocedure('public.billing_register_claimed_checkout(uuid, uuid, text, text, text, integer, boolean, boolean, text)') is null
      or to_regclass('public.billing_duplicate_subscriptions') is null
-     or to_regclass('public.bloom_write_gate_exemptions') is null then
-    raise exception 'PRECHECK: aplique antes 20261214120000 (assinatura única por professor)';
+     or to_regclass('public.bloom_write_gate_exemptions') is null
+     or to_regprocedure('public.bloom_write_gate_protect(regclass)') is null then
+    raise exception 'PRECHECK: aplique antes 20261207120000 e 20261214120000 (assinatura única por professor)';
   end if;
 end $$;
 
@@ -694,5 +697,65 @@ $$;
 
 revoke all on function public.billing_switch_record_cancel(uuid, boolean, text) from public, anon, authenticated;
 grant execute on function public.billing_switch_record_cancel(uuid, boolean, text) to service_role;
+
+-- 7. Preferência de pagamento depois do teste (apenas preferência) -------------------------
+-- O professor responde, nos primeiros dias do teste, se prefere continuar no cartão ou usar o
+-- Pix Automático. É SÓ uma preferência: não cria checkout, não cancela o cartão, não cobra nada
+-- e não muda o acesso. O cartão continua sendo o método vigente até uma troca confirmada pelo
+-- webhook (seções 3–6). Lida e gravada pelo próprio professor (RLS), protegida pelo bloqueio de
+-- gravações (contas em teste gravam) e isolada de alunos.
+create table if not exists public.teacher_payment_preferences (
+  teacher_id       uuid primary key references public.profiles(id) on delete cascade,
+  preferred_method text not null check (preferred_method in ('CARD', 'PIX')),
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+
+comment on table public.teacher_payment_preferences is
+  'Preferência de forma de pagamento depois do teste grátis (cartão ou Pix Automático). Só preferência: nunca altera cobrança, assinatura ou acesso.';
+
+alter table public.teacher_payment_preferences enable row level security;
+revoke all on public.teacher_payment_preferences from public, anon, authenticated;
+grant select, insert, update on public.teacher_payment_preferences to authenticated;
+grant all on public.teacher_payment_preferences to service_role;
+
+drop policy if exists teacher_payment_preferences_select_own on public.teacher_payment_preferences;
+create policy teacher_payment_preferences_select_own on public.teacher_payment_preferences
+  for select to authenticated using (teacher_id = auth.uid());
+drop policy if exists teacher_payment_preferences_insert_own on public.teacher_payment_preferences;
+create policy teacher_payment_preferences_insert_own on public.teacher_payment_preferences
+  for insert to authenticated with check (teacher_id = auth.uid());
+drop policy if exists teacher_payment_preferences_update_own on public.teacher_payment_preferences;
+create policy teacher_payment_preferences_update_own on public.teacher_payment_preferences
+  for update to authenticated using (teacher_id = auth.uid()) with check (teacher_id = auth.uid());
+
+create or replace function public.teacher_payment_preferences_touch()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  -- datas sempre do banco (nunca do navegador)
+  new.updated_at := now();
+  if tg_op = 'INSERT' then new.created_at := now(); else new.created_at := old.created_at; end if;
+  return new;
+end;
+$$;
+revoke all on function public.teacher_payment_preferences_touch() from public, anon, authenticated;
+
+drop trigger if exists teacher_payment_preferences_touch on public.teacher_payment_preferences;
+create trigger teacher_payment_preferences_touch
+  before insert or update on public.teacher_payment_preferences
+  for each row execute function public.teacher_payment_preferences_touch();
+
+select public.bloom_write_gate_protect('public.teacher_payment_preferences');
+
+do $$
+begin
+  if to_regprocedure('public.bloom_student_isolate(regclass)') is not null then
+    perform public.bloom_student_isolate('public.teacher_payment_preferences');
+  end if;
+end $$;
 
 commit;

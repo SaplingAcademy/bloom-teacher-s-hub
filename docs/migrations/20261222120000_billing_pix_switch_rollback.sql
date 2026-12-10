@@ -3,7 +3,8 @@
 -- Aplicação MANUAL no SQL Editor do Supabase. Reexecutar é seguro.
 -- Recusa (ROLLBACK_BLOCKED) enquanto houver troca em andamento: pedido aguardando o Pix,
 -- cancelamento do cartão pendente/falho ou reembolso pendente — trate-os antes.
--- Restaura billing_process_event de 20261214120000 e remove funções, tabela e colunas da troca.
+-- Restaura billing_process_event de 20261214120000 e remove funções, tabelas e colunas da troca
+-- (inclusive as preferências de pagamento, que são só preferência).
 -- As assinaturas (Pix e cartão) continuam como estão; nada é cancelado ou reembolsado aqui.
 -- =========================================================================================
 
@@ -316,6 +317,8 @@ drop function if exists public.billing_claim_method_switch(uuid, boolean, intege
 drop function if exists public.billing_switch_can_confirm(uuid, timestamptz);
 drop function if exists public.billing_pix_switch_min_hours();
 
+drop table if exists public.teacher_payment_preferences;
+drop function if exists public.teacher_payment_preferences_touch();
 drop table if exists public.billing_method_switches;
 delete from public.bloom_write_gate_exemptions where table_name = 'billing_method_switches';
 
