@@ -1,13 +1,27 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
-import { BillingExplorations, type ExploreVariantId } from "@/components/explore/BillingExplorations";
+import {
+  BillingExplorations,
+  BillingExplorationsGallery,
+  type ExploreVariantId,
+} from "@/components/explore/BillingExplorations";
+import { isExploreBlockedHost } from "@/lib/explore-host";
 
-// VISUAL EXPLORATION ONLY: five art directions for the Bloom Pro subscription page with static
-// content (no account, no Supabase, no checkout). The official page stays at /assinatura.
-const searchSchema = z.object({ v: z.coerce.number().int().min(1).max(5).catch(1).optional() });
+// VISUAL EXPLORATION ONLY: five layout directions for the Bloom Pro subscription page with static
+// content (no account, no Supabase, no checkout). Without `v` it shows the comparison gallery.
+// Client-only and refused on the official domain, so the variants are never served there even if
+// this code is merged. The official page stays at /assinatura.
+const searchSchema = z.object({
+  v: z.coerce.number().int().min(1).max(5).optional().catch(undefined),
+  embed: z.coerce.number().int().optional().catch(undefined),
+});
 
 export const Route = createFileRoute("/explorar/assinatura")({
+  ssr: false,
   validateSearch: searchSchema,
+  beforeLoad: () => {
+    if (typeof window !== "undefined" && isExploreBlockedHost(window.location.hostname)) throw notFound();
+  },
   head: () => ({
     meta: [
       { title: "Explorações · Assinatura Bloom Pro" },
@@ -18,7 +32,7 @@ export const Route = createFileRoute("/explorar/assinatura")({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,500;1,500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,400&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Schibsted+Grotesk:wght@400..800&display=swap",
       },
     ],
   }),
@@ -26,6 +40,7 @@ export const Route = createFileRoute("/explorar/assinatura")({
 });
 
 function ExplorePage() {
-  const { v } = Route.useSearch();
-  return <BillingExplorations variant={(v ?? 1) as ExploreVariantId} />;
+  const { v, embed } = Route.useSearch();
+  if (!v) return <BillingExplorationsGallery />;
+  return <BillingExplorations variant={v as ExploreVariantId} embed={embed === 1} />;
 }

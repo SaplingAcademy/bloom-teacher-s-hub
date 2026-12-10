@@ -1,17 +1,24 @@
-# Exploração visual — página de assinatura Bloom Pro
+# Exploração visual: página de assinatura Bloom Pro (2ª rodada)
 
-Somente exploração visual. **Não é a tela oficial** (`/assinatura` / `ProCheckoutPage` continuam intactos) e não deve ser lançada como está.
+Somente exploração visual. **Não é a tela oficial**: `/assinatura` e `ProCheckoutPage` continuam intactos, e isto não deve ser lançado como está.
 
-Preview: `/explorar/assinatura?v=1` … `?v=5` (rota pública, `noindex`, estática; o CTA não faz nada e não chama checkout, assinatura ou backend financeiro). Textos, preço (`BLOOM_PRO_MONTHLY_PRICE_CENTS.CARD`) e dias de teste (`BLOOM_PRO_TRIAL_DAYS`) vêm das mesmas fontes da tela real.
+## Como ver sem publicar
+1. `npm install` (se necessário), depois `npx vite dev --port 8080`.
+2. Galeria comparativa: http://localhost:8080/explorar/assinatura
+3. Cada proposta: http://localhost:8080/explorar/assinatura?v=1 … `?v=5`. Com `&embed=1` o seletor de propostas some.
 
-Todas as artes derivam de `public/explore/billing/original.webp`.
+A rota renderiza só no navegador, tem `noindex` e responde 404 no domínio oficial (`bloomtool.com.br` e `www.bloomtool.com.br`, ver `src/lib/explore-host.ts`). Por isso, mesmo depois de um merge, as variantes não aparecem lá. Num deploy de preview da Vercel (fora do domínio oficial), a rota funciona igual ao localhost. Os CTAs não fazem nada, e nenhuma proposta chama checkout, Supabase, assinatura ou backend financeiro. Textos, preço (`BLOOM_PRO_MONTHLY_PRICE_CENTS.CARD`) e dias de teste (`BLOOM_PRO_TRIAL_DAYS`) vêm das mesmas fontes da tela real.
 
-| # | Direção | Arte | Ideia |
-|---|---------|------|-------|
-| 1 | Editorial | `1-editorial-duotone.webp` | Revista: duotone verde/creme, serifa Fraunces, preço gigante, lista numerada 01–05, CTA reto escuro. |
-| 2 | Minimalista | `2-minimal-mist.webp` | Branco, arte esmaecida no topo, coluna única de 440px, card com linha fina, CTA verde arredondado. |
-| 3 | Ousada | `3-bold-kaleido.webp` | Caleidoscópio saturado de fundo, "4 DIAS GRÁTIS" gigante, card neo-brutalista com sombra dura, CTA rosa. |
-| 4 | Orgânica | `4-organic-arch.webp` | Blush quente, arte em arco, card bem arredondado, tom acolhedor ("Que bom ter você aqui"), CTA terracota. |
-| 5 | Luxo discreto | `5-luxe-linework.webp` | Fundo quase preto com traço dourado, card de vidro, Cormorant Garamond, CTA champanhe. |
+## Arte
+Existe um único arquivo, `public/explore/billing/original.webp`, idêntico ao enviado (sha256 `d6e1bc74…2403`, conferido em `tests/explore-billing.test.ts`). As propostas só o recortam com `object-fit: cover` e `object-position`: sem filtros, sem sobreposições na imagem, sem versões derivadas. As artes geradas na 1ª rodada foram removidas.
 
-Screenshots (1440×900 e 390×844, `.webp`) em `screenshots/`. Nas capturas mobile de página inteira o seletor fixo aparece no meio por causa da captura; no navegador ele fica no rodapé.
+## As 5 propostas
+| # | Direção | Composição | Densidade | Uso da arte |
+|---|---|---|---|---|
+| 01 | Stripe | Duas colunas: resumo da assinatura (tingido) e decisão (branco) | Média | Miniatura 48px como imagem do produto |
+| 02 | Paddle | Painel de assinatura com grade de dados, cronograma numerado e coluna de pagamento | Alta | Faixa no topo da coluna de pagamento |
+| 03 | Linear | Coluna única escura, centralizada | Baixa | Ícone 36px ao lado da marca |
+| 04 | Editorial | Assimétrica: tipografia grande à esquerda, placa da arte com 44% da largura | Média | Placa em altura total (faixa superior no celular) |
+| 05 | Bloom Signature | Faixa vertical da arte, painel do plano e lista de condições lado a lado | Média | Faixa vertical de 140px (horizontal no celular) |
+
+Referências e decisões: [REFERENCIAS.md](./REFERENCIAS.md). Screenshots (desktop 1366×768, celular 390×844 em página inteira) em `screenshots/`.
