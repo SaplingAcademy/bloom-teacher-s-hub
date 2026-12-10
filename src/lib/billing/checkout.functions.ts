@@ -47,9 +47,19 @@ export const startProCheckout = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     setResponseHeader("Cache-Control", "no-store");
-    const { startProCheckout: start, CheckoutError } = await import("./abacatepay-checkout.server");
+    const {
+      startProCheckout: start,
+      CheckoutError,
+      serverTimingHeader,
+    } = await import("./abacatepay-checkout.server");
     try {
-      return await start(getRequestHeader("Authorization"), data.method, getRequestUrl().origin);
+      return await start(getRequestHeader("Authorization"), data.method, getRequestUrl().origin, {
+        // durations only (no ids, tokens or payloads): Vercel logs + Server-Timing for the browser
+        reportTimings: (timings) => {
+          console.info("[billing] checkout timings", JSON.stringify(timings));
+          setResponseHeader("Server-Timing", serverTimingHeader(timings));
+        },
+      });
     } catch (error) {
       // stable codes only: no provider payloads, keys or stack traces reach the browser
       throw new Error(error instanceof CheckoutError ? error.code : "CHECKOUT_PROVIDER_ERROR");

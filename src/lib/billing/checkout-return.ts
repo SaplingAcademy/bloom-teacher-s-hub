@@ -18,11 +18,7 @@ export interface LatestOwnSubscription {
 }
 
 export type CheckoutReturnState =
-  | "processing"
-  | "confirmed"
-  | "trial_confirmed"
-  | "sandbox_confirmed"
-  | "timeout";
+  "processing" | "confirmed" | "trial_confirmed" | "sandbox_confirmed" | "timeout";
 
 /**
  * Production payments are confirmed only by commercial access (source paid). Sandbox (Modo Teste)
@@ -54,7 +50,24 @@ const CHECKOUT_ERROR_KEYS: Record<string, string> = {
   CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED: "billingCheckout.errors.legalRequired",
   CANCEL_NOT_ALLOWED: "billingCheckout.errors.cancelNotAllowed",
   CANCEL_PROVIDER_ERROR: "billingCheckout.errors.cancelFailed",
+  CHECKOUT_TIMEOUT: "billingCheckout.errors.timeout",
 };
+
+/**
+ * Browser-side limit for preparing the checkout (above the server's 15 s AbacatePay timeout). A
+ * late answer is ignored; trying again is safe because the server reuses the pending checkout.
+ */
+export const CHECKOUT_CLIENT_TIMEOUT_MS = 25_000;
+export function withCheckoutTimeout<T>(
+  promise: Promise<T>,
+  ms: number = CHECKOUT_CLIENT_TIMEOUT_MS,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("CHECKOUT_TIMEOUT")), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 /** Server errors arrive as stable codes; anything else becomes a generic message. */
 export function checkoutErrorKey(error: unknown): string {

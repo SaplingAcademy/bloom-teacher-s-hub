@@ -225,8 +225,9 @@ export type CheckoutClaim =
   | { action: "legacy" };
 
 /** Concurrent request creating the checkout: wait up to ~6 s for it, then ask to retry. */
-export const CHECKOUT_CLAIM_RETRIES = 12;
-export const CHECKOUT_CLAIM_RETRY_MS = 500;
+// same ~6 s window as before, polled more often so a concurrent click gets the reused URL sooner
+export const CHECKOUT_CLAIM_RETRIES = 24;
+export const CHECKOUT_CLAIM_RETRY_MS = 250;
 
 export function parseCheckoutClaim(data: unknown): CheckoutClaim {
   const d = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
@@ -372,6 +373,8 @@ export function summarizeSubscription(sub: CurrentSubscription, now: Date): Subs
 export interface CheckoutDeps {
   config: CheckoutConfigResult;
   now: () => Date;
+  /** Receives the stage durations of one checkout request (ms; no ids, tokens or payloads). */
+  reportTimings?: (timings: CheckoutTimings) => void;
   identify: (
     bearer: string,
     config: CheckoutConfig,
@@ -442,6 +445,34 @@ const sessionOptions = {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 };
 
+// One service-role client per warm server instance (no per-call client setup; connections reused).
+const newAdminClient = (config: CheckoutConfig) =>
+  createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+const adminClients = new Map<string, ReturnType<typeof newAdminClient>>();
+function adminClient(config: CheckoutConfig) {
+  const key = `${config.supabaseUrl}|${config.serviceRoleKey}`;
+  let client = adminClients.get(key);
+  if (!client) {
+    client = newAdminClient(config);
+    adminClients.set(key, client);
+  }
+  return client;
+}
+
+/** `sub` of a JWT WITHOUT verifying it: only used to start a request that PostgREST verifies itself. */
+export function unverifiedJwtSubject(bearer: string): string | null {
+  const payload = bearer.split(".")[1];
+  if (!payload) return null;
+  try {
+    const json = JSON.parse(
+      Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"),
+    ) as { sub?: unknown };
+    return typeof json.sub === "string" && /^[0-9a-f-]{36}$/i.test(json.sub) ? json.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 const defaultDeps: Omit<CheckoutDeps, "config"> = {
   now: () => new Date(),
   async identify(bearer, config) {
@@ -449,17 +480,23 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       ...sessionOptions,
       global: { headers: { Authorization: `Bearer ${bearer}` } },
     });
-    const { data, error } = await client.auth.getUser(bearer);
-    if (error || !data.user) return null;
-    const { data: isSuperAdmin, error: roleError } = await client.rpc("has_role", {
-      _user_id: data.user.id,
-      _role: "super_admin",
-    });
-    if (roleError) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
-    return { userId: data.user.id, isSuperAdmin: isSuperAdmin === true };
+    const isSuperAdmin = (userId: string) =>
+      client.rpc("has_role", { _user_id: userId, _role: "super_admin" });
+    // getUser (Auth) and has_role run together: has_role goes with the same bearer, which
+    // PostgREST verifies, and its answer is used only for the user getUser confirms.
+    const guess = unverifiedJwtSubject(bearer);
+    const [user, guessedRole] = await Promise.all([
+      client.auth.getUser(bearer),
+      guess ? isSuperAdmin(guess) : Promise.resolve(null),
+    ]);
+    if (user.error || !user.data.user) return null;
+    const userId = user.data.user.id;
+    const role = guess === userId && guessedRole ? guessedRole : await isSuperAdmin(userId);
+    if (role.error) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    return { userId, isSuperAdmin: role.data === true };
   },
   async legalAcceptance(teacherId, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     const [required, accepted] = await Promise.all([
       admin.rpc("legal_acceptance_required", { p_user_id: teacherId }),
       admin.rpc("legal_has_current_acceptance", { p_user_id: teacherId }),
@@ -472,7 +509,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     return { required: required.data === true, accepted: accepted.data === true };
   },
   async teacherAccess(teacherId, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     const { data, error } = await admin.rpc("billing_teacher_access", { p_teacher_id: teacherId });
     if (error) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
     const row = (Array.isArray(data) ? data[0] : data) as {
@@ -509,7 +546,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     return json;
   },
   async registerCheckout({ teacherId, checkout, method, withTrial, lease }, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     const base = {
       p_teacher_id: teacherId,
       p_checkout_id: checkout.checkoutId,
@@ -532,7 +569,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     }
   },
   async claimCheckout({ teacherId, method, withTrial }, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     const { data, error } = await admin.rpc("billing_claim_checkout", {
       p_teacher_id: teacherId,
       p_dev_mode: config.devMode,
@@ -548,7 +585,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     return parseCheckoutClaim(data);
   },
   async releaseClaim({ teacherId, lease }, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     await admin.rpc("billing_release_checkout_claim", {
       p_teacher_id: teacherId,
       p_dev_mode: config.devMode,
@@ -557,7 +594,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
   },
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   async trialEligible(teacherId, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     const { data, error } = await admin.rpc("billing_trial_eligible", {
       p_teacher_id: teacherId,
       p_dev_mode: config.devMode,
@@ -566,7 +603,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     return data === true;
   },
   async currentSubscription(teacherId, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     const { data, error } = await admin
       .from("billing_subscriptions")
       .select(
@@ -605,7 +642,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     };
   },
   async setCancelRequest({ teacherId, subscriptionId, requested }, config) {
-    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const admin = adminClient(config);
     const { data, error } = await admin.rpc("billing_set_cancel_request", {
       p_teacher_id: teacherId,
       p_subscription_id: subscriptionId,
@@ -652,6 +689,10 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
  * The same POST /subscriptions/cancel used by the teacher cancellation, reused by the account
  * deletion (src/lib/account/account-deletion.server.ts); no rule of its own.
  */
+/** Default identification (getUser ∥ has_role); exported for tests. */
+export const identifyFromBearer: CheckoutDeps["identify"] = (bearer, config) =>
+  defaultDeps.identify(bearer, config);
+
 export const cancelSubscriptionAtProvider: CheckoutDeps["cancelAtProvider"] = (id, config) =>
   defaultDeps.cancelAtProvider(id, config);
 
@@ -683,32 +724,102 @@ function checkoutAllowed(config: CheckoutConfig, teacherId: string, isSuperAdmin
   return config.publicCheckout || isSuperAdmin || config.testerIds.has(teacherId);
 }
 
-/** Refuses the checkout while the teacher owes the current legal acceptance (decided by the DB). */
-async function assertLegalAcceptance(
+// ── Pre-checkout checks: read in parallel, evaluated in the original order ──────────────────────
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+async function unwrap<T>(settled: Promise<Settled<T>>): Promise<T> {
+  const result = await settled;
+  if (!result.ok) throw result.error;
+  return result.value;
+}
+
+/**
+ * The four independent database reads that decide whether a teacher may subscribe. They only READ
+ * (nothing is claimed or created) and start together, for the teacher already identified from the
+ * validated bearer; each result is still checked in the same order and with the same rules as
+ * before, so a failure keeps its previous precedence (legal → current access → trial).
+ */
+interface SubscribeChecks {
+  legal: Promise<Settled<Awaited<ReturnType<CheckoutDeps["legalAcceptance"]>>>> | null;
+  access: Promise<Settled<TeacherAccess>> | null;
+  current: Promise<Settled<CurrentSubscription | null>>;
+  trial: Promise<Settled<boolean>>;
+}
+function startSubscribeChecks(
   teacherId: string,
   config: CheckoutConfig,
   deps: CheckoutDeps,
-) {
-  if (!LEGAL_DOCUMENTS_APPROVED) return; // drafts are never offered for acceptance
-  const status = await deps.legalAcceptance(teacherId, config);
+  current?: Promise<Settled<CurrentSubscription | null>>,
+): SubscribeChecks {
+  return {
+    // drafts are never offered for acceptance
+    legal: LEGAL_DOCUMENTS_APPROVED ? settle(deps.legalAcceptance(teacherId, config)) : null,
+    // production: the database is the authority (manual Pro is never sold a subscription)
+    access: config.devMode ? null : settle(deps.teacherAccess(teacherId, config)),
+    current: current ?? settle(deps.currentSubscription(teacherId, config)),
+    trial: settle(deps.trialEligible(teacherId, config)),
+  };
+}
+
+/** Refuses the checkout while the teacher owes the current legal acceptance (decided by the DB). */
+async function assertLegalAcceptance(checks: SubscribeChecks) {
+  if (!checks.legal) return;
+  const status = await unwrap(checks.legal);
   if (status === "not_deployed") return;
   if (status.required && !status.accepted)
     throw new CheckoutError("CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED");
 }
 
-async function assertCanSubscribe(teacherId: string, config: CheckoutConfig, deps: CheckoutDeps) {
-  if (!config.devMode) {
-    // production: the database is the authority (manual Pro is never sold a subscription)
-    const access = await deps.teacherAccess(teacherId, config);
+async function assertCanSubscribe(checks: SubscribeChecks, deps: CheckoutDeps) {
+  if (checks.access) {
+    const access = await unwrap(checks.access);
     if (access.source === "manual") throw new CheckoutError("CHECKOUT_ALREADY_PRO");
     if (access.source === "paid" && access.hasAccess)
       throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
   }
   // a running trial or paid period blocks a second subscription (Modo Teste: duplicates only)
-  const current = await deps.currentSubscription(teacherId, config);
+  const current = await unwrap(checks.current);
   if (current?.status === "trialing") throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
   if (current && summarizeSubscription(current, deps.now()).hasAccess)
     throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
+}
+
+// ── Timing (safe: durations and outcome only) ───────────────────────────────────────────────────
+
+export interface CheckoutTimings {
+  /** First request served by this server instance (cold start). */
+  cold: boolean;
+  outcome: "created" | "reused" | "refused" | "failed";
+  total: number;
+  auth: number;
+  checks: number;
+  claim: number;
+  provider: number;
+  register: number;
+  claimRetries: number;
+}
+let instanceWarm = false;
+
+function defaultReportTimings(timings: CheckoutTimings) {
+  console.info("[billing] checkout timings", JSON.stringify(timings));
+}
+
+/** Server-Timing header value (durations only). */
+export function serverTimingHeader(t: CheckoutTimings): string {
+  return [
+    `auth;dur=${t.auth}`,
+    `checks;dur=${t.checks}`,
+    `claim;dur=${t.claim}`,
+    `provider;dur=${t.provider}`,
+    `register;dur=${t.register}`,
+    `total;dur=${t.total}`,
+  ].join(", ");
 }
 
 export type CheckoutAvailability =
@@ -751,15 +862,19 @@ export async function getBillingOverview(
   }
   const { config, teacherId, isSuperAdmin } = identity;
   const mode = config.devMode ? "sandbox" : "production";
-  const current = await deps.currentSubscription(teacherId, config).catch(() => null);
+  const currentRead = settle(deps.currentSubscription(teacherId, config));
+  const allowed = checkoutAllowed(config, teacherId, isSuperAdmin);
+  // the remaining checks start together with the subscription read (one round trip, not four)
+  const checks = allowed ? startSubscribeChecks(teacherId, config, deps, currentRead) : null;
+  const currentResult = await currentRead;
+  const current = currentResult.ok ? currentResult.value : null;
   const subscription = current ? summarizeSubscription(current, deps.now()) : null;
 
-  if (!checkoutAllowed(config, teacherId, isSuperAdmin))
-    return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
+  if (!checks) return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
   try {
-    await assertLegalAcceptance(teacherId, config, deps);
-    await assertCanSubscribe(teacherId, config, deps);
-    const trial = await deps.trialEligible(teacherId, config);
+    await assertLegalAcceptance(checks);
+    await assertCanSubscribe(checks, deps);
+    const trial = await unwrap(checks.trial);
     // a first subscription always starts with the trial: without the trial product it stays closed
     if (trial && !config.trialProductId)
       return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
@@ -834,28 +949,98 @@ export async function startProCheckout(
   if (!isPaymentMethod(method) || method !== NEW_SUBSCRIPTION_METHOD)
     throw new CheckoutError("CHECKOUT_INVALID_METHOD");
   const deps = resolveDeps(overrides);
-  const { config, teacherId, isSuperAdmin } = await identifyTeacher(authorization, deps);
+  const started = performance.now();
+  const timings: CheckoutTimings = {
+    cold: !instanceWarm,
+    outcome: "failed",
+    total: 0,
+    auth: 0,
+    checks: 0,
+    claim: 0,
+    provider: 0,
+    register: 0,
+    claimRetries: 0,
+  };
+  instanceWarm = true;
+  const timed = async <T>(
+    stage: "auth" | "checks" | "claim" | "provider" | "register",
+    run: () => Promise<T>,
+  ) => {
+    const t0 = performance.now();
+    try {
+      return await run();
+    } finally {
+      timings[stage] += Math.round(performance.now() - t0);
+    }
+  };
+  try {
+    const result = await runCheckout(deps, authorization, method, requestOrigin, timed, timings);
+    timings.outcome = result.reused ? "reused" : "created";
+    return { url: result.url };
+  } catch (error) {
+    timings.outcome =
+      error instanceof CheckoutError &&
+      error.code !== "CHECKOUT_PROVIDER_ERROR" &&
+      error.code !== "CHECKOUT_REGISTER_FAILED" &&
+      error.code !== "CHECKOUT_UNAVAILABLE"
+        ? "refused"
+        : "failed";
+    throw error;
+  } finally {
+    timings.total = Math.round(performance.now() - started);
+    try {
+      (deps.reportTimings ?? defaultReportTimings)(timings);
+    } catch {
+      // measuring never breaks the checkout
+    }
+  }
+}
+
+type Timed = <T>(
+  stage: "auth" | "checks" | "claim" | "provider" | "register",
+  run: () => Promise<T>,
+) => Promise<T>;
+
+async function runCheckout(
+  deps: CheckoutDeps,
+  authorization: string | undefined,
+  method: BloomProPaymentMethod,
+  requestOrigin: string | null,
+  timed: Timed,
+  timings: CheckoutTimings,
+): Promise<{ url: string; reused: boolean }> {
+  const { config, teacherId, isSuperAdmin } = await timed("auth", () =>
+    identifyTeacher(authorization, deps),
+  );
   if (!checkoutAllowed(config, teacherId, isSuperAdmin))
     throw new CheckoutError("CHECKOUT_UNAVAILABLE");
-  // before anything is claimed or created at AbacatePay
-  await assertLegalAcceptance(teacherId, config, deps);
-  await assertCanSubscribe(teacherId, config, deps);
 
-  const appUrl = config.appUrl ?? requestOrigin;
-  if (!appUrl) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
-
-  const withTrial = await deps.trialEligible(teacherId, config);
-  if (withTrial && !config.trialProductId) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+  // before anything is claimed or created at AbacatePay: the four reads run together, the rules
+  // are applied in the same order as before
+  const withTrial = await timed("checks", async () => {
+    const checks = startSubscribeChecks(teacherId, config, deps);
+    await assertLegalAcceptance(checks);
+    await assertCanSubscribe(checks, deps);
+    if (!(config.appUrl ?? requestOrigin)) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    const trial = await unwrap(checks.trial);
+    if (trial && !config.trialProductId) throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    return trial;
+  });
+  const appUrl = (config.appUrl ?? requestOrigin) as string;
 
   // one checkout per teacher: decided in the database under a per-teacher lock
-  let claim = await deps.claimCheckout({ teacherId, method, withTrial }, config);
-  for (let i = 0; claim.action === "busy" && i < CHECKOUT_CLAIM_RETRIES; i++) {
-    await deps.sleep(CHECKOUT_CLAIM_RETRY_MS);
-    claim = await deps.claimCheckout({ teacherId, method, withTrial }, config);
-  }
+  const claim = await timed("claim", async () => {
+    let result = await deps.claimCheckout({ teacherId, method, withTrial }, config);
+    for (let i = 0; result.action === "busy" && i < CHECKOUT_CLAIM_RETRIES; i++) {
+      await deps.sleep(CHECKOUT_CLAIM_RETRY_MS);
+      timings.claimRetries++;
+      result = await deps.claimCheckout({ teacherId, method, withTrial }, config);
+    }
+    return result;
+  });
   if (claim.action === "busy") throw new CheckoutError("CHECKOUT_IN_PROGRESS");
   if (claim.action === "already_subscribed") throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
-  if (claim.action === "reuse") return { url: claim.url };
+  if (claim.action === "reuse") return { url: claim.url, reused: true };
   const lease = claim.action === "create" ? claim.lease : null;
   const release = async () => {
     if (lease) await deps.releaseClaim({ teacherId, lease }, config).catch(() => undefined);
@@ -872,15 +1057,17 @@ export async function startProCheckout(
   let checkout: CreatedCheckout;
   try {
     checkout = parseCreatedCheckout(
-      await deps.createCheckout(body, config),
+      await timed("provider", () => deps.createCheckout(body, config)),
       method,
       config.devMode,
     );
     // registered before redirecting: the webhook resolves the teacher from this row
-    await deps.registerCheckout({ teacherId, checkout, method, withTrial, lease }, config);
+    await timed("register", () =>
+      deps.registerCheckout({ teacherId, checkout, method, withTrial, lease }, config),
+    );
   } catch (error) {
     await release();
     throw error;
   }
-  return { url: checkout.url };
+  return { url: checkout.url, reused: false };
 }

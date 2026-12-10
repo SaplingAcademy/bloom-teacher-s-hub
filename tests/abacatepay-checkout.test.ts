@@ -801,7 +801,8 @@ describe("legal acceptance before the checkout (server-side)", () => {
     expect(d.claimCheckout).not.toHaveBeenCalled();
     expect(d.createCheckout).not.toHaveBeenCalled();
     expect(d.registerCheckout).not.toHaveBeenCalled();
-    expect(d.trialEligible).not.toHaveBeenCalled();
+    expect(d.releaseClaim).not.toHaveBeenCalled();
+    // trial eligibility is only READ in parallel with the other checks; nothing is reserved
     // also for super_admin/testers and in production
     const admin = prodDeps({
       identify: vi.fn(async () => ({ userId: TEACHER, isSuperAdmin: true })),

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
 import {
@@ -25,7 +25,11 @@ import {
   getBillingOverview,
   startProCheckout,
 } from "@/lib/billing/checkout.functions";
-import { checkoutErrorKey, formatPriceCents } from "@/lib/billing/checkout-return";
+import {
+  checkoutErrorKey,
+  formatPriceCents,
+  withCheckoutTimeout,
+} from "@/lib/billing/checkout-return";
 import type { BloomProPaymentMethod } from "@/lib/billing/pro-plan";
 import {
   subscriptionLineKey,
@@ -113,15 +117,28 @@ export function ProCheckoutPage(
     }
   };
 
+  // Synchronous guard: a double click before React re-renders never sends a second request.
+  const starting = useRef(false);
   const start = async () => {
+    if (starting.current) return;
+    starting.current = true;
     setPending(true);
     setErrorKey(null);
+    const clicked = performance.now();
     try {
-      const { url } = await startProCheckout({ data: { method: "CARD" } });
+      const { url } = await withCheckoutTimeout(startProCheckout({ data: { method: "CARD" } }));
+      // durations only; same tab (no pop-up), as soon as the URL is known
+      console.info("[billing] checkout ready", Math.round(performance.now() - clicked), "ms");
       window.location.assign(url);
     } catch (error) {
+      console.info(
+        "[billing] checkout failed after",
+        Math.round(performance.now() - clicked),
+        "ms",
+      );
       setErrorKey(checkoutErrorKey(error));
       setPending(false);
+      starting.current = false;
     }
   };
 
@@ -238,12 +255,13 @@ export function ProCheckoutPage(
         type="button"
         className={cn(PILL_CTA, "mt-6")}
         disabled={pending}
+        aria-busy={pending}
         onClick={() => void start()}
       >
         {pending ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-            {t("billingCheckout.redirecting")}
+            {t("billingCheckout.preparing")}
           </>
         ) : trialDays > 0 ? (
           fill(t("billingCheckout.trial.start"))
@@ -313,7 +331,10 @@ export function ProCheckoutPage(
 
         <section className="w-full max-w-[1040px] px-5 py-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:py-12">
           {!isolatedShell && (
-            <div data-testid="signature-brand" className="mb-7 flex items-center gap-2 font-display text-[15px] font-bold">
+            <div
+              data-testid="signature-brand"
+              className="mb-7 flex items-center gap-2 font-display text-[15px] font-bold"
+            >
               <BloomMark className="h-6 w-6 text-[#3f6b52]" />
               Bloom
             </div>
