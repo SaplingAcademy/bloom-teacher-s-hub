@@ -1071,7 +1071,8 @@ function AuthPage() {
             </p>}
           </div>
 
-          {pickedPlan && (view === "signin" || view === "signup") && (
+          {/* Plan/price only on sign-up; login never shows it (the choice stays saved for after login). */}
+          {pickedPlan && view === "signup" && (
             <div
               data-testid="auth-picked-plan"
               className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-3 text-left text-sm"
@@ -1081,9 +1082,7 @@ function AuthPage() {
                   .replace("{days}", String(pickedPlan.trialDays))
                   .replace("{price}", formatPriceCents(pickedPlan.priceCents, languageToLocale(lang)))}
               </p>
-              {view === "signup" && (
-                <p className="mt-1 text-muted-foreground">{tr("planChoice.googleHint")}</p>
-              )}
+              <p className="mt-1 text-muted-foreground">{tr("planChoice.googleHint")}</p>
             </div>
           )}
 
