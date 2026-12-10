@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CreditCard, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { BloomMark } from "@/components/bloom/Logo";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { languageToLocale } from "@/lib/i18n";
@@ -27,16 +27,42 @@ import {
 } from "@/lib/billing/checkout.functions";
 import { checkoutErrorKey, formatPriceCents } from "@/lib/billing/checkout-return";
 import type { BloomProPaymentMethod } from "@/lib/billing/pro-plan";
+import {
+  subscriptionLineKey,
+  subscriptionStatusKey,
+  subscriptionViewKind,
+  type SubscriptionViewKind,
+} from "@/lib/billing/subscription-view";
+import { cn } from "@/lib/utils";
+
+/** The owner's botanical artwork, used as delivered (only cropped by object-fit). */
+export const BLOOM_PRO_ART = "/billing/bloom-pro-art.webp";
+
+const TRIAL_CONDITIONS = ["cardRequired", "noCharge", "thenPrice", "fullPro", "cancel"] as const;
 
 const formatDate = (iso: string | null, locale: string) =>
   iso ? new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(iso)) : "";
 
+const STATUS_PILL: Record<SubscriptionViewKind, string> = {
+  none: "",
+  trial: "bg-[#dfe9df] text-[#2f5a43]",
+  active: "bg-[#dfe9df] text-[#2f5a43]",
+  pending: "bg-amber-100 text-amber-900",
+  expired: "bg-stone-200 text-stone-700",
+  cancelled: "bg-stone-200 text-stone-700",
+};
+
+const PILL_CTA =
+  "flex h-11 w-full items-center justify-center rounded-full bg-[#2f5a43] px-5 text-[15px] font-semibold text-white transition-colors hover:bg-[#264b37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f5a43] disabled:cursor-not-allowed disabled:opacity-70";
+
 /**
- * Bloom Pro subscription page. The server decides availability (environment, testers or public)
- * and creates the hosted checkout; this page only redirects to the AbacatePay URL it returns.
- * New subscriptions are card only: a first subscription starts with the 4-day free trial (card
- * saved, nothing charged), later ones are charged right away. It also shows the current
- * subscription and lets the teacher cancel (during the trial: never charged).
+ * Bloom Pro subscription page ("Bloom Signature" layout: artwork strip, plan panel, conditions).
+ * The server decides availability (environment, testers or public) and creates the hosted
+ * checkout; this page only redirects to the AbacatePay URL it returns. New subscriptions are card
+ * only: a first subscription starts with the free trial (card saved, nothing charged), later ones
+ * are charged right away. It also shows the current subscription in its real state (trial, paid,
+ * payment pending, expired, cancelled) and lets the teacher cancel (during the trial: never
+ * charged). Nothing here grants access.
  */
 export function ProCheckoutPage(
   // `?metodo=` is accepted for old links; new subscriptions are card only.
@@ -58,6 +84,7 @@ export function ProCheckoutPage(
   });
   const availability = overview.data?.checkout;
   const subscription = overview.data?.subscription ?? null;
+  const kind = subscriptionViewKind(subscription);
   const accessGate = useAccessGate(user?.id);
   const blocked = accessGate.data?.gate === "subscription_required";
 
@@ -89,169 +116,281 @@ export function ProCheckoutPage(
     }
   };
 
-  return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-semibold text-foreground">{t("billingCheckout.title")}</h1>
-      <p className="mt-1 text-muted-foreground">{t("billingCheckout.subtitle")}</p>
-      {blocked && (
-        <p
-          role="status"
-          className="mt-4 rounded-lg border border-primary/30 bg-primary/5 p-4 text-foreground"
+  const checkout = availability?.available ? availability : null;
+  const trialDays = checkout?.trialDays ?? 0;
+  const price = formatPriceCents(checkout?.priceCents ?? 0, locale);
+  const fill = (text: string) =>
+    text.replace("{days}", String(trialDays)).replace("{price}", price);
+  const accessDate = (key: string) =>
+    t(key).replace("{date}", formatDate(subscription?.accessUntil ?? null, locale));
+  const unavailableMessage =
+    availability &&
+    !availability.available &&
+    (!subscription || availability.reason === "legal_required")
+      ? t(`billingCheckout.states.${availability.reason}`)
+      : null;
+
+  const subscriptionPanel = subscription && (
+    <div data-testid="subscription-panel">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[13px] font-semibold text-[#3f6b52]">
+          {t("billingSignature.yourSubscription")}
+        </p>
+        <span
+          data-testid="subscription-status"
+          data-kind={kind}
+          className={cn("rounded-full px-2.5 py-0.5 text-[12px] font-semibold", STATUS_PILL[kind])}
         >
-          {/* never had a subscription (new account) vs. trial ended / subscription inactive */}
-          {t(subscription ? "billingCheckout.required" : "billingCheckout.requiredNew")}
+          {t(subscriptionStatusKey(subscription))}
+        </span>
+      </div>
+      <p className="mt-3 text-[15px] leading-snug text-[#233229]">
+        {accessDate(subscriptionLineKey(subscription))}
+      </p>
+      {kind === "pending" && (
+        <p className="mt-2 text-[13.5px] leading-snug text-[#5b6a60]">
+          {t("billingSignature.pendingHint")}
         </p>
       )}
-      {overview.data?.mode === "sandbox" && (
-        <p className="mt-3 inline-block rounded-md bg-amber-100 px-3 py-1 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-200">
-          {t("billingCheckout.sandbox")}
+      {subscription.canCancel && !subscription.cancelRequested && (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <button
+              type="button"
+              disabled={cancelling}
+              className="mt-4 inline-flex h-10 items-center justify-center rounded-full border border-[#c9d3cb] bg-white px-5 text-[14px] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70"
+            >
+              {cancelling ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                  {t("billingCheckout.subscription.cancelling")}
+                </>
+              ) : (
+                t("billingCheckout.subscription.cancel")
+              )}
+            </button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("billingCheckout.subscription.confirmTitle")}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {accessDate(
+                  subscription.inTrial
+                    ? "billingCheckout.subscription.confirmTrialBody"
+                    : "billingCheckout.subscription.confirmBody",
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("billingCheckout.subscription.keep")}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void cancel()}>
+                {t("billingCheckout.subscription.confirm")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </div>
+  );
+
+  const planPanel = checkout && (
+    <div data-testid="plan-panel">
+      {trialDays > 0 && (
+        <p className="text-[13px] font-semibold text-[#3f6b52]">
+          {fill(t("billingCheckout.trial.badge"))}
         </p>
       )}
-
-      {overview.isLoading && (
-        <p className="mt-8 text-muted-foreground">{t("billingCheckout.loading")}</p>
+      <p className={cn("flex items-baseline gap-1.5", trialDays > 0 && "mt-3")}>
+        <span className="font-display text-[34px] font-bold leading-none tracking-tight tabular-nums">
+          {price}
+        </span>
+        <span className="text-[14px] text-[#5b6a60]">{t("billingSignature.perMonthLong")}</span>
+      </p>
+      {trialDays > 0 ? (
+        <dl className="mt-5 space-y-2 text-[14px]">
+          <div className="flex justify-between gap-4">
+            <dt className="text-[#5b6a60]">{t("billingSignature.dueToday")}</dt>
+            <dd className="font-semibold tabular-nums">{formatPriceCents(0, locale)}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-[#5b6a60]">{t("billingSignature.afterTrial")}</dt>
+            <dd className="tabular-nums">
+              {price}
+              {t("billingCheckout.perMonth")}
+            </dd>
+          </div>
+        </dl>
+      ) : (
+        <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
+          {t("billingCheckout.cardHint")}
+        </p>
       )}
-      {overview.isError && (
-        <p className="mt-8 text-destructive">{t(checkoutErrorKey(overview.error))}</p>
-      )}
-
-      {subscription && (
-        <section className="mt-8 rounded-xl border border-border bg-card p-5">
-          <h2 className="font-semibold text-foreground">
-            {t("billingCheckout.subscription.title")}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t(subscription.method === "PIX" ? "billingCheckout.pix" : "billingCheckout.card")} ·{" "}
-            {t(
-              `billingCheckout.subscription.status.${subscription.inTrial ? "trialing" : subscription.status}`,
-            )}
-          </p>
-          <p className="mt-3 text-foreground">
-            {subscription.inTrial
-              ? t(
-                  subscription.cancelRequested
-                    ? "billingCheckout.subscription.trialCancelled"
-                    : "billingCheckout.subscription.trialUntil",
-                ).replace("{date}", formatDate(subscription.accessUntil, locale))
-              : !subscription.hasAccess
-                ? t("billingCheckout.subscription.ended")
-                : subscription.cancelRequested
-                  ? t("billingCheckout.subscription.cancelRequested").replace(
-                      "{date}",
-                      formatDate(subscription.accessUntil, locale),
-                    )
-                  : t("billingCheckout.subscription.accessUntil").replace(
-                      "{date}",
-                      formatDate(subscription.accessUntil, locale),
-                    )}
-          </p>
-          {subscription.canCancel && !subscription.cancelRequested && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" className="mt-4" disabled={cancelling}>
-                  {cancelling ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                      {t("billingCheckout.subscription.cancelling")}
-                    </>
-                  ) : (
-                    t("billingCheckout.subscription.cancel")
-                  )}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>
-                    {t("billingCheckout.subscription.confirmTitle")}
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {t(
-                      subscription.inTrial
-                        ? "billingCheckout.subscription.confirmTrialBody"
-                        : "billingCheckout.subscription.confirmBody",
-                    ).replace("{date}", formatDate(subscription.accessUntil, locale))}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t("billingCheckout.subscription.keep")}</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => void cancel()}>
-                    {t("billingCheckout.subscription.confirm")}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
-        </section>
-      )}
-
-      {availability &&
-        !availability.available &&
-        (!subscription || availability.reason === "legal_required") && (
-          <p className="mt-8 rounded-lg border border-border bg-card p-4 text-foreground">
-            {t(`billingCheckout.states.${availability.reason}`)}
-          </p>
+      <button
+        type="button"
+        className={cn(PILL_CTA, "mt-6")}
+        disabled={pending}
+        onClick={() => void start()}
+      >
+        {pending ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+            {t("billingCheckout.redirecting")}
+          </>
+        ) : trialDays > 0 ? (
+          fill(t("billingCheckout.trial.start"))
+        ) : (
+          t("billingCheckout.subscribe").replace("{method}", t("billingCheckout.card"))
         )}
+      </button>
+      <p className="mt-3 text-center text-[12.5px] leading-snug text-[#5b6a60]">
+        {t(trialDays > 0 ? "billingCheckout.trial.secure" : "billingCheckout.secure")}
+      </p>
+    </div>
+  );
 
-      {availability?.available && (
-        <section className="mt-8 flex flex-col rounded-xl border border-primary bg-card p-5 ring-2 ring-primary/30">
-          <CreditCard className="h-6 w-6 text-primary" aria-hidden />
-          <h2 className="mt-3 font-semibold text-foreground">{t("billingCheckout.card")}</h2>
-          {availability.trialDays > 0 && (
-            <p className="mt-2 inline-flex w-fit rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
-              {t("billingCheckout.trial.badge").replace("{days}", String(availability.trialDays))}
+  // Left: the decision (plan + CTA when the checkout is open, else the subscription).
+  // Right: how the trial works, or the subscription details beside the plan.
+  const left =
+    planPanel ||
+    subscriptionPanel ||
+    (unavailableMessage && (
+      <p className="text-[15px] leading-snug text-[#233229]">{unavailableMessage}</p>
+    ));
+  const right = checkout ? (
+    trialDays > 0 ? (
+      <TrialConditions
+        title={t("billingSignature.trialHow")}
+        lines={TRIAL_CONDITIONS.map((k) => fill(t(`billingCheckout.trial.${k}`)))}
+      />
+    ) : (
+      subscriptionPanel || null
+    )
+  ) : subscription ? (
+    <div>
+      <p className="text-[14px] font-semibold">{t("billingSignature.details")}</p>
+      <dl className="mt-4 space-y-3 text-[15px] text-[#3b4a40]">
+        <div className="flex justify-between gap-4 border-b border-[#e3e8e2] pb-3">
+          <dt className="text-[#5b6a60]">{t("billingSignature.method")}</dt>
+          <dd>
+            {t(subscription.method === "PIX" ? "billingCheckout.pix" : "billingCheckout.card")}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-4 border-b border-[#e3e8e2] pb-3">
+          <dt className="text-[#5b6a60]">{t("billingSignature.status")}</dt>
+          <dd>{t(subscriptionStatusKey(subscription))}</dd>
+        </div>
+      </dl>
+      {(kind === "expired" || (kind === "cancelled" && !subscription.hasAccess)) && (
+        <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
+          {t("billingSignature.renew")}
+        </p>
+      )}
+    </div>
+  ) : null;
+
+  return (
+    <div className="mx-auto w-full max-w-[1180px] font-sans text-[#233229]">
+      <div className="grid overflow-hidden rounded-3xl bg-[#fafbf8] ring-1 ring-[#e3e8e2] lg:min-h-[calc(100dvh-11rem)] lg:grid-cols-[140px_1fr]">
+        <div className="h-16 overflow-hidden sm:h-20 lg:h-auto">
+          <img
+            src={BLOOM_PRO_ART}
+            alt=""
+            draggable={false}
+            data-bloom-pro-art
+            className="block h-full w-full object-cover"
+            style={{ objectPosition: "30% 50%" }}
+          />
+        </div>
+
+        <section className="w-full max-w-[1040px] px-5 py-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:py-12">
+          <div className="flex items-center gap-2 font-display text-[15px] font-bold">
+            <BloomMark className="h-6 w-6 text-[#3f6b52]" />
+            Bloom
+          </div>
+          <h1 className="mt-7 font-display text-[36px] font-bold leading-[1.05] tracking-[-0.025em] sm:text-[44px]">
+            {t("billingCheckout.title")}
+          </h1>
+          <p className="mt-2 text-[16px] text-[#5b6a60]">{t("billingCheckout.subtitle")}</p>
+
+          {blocked && (
+            <p
+              role="status"
+              className="mt-5 max-w-[640px] rounded-xl bg-[#eef2ec] px-4 py-3 text-[14.5px] leading-snug"
+            >
+              {/* never had a subscription (new account) vs. trial ended / subscription inactive */}
+              {t(subscription ? "billingCheckout.required" : "billingCheckout.requiredNew")}
             </p>
           )}
-          <p className="mt-2 text-2xl font-semibold text-foreground">
-            {formatPriceCents(availability.priceCents, locale)}
-            <span className="text-base font-normal text-muted-foreground">
-              {t("billingCheckout.perMonth")}
-            </span>
-          </p>
-          {availability.trialDays > 0 ? (
-            <ul className="mt-3 space-y-1.5 text-sm text-muted-foreground">
-              {(["cardRequired", "noCharge", "thenPrice", "fullPro", "cancel"] as const).map(
-                (key) => (
-                  <li key={key} className="flex gap-2">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-                    <span>
-                      {t(`billingCheckout.trial.${key}`)
-                        .replace("{days}", String(availability.trialDays))
-                        .replace("{price}", formatPriceCents(availability.priceCents, locale))}
-                    </span>
-                  </li>
-                ),
-              )}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">{t("billingCheckout.cardHint")}</p>
+          {overview.data?.mode === "sandbox" && (
+            <p className="mt-3 w-fit rounded-md bg-amber-100 px-3 py-1 text-sm text-amber-900">
+              {t("billingCheckout.sandbox")}
+            </p>
           )}
-          <Button className="mt-5" disabled={pending} onClick={() => void start()}>
-            {pending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                {t("billingCheckout.redirecting")}
-              </>
-            ) : availability.trialDays > 0 ? (
-              t("billingCheckout.trial.start").replace("{days}", String(availability.trialDays))
-            ) : (
-              t("billingCheckout.subscribe").replace("{method}", t("billingCheckout.card"))
-            )}
-          </Button>
-          <p className="mt-4 text-sm text-muted-foreground">
-            {t(
-              availability.trialDays > 0
-                ? "billingCheckout.trial.secure"
-                : "billingCheckout.secure",
-            )}
-          </p>
-        </section>
-      )}
 
-      {errorKey && (
-        <p role="alert" className="mt-4 text-destructive">
-          {t(errorKey)}
-        </p>
-      )}
+          {overview.isLoading && (
+            <p className="mt-8 text-[#5b6a60]">{t("billingCheckout.loading")}</p>
+          )}
+          {overview.isError && (
+            <p className="mt-8 text-destructive">{t(checkoutErrorKey(overview.error))}</p>
+          )}
+
+          {left && (
+            <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,400px)_1fr] lg:gap-14">
+              <div className="rounded-2xl bg-[#eef2ec] p-6 sm:p-7">{left}</div>
+              <div>
+                {right}
+                <p className={cn("text-[12px] text-[#8c9890]", right ? "mt-8" : "lg:mt-2")}>
+                  {t("billingSignature.poweredBy")}
+                  <span aria-hidden> · </span>
+                  <a
+                    href="/termos"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline-offset-2 hover:underline"
+                  >
+                    {t("billingSignature.terms")}
+                  </a>
+                  <span aria-hidden> · </span>
+                  <a
+                    href="/privacidade"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline-offset-2 hover:underline"
+                  >
+                    {t("billingSignature.privacy")}
+                  </a>
+                </p>
+              </div>
+            </div>
+          )}
+
+          {errorKey && (
+            <p role="alert" className="mt-4 text-destructive">
+              {t(errorKey)}
+            </p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function TrialConditions({ title, lines }: { title: string; lines: string[] }) {
+  return (
+    <div>
+      <p className="text-[14px] font-semibold">{title}</p>
+      <ul className="mt-4 space-y-3.5 text-[15px] leading-snug text-[#3b4a40]">
+        {lines.map((line) => (
+          <li key={line} className="flex gap-3">
+            <Check
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#c4683f]"
+              strokeWidth={2.5}
+              aria-hidden
+            />
+            {line}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
