@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,10 +40,9 @@ import {
   type SubscriptionViewKind,
 } from "@/lib/billing/subscription-view";
 import { cn } from "@/lib/utils";
-import { ArchMark, SIGNATURE_PALETTE, SIGNATURE_PATTERN } from "./SignatureAccents";
 
-/** The owner's botanical artwork, used as delivered (only cropped by object-fit). */
-export const BLOOM_PRO_ART = "/billing/bloom-pro-art.webp";
+/** The owner's arch pattern artwork, used as delivered (only cropped by object-fit). */
+export const BLOOM_PRO_ART = "/billing/bloom-signature-pattern.webp";
 
 const TRIAL_CONDITIONS = ["cardRequired", "noCharge", "thenPrice", "fullPro", "cancel"] as const;
 
@@ -52,15 +51,15 @@ const formatDate = (iso: string | null, locale: string) =>
 
 const STATUS_PILL: Record<SubscriptionViewKind, string> = {
   none: "",
-  trial: "bg-[#e9f0d2] text-[#3d4f12]",
-  active: "bg-[#e9f0d2] text-[#3d4f12]",
-  pending: "bg-[#fde6d8] text-[#9a4115]",
-  expired: "bg-[#eee6f3] text-[#4b2e66]",
-  cancelled: "bg-[#eee6f3] text-[#4b2e66]",
+  trial: "bg-[#dfe9df] text-[#2f5a43]",
+  active: "bg-[#dfe9df] text-[#2f5a43]",
+  pending: "bg-amber-100 text-amber-900",
+  expired: "bg-stone-200 text-stone-700",
+  cancelled: "bg-stone-200 text-stone-700",
 };
 
 const PILL_CTA =
-  "flex h-12 w-full items-center justify-center rounded-full bg-[#33421c] px-6 text-[15px] font-semibold text-[#fbf9f4] shadow-[0_10px_24px_-14px_rgb(51_66_28/0.9)] transition-[background-color,transform] duration-200 hover:-translate-y-px hover:bg-[#26331a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ec7134] disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70";
+  "flex h-11 w-full items-center justify-center rounded-full bg-[#2f5a43] px-5 text-[15px] font-semibold text-white transition-colors hover:bg-[#264b37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f5a43] disabled:cursor-not-allowed disabled:opacity-70";
 
 /**
  * Bloom Pro subscription page ("Bloom Signature" layout: artwork strip, plan panel, conditions).
@@ -182,7 +181,7 @@ export function ProCheckoutPage(
   const subscriptionPanel = subscription && (
     <div data-testid="subscription-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#603b81]">
+        <p className="text-[13px] font-semibold text-[#3f6b52]">
           {t("billingSignature.yourSubscription")}
         </p>
         <span
@@ -193,11 +192,11 @@ export function ProCheckoutPage(
           {t(subscriptionStatusKey(subscription))}
         </span>
       </div>
-      <p className="mt-3 text-[15px] leading-snug text-[#26331a]">
+      <p className="mt-3 text-[15px] leading-snug text-[#233229]">
         {accessDate(subscriptionLineKey(subscription))}
       </p>
       {kind === "pending" && (
-        <p className="mt-2 text-[13.5px] leading-snug text-[#6b6a5c]">
+        <p className="mt-2 text-[13.5px] leading-snug text-[#5b6a60]">
           {t("billingSignature.pendingHint")}
         </p>
       )}
@@ -207,7 +206,7 @@ export function ProCheckoutPage(
             <button
               type="button"
               disabled={cancelling}
-              className="mt-5 inline-flex h-10 items-center justify-center rounded-full border border-[#d9d2c4] bg-[#fbf9f4] px-5 text-[14px] font-semibold text-[#26331a] transition-colors hover:bg-[#f2eee4] disabled:opacity-70"
+              className="mt-4 inline-flex h-10 items-center justify-center rounded-full border border-[#c9d3cb] bg-white px-5 text-[14px] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70"
             >
               {cancelling ? (
                 <>
@@ -245,25 +244,24 @@ export function ProCheckoutPage(
   const planPanel = checkout && (
     <div data-testid="plan-panel">
       {trialDays > 0 && (
-        <p className="inline-flex items-center gap-2 rounded-full bg-[#fde6d8] py-1 pl-2 pr-3 text-[13px] font-semibold text-[#9a4115]">
-          <ArchMark color={SIGNATURE_PALETTE.orange} className="h-3.5 w-3.5" />
+        <p className="text-[13px] font-semibold text-[#3f6b52]">
           {fill(t("billingCheckout.trial.badge"))}
         </p>
       )}
-      <p className={cn("flex items-baseline gap-2", trialDays > 0 && "mt-5")}>
-        <span className="font-display text-[44px] font-bold leading-none tracking-[-0.03em] text-[#26331a] tabular-nums">
+      <p className={cn("flex items-baseline gap-1.5", trialDays > 0 && "mt-3")}>
+        <span className="font-display text-[34px] font-bold leading-none tracking-tight tabular-nums">
           {price}
         </span>
-        <span className="text-[14px] text-[#6b6a5c]">{t("billingSignature.perMonthLong")}</span>
+        <span className="text-[14px] text-[#5b6a60]">{t("billingSignature.perMonthLong")}</span>
       </p>
       {trialDays > 0 ? (
-        <dl className="mt-6 divide-y divide-dashed divide-[#e2dccd] border-y border-dashed border-[#e2dccd] text-[14px]">
-          <div className="flex justify-between gap-4 py-2.5">
-            <dt className="text-[#6b6a5c]">{t("billingSignature.dueToday")}</dt>
-            <dd className="font-semibold text-[#26331a] tabular-nums">{formatPriceCents(0, locale)}</dd>
+        <dl className="mt-5 space-y-2 text-[14px]">
+          <div className="flex justify-between gap-4">
+            <dt className="text-[#5b6a60]">{t("billingSignature.dueToday")}</dt>
+            <dd className="font-semibold tabular-nums">{formatPriceCents(0, locale)}</dd>
           </div>
-          <div className="flex justify-between gap-4 py-2.5">
-            <dt className="text-[#6b6a5c]">{t("billingSignature.afterTrial")}</dt>
+          <div className="flex justify-between gap-4">
+            <dt className="text-[#5b6a60]">{t("billingSignature.afterTrial")}</dt>
             <dd className="tabular-nums">
               {price}
               {t("billingCheckout.perMonth")}
@@ -271,13 +269,13 @@ export function ProCheckoutPage(
           </div>
         </dl>
       ) : (
-        <p className="mt-4 text-[14px] leading-snug text-[#6b6a5c]">
+        <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
           {t("billingCheckout.cardHint")}
         </p>
       )}
       <button
         type="button"
-        className={cn(PILL_CTA, "mt-7")}
+        className={cn(PILL_CTA, "mt-6")}
         disabled={pending}
         aria-busy={pending}
         onClick={() => void start()}
@@ -293,7 +291,7 @@ export function ProCheckoutPage(
           t("billingCheckout.subscribe").replace("{method}", t("billingCheckout.card"))
         )}
       </button>
-      <p className="mt-3 text-center text-[12.5px] leading-snug text-[#6b6a5c]">
+      <p className="mt-3 text-center text-[12.5px] leading-snug text-[#5b6a60]">
         {t(trialDays > 0 ? "billingCheckout.trial.secure" : "billingCheckout.secure")}
       </p>
     </div>
@@ -305,7 +303,7 @@ export function ProCheckoutPage(
     planPanel ||
     subscriptionPanel ||
     (unavailableMessage && (
-      <p className="text-[15px] leading-snug text-[#26331a]">{unavailableMessage}</p>
+      <p className="text-[15px] leading-snug text-[#233229]">{unavailableMessage}</p>
     ));
   const right = checkout ? (
     trialDays > 0 ? (
@@ -318,21 +316,21 @@ export function ProCheckoutPage(
     )
   ) : subscription ? (
     <div>
-      <SectionTitle>{t("billingSignature.details")}</SectionTitle>
-      <dl className="mt-4 space-y-3 text-[15px] text-[#3a4430]">
-        <div className="flex justify-between gap-4 border-b border-dashed border-[#e2dccd] pb-3">
-          <dt className="text-[#6b6a5c]">{t("billingSignature.method")}</dt>
-          <dd className="text-right">
+      <p className="text-[14px] font-semibold">{t("billingSignature.details")}</p>
+      <dl className="mt-4 space-y-3 text-[15px] text-[#3b4a40]">
+        <div className="flex justify-between gap-4 border-b border-[#e3e8e2] pb-3">
+          <dt className="text-[#5b6a60]">{t("billingSignature.method")}</dt>
+          <dd>
             {t(subscription.method === "PIX" ? "billingCheckout.pix" : "billingCheckout.card")}
           </dd>
         </div>
-        <div className="flex justify-between gap-4 border-b border-dashed border-[#e2dccd] pb-3">
-          <dt className="text-[#6b6a5c]">{t("billingSignature.status")}</dt>
-          <dd className="text-right">{t(subscriptionStatusKey(subscription))}</dd>
+        <div className="flex justify-between gap-4 border-b border-[#e3e8e2] pb-3">
+          <dt className="text-[#5b6a60]">{t("billingSignature.status")}</dt>
+          <dd>{t(subscriptionStatusKey(subscription))}</dd>
         </div>
       </dl>
       {(kind === "expired" || (kind === "cancelled" && !subscription.hasAccess)) && (
-        <p className="mt-4 text-[14px] leading-snug text-[#6b6a5c]">
+        <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
           {t("billingSignature.renew")}
         </p>
       )}
@@ -340,87 +338,62 @@ export function ProCheckoutPage(
   ) : null;
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] font-sans text-[#26331a]">
-      <div className="grid overflow-hidden rounded-[32px] bg-[#fbf9f4] ring-1 ring-[#e6e0d2] lg:min-h-[calc(100dvh-11rem)] lg:grid-cols-[minmax(0,400px)_1fr]">
-        {/* Art column: the owner's scalloped-arch pattern behind the owner's original botanical
-            artwork in an arch frame; both only cropped by CSS (never filtered or recoloured). */}
-        <aside className="relative isolate flex h-44 items-end justify-center overflow-hidden sm:h-56 lg:h-auto lg:items-center">
+    <div className="mx-auto w-full max-w-[1180px] font-sans text-[#233229]">
+      <div className="grid overflow-hidden rounded-3xl bg-[#fafbf8] ring-1 ring-[#e3e8e2] lg:min-h-[calc(100dvh-11rem)] lg:grid-cols-[140px_1fr]">
+        <div className="h-16 overflow-hidden sm:h-20 lg:h-auto">
           <img
-            src={SIGNATURE_PATTERN}
+            src={BLOOM_PRO_ART}
             alt=""
             draggable={false}
-            data-signature-pattern
-            className="absolute inset-0 -z-10 block h-full w-full object-cover"
+            data-bloom-pro-art
+            className="block h-full w-full object-cover"
+            style={{ objectPosition: "30% 50%" }}
           />
-          <div className="relative mb-[-1px] h-[136px] w-[104px] overflow-hidden rounded-t-full ring-[5px] ring-[#fbf9f4] sm:h-[176px] sm:w-[136px] lg:mb-0 lg:h-[400px] lg:w-[260px] lg:rounded-b-[28px] lg:shadow-[0_30px_60px_-30px_rgb(20_26_10/0.8)]">
-            <img
-              src={BLOOM_PRO_ART}
-              alt=""
-              draggable={false}
-              data-bloom-pro-art
-              className="block h-full w-full object-cover"
-              style={{ objectPosition: "30% 50%" }}
-            />
-          </div>
-        </aside>
+        </div>
 
-        <section className="w-full px-5 py-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-14 lg:py-14">
+        <section className="w-full max-w-[1040px] px-5 py-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:py-12">
           {!isolatedShell && (
             <div
               data-testid="signature-brand"
-              className="mb-8 flex items-center gap-2 font-display text-[15px] font-bold text-[#26331a]"
+              className="mb-7 flex items-center gap-2 font-display text-[15px] font-bold"
             >
-              <BloomMark className="h-6 w-6 text-[#33421c]" />
+              <BloomMark className="h-6 w-6 text-[#3f6b52]" />
               Bloom
             </div>
           )}
-          <div className="flex items-end gap-1.5" aria-hidden="true">
-            <ArchMark color={SIGNATURE_PALETTE.lime} className="h-4 w-4" />
-            <ArchMark color={SIGNATURE_PALETTE.orange} className="h-4 w-4" />
-            <ArchMark color={SIGNATURE_PALETTE.plum} className="h-4 w-4" />
-            <ArchMark color={SIGNATURE_PALETTE.lilac} className="h-4 w-4" />
-          </div>
-          <h1 className="font-display text-[40px] font-bold leading-[1.02] tracking-[-0.03em] text-[#26331a] sm:text-[52px]">
+          <h1 className="font-display text-[36px] font-bold leading-[1.05] tracking-[-0.025em] sm:text-[44px]">
             {t("billingCheckout.title")}
           </h1>
-          <p className="mt-3 max-w-[520px] text-[16px] leading-snug text-[#6b6a5c]">
-            {t("billingCheckout.subtitle")}
-          </p>
+          <p className="mt-2 text-[16px] text-[#5b6a60]">{t("billingCheckout.subtitle")}</p>
 
           {blocked && (
             <p
               role="status"
-              className="mt-6 max-w-[640px] rounded-2xl border-l-4 border-[#8466a8] bg-[#f1ebf5] px-4 py-3 text-[14.5px] leading-snug text-[#3b2752]"
+              className="mt-5 max-w-[640px] rounded-xl bg-[#eef2ec] px-4 py-3 text-[14.5px] leading-snug"
             >
               {/* never had a subscription (new account) vs. trial ended / subscription inactive */}
               {t(subscription ? "billingCheckout.required" : "billingCheckout.requiredNew")}
             </p>
           )}
           {overview.data?.mode === "sandbox" && (
-            <p className="mt-3 w-fit rounded-full bg-[#fde6d8] px-3 py-1 text-sm text-[#9a4115]">
+            <p className="mt-3 w-fit rounded-md bg-amber-100 px-3 py-1 text-sm text-amber-900">
               {t("billingCheckout.sandbox")}
             </p>
           )}
 
           {overview.isLoading && (
-            <p className="mt-8 text-[#6b6a5c]">{t("billingCheckout.loading")}</p>
+            <p className="mt-8 text-[#5b6a60]">{t("billingCheckout.loading")}</p>
           )}
           {overview.isError && (
             <p className="mt-8 text-destructive">{t(checkoutErrorKey(overview.error))}</p>
           )}
 
           {left && (
-            <div className="mt-8 grid gap-8 xl:grid-cols-[minmax(0,380px)_1fr] xl:gap-12">
-              <div className="relative overflow-hidden rounded-[28px] bg-white p-6 shadow-[0_24px_50px_-34px_rgb(38_51_26/0.55)] ring-1 ring-[#e6e0d2] sm:p-8">
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-1.5 bg-[linear-gradient(90deg,#8eaa28_0_25%,#ec7134_25%_50%,#603b81_50%_75%,#c4abd3_75%)]"
-                />
-                {left}
-              </div>
+            <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,400px)_1fr] lg:gap-14">
+              <div className="rounded-2xl bg-[#eef2ec] p-6 sm:p-7">{left}</div>
               <div>
                 {right}
-                <p className={cn("text-[12px] text-[#8f8b7b]", right ? "mt-8" : "xl:mt-2")}>
+                <p className={cn("text-[12px] text-[#8c9890]", right ? "mt-8" : "lg:mt-2")}>
                   {t("billingSignature.poweredBy")}
                   <span aria-hidden> · </span>
                   <a
@@ -461,30 +434,18 @@ export function ProCheckoutPage(
   );
 }
 
-const BULLETS = [
-  SIGNATURE_PALETTE.lime,
-  SIGNATURE_PALETTE.orange,
-  SIGNATURE_PALETTE.plum,
-  SIGNATURE_PALETTE.violet,
-  SIGNATURE_PALETTE.moss,
-];
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#603b81]">
-      {children}
-    </p>
-  );
-}
-
 function TrialConditions({ title, lines }: { title: string; lines: string[] }) {
   return (
     <div>
-      <SectionTitle>{title}</SectionTitle>
-      <ul className="mt-5 space-y-4 text-[15px] leading-snug text-[#3a4430]">
-        {lines.map((line, i) => (
+      <p className="text-[14px] font-semibold">{title}</p>
+      <ul className="mt-4 space-y-3.5 text-[15px] leading-snug text-[#3b4a40]">
+        {lines.map((line) => (
           <li key={line} className="flex gap-3">
-            <ArchMark color={BULLETS[i % BULLETS.length]} className="mt-0.5 h-4 w-4 shrink-0" />
+            <Check
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#c4683f]"
+              strokeWidth={2.5}
+              aria-hidden
+            />
             {line}
           </li>
         ))}
