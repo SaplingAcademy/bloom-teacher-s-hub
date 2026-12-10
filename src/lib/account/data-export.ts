@@ -1,13 +1,19 @@
 /**
- * "Exportar meus dados" (Meu Perfil): a ZIP with the signed-in teacher's own records (JSON) and files.
+ * "Exportar meus dados" (Meu Perfil e /assinatura/conta): a ZIP with the signed-in teacher's own
+ * records (JSON) and files.
  *
- * Security model: everything is read with the teacher's own session client, so the database (RLS) and
- * Storage policies authorize every row and file server-side — the export never uses elevated
- * privileges and can never reach more than the teacher can already read. On top of that, every query
- * filters by the teacher's id (owner column, or parent ids that were themselves read by owner), so
- * rows the teacher may see but does not own (system templates, shared catalogs) stay out. Secrets are
- * stripped (credential-like columns at any depth, Storage signed-URL tokens). The ZIP is assembled in
- * memory and handed to the browser; nothing is stored.
+ * Where the data comes from: the read paywall (docs/migrations/20261223120000_paywall_read_gate_manual.sql)
+ * hides platform data from the browser session of a teacher without a subscription, but exporting
+ * one's own data must keep working. So the browser reads through the authenticated server endpoint
+ * in `data-export.server.ts` (`remoteExportSource`): the teacher is identified only from the
+ * validated session bearer, the server reads with the service role ONLY the fixed `EXPORT_TABLES`
+ * list filtered by the teacher's id (owner column, or parent ids that were themselves read by
+ * owner), explicit column lists where the teacher's grant is column-level, files only under
+ * `<teacher id>/` handed out as short-lived signed URLs, and strips secrets (credential-like keys at
+ * any depth, Storage signed-URL tokens) before anything leaves the server. No arbitrary query is
+ * accepted and no elevated credential reaches the browser. `clientExportSource` (any Supabase-like
+ * client) is the same reading logic, used by the server and by the tests. The ZIP is assembled in
+ * memory in the browser; nothing is stored.
  */
 import { buildZip, type ZipEntry } from "./zip-writer";
 
@@ -168,8 +174,8 @@ export function sanitizeValue(value: unknown): unknown {
 
 // ── Minimal client surface (the Supabase session client satisfies it) ──────────────────────────────
 
-type DbError = { code?: string; message?: string } | null;
-interface DbQuery extends PromiseLike<{ data: unknown[] | null; error: DbError }> {
+export type DbError = { code?: string; message?: string } | null;
+export interface DbQuery extends PromiseLike<{ data: unknown[] | null; error: DbError }> {
   eq(column: string, value: string): DbQuery;
   in(column: string, values: string[]): DbQuery;
   order(column: string, options?: { ascending?: boolean }): DbQuery;
@@ -195,6 +201,7 @@ export interface ExportClient {
 
 // ── Manifest ─────────────────────────────────────────────────────────────────────────────────────
 
+export type StorageListStatus = "ok" | "not_permitted" | "failed";
 export type TableStatus = "ok" | "truncated" | "unavailable" | "not_permitted" | "failed";
 export type FileStatus = "ok" | "too_large" | "limit" | "failed";
 
@@ -225,7 +232,7 @@ export interface ExportResult {
 }
 
 const UNAVAILABLE = new Set(["PGRST205", "42P01", "PGRST204", "42703", "PGRST200"]);
-function classify(error: DbError): TableStatus {
+export function classify(error: DbError): TableStatus {
   if (!error) return "ok";
   if (error.code && UNAVAILABLE.has(error.code)) return "unavailable";
   if (/could not find|does not exist/i.test(error.message ?? "")) return "unavailable";
@@ -234,7 +241,7 @@ function classify(error: DbError): TableStatus {
   return "failed";
 }
 
-async function readAll(
+export async function readAll(
   client: ExportClient,
   table: string,
   filter: (q: DbQuery) => DbQuery,
@@ -268,7 +275,7 @@ async function readAll(
   }
 }
 
-function ids(rows: unknown[]): string[] {
+export function ids(rows: unknown[]): string[] {
   return rows
     .map((row) => (row as { id?: unknown }).id)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -280,7 +287,7 @@ export function safeZipPath(path: string): string | null {
   return parts.length ? parts.join("/") : null;
 }
 
-async function listFiles(
+export async function listFiles(
   client: ExportClient,
   bucket: string,
   prefix: string,
@@ -304,12 +311,98 @@ async function listFiles(
   }
 }
 
-/**
- * Builds the export for `teacherId` (the authenticated user's id). `readme` renders the README from
- * the manifest so the text stays translatable.
- */
-export async function buildDataExport(
+/** Where the export reads from: the server endpoint (browser) or a Supabase-like client. */
+export interface ExportSource {
+  /** All rows of one table spec (already filtered by owner). `exported` holds tables read so far. */
+  readTable(
+    spec: ExportTable,
+    exported: Map<string, unknown[]>,
+  ): Promise<{ rows: unknown[]; status: TableStatus }>;
+  /** Files of one bucket under the teacher's folder, paths relative to `<teacher id>/`. */
+  listFiles(
+    bucket: string,
+  ): Promise<{ status: StorageListStatus; files: { path: string; size: number | null }[] }>;
+  /** Bytes of one file (path relative to the teacher's folder); null = failed. */
+  download(bucket: string, path: string): Promise<Uint8Array | null>;
+}
+
+/** Reads one table spec with `client`, always filtered by the teacher (owner or owned parent ids). */
+export async function readTableWithClient(
   client: ExportClient,
+  teacherId: string,
+  spec: ExportTable,
+  exported: Map<string, unknown[]>,
+): Promise<{ rows: unknown[]; status: TableStatus }> {
+  if (spec.owner) {
+    const owner = spec.owner;
+    return readAll(client, spec.table, (q) => q.eq(owner, teacherId), spec.columns);
+  }
+  if (spec.parent) {
+    const parentIds = ids(exported.get(spec.parent.table) ?? []);
+    const rows: unknown[] = [];
+    let status: TableStatus = "ok";
+    for (let i = 0; i < parentIds.length && status === "ok"; i += 100) {
+      const chunk = parentIds.slice(i, i + 100);
+      const column = spec.parent.column;
+      const part = await readAll(client, spec.table, (q) => q.in(column, chunk), spec.columns);
+      rows.push(...part.rows);
+      status = part.status;
+    }
+    return { rows, status };
+  }
+  return { rows: [], status: "failed" };
+}
+
+/** Source over a Supabase-like client (RLS session in tests, service role on the server). */
+export function clientExportSource(client: ExportClient, teacherId: string): ExportSource {
+  return {
+    readTable: (spec, exported) => readTableWithClient(client, teacherId, spec, exported),
+    async listFiles(bucket) {
+      const found: { path: string; size: number | null }[] = [];
+      const status = await listFiles(client, bucket, teacherId, 0, found);
+      const files: { path: string; size: number | null }[] = [];
+      for (const object of found) {
+        const relative = safeZipPath(object.path.slice(teacherId.length + 1));
+        if (relative) files.push({ path: relative, size: object.size });
+      }
+      return { status, files };
+    },
+    async download(bucket, path) {
+      const relative = safeZipPath(path);
+      if (!relative) return null;
+      const { data, error } = await client.storage
+        .from(bucket)
+        .download(`${teacherId}/${relative}`);
+      if (error || !data) return null;
+      return new Uint8Array(await data.arrayBuffer());
+    },
+  };
+}
+
+/**
+ * Builds the export for `teacherId` (the authenticated user's id) with a Supabase-like client.
+ * `readme` renders the README from the manifest so the text stays translatable.
+ */
+export function buildDataExport(
+  client: ExportClient,
+  teacherId: string,
+  readme: (manifest: ExportManifest) => string,
+  onProgress?: (done: number, total: number) => void,
+  now: Date = new Date(),
+): Promise<ExportResult> {
+  if (!teacherId) return Promise.reject(new Error("DATA_EXPORT_AUTH_REQUIRED"));
+  return buildDataExportFrom(
+    clientExportSource(client, teacherId),
+    teacherId,
+    readme,
+    onProgress,
+    now,
+  );
+}
+
+/** Same ZIP format and partial-export notice, from any source (the browser uses the server one). */
+export async function buildDataExportFrom(
+  source: ExportSource,
   teacherId: string,
   readme: (manifest: ExportManifest) => string,
   onProgress?: (done: number, total: number) => void,
@@ -333,22 +426,9 @@ export async function buildDataExport(
 
   for (const spec of EXPORT_TABLES) {
     let result: { rows: unknown[]; status: TableStatus };
-    if (spec.owner) {
-      const owner = spec.owner;
-      result = await readAll(client, spec.table, (q) => q.eq(owner, teacherId), spec.columns);
-    } else if (spec.parent) {
-      const parentIds = ids(exported.get(spec.parent.table) ?? []);
-      const rows: unknown[] = [];
-      let status: TableStatus = "ok";
-      for (let i = 0; i < parentIds.length && status === "ok"; i += 100) {
-        const chunk = parentIds.slice(i, i + 100);
-        const column = spec.parent.column;
-        const part = await readAll(client, spec.table, (q) => q.in(column, chunk), spec.columns);
-        rows.push(...part.rows);
-        status = part.status;
-      }
-      result = { rows, status };
-    } else {
+    try {
+      result = await source.readTable(spec, exported);
+    } catch {
       result = { rows: [], status: "failed" };
     }
     exported.set(spec.table, result.rows);
@@ -369,36 +449,43 @@ export async function buildDataExport(
 
   let totalBytes = 0;
   for (const bucket of EXPORT_BUCKETS) {
-    const found: { path: string; size: number | null }[] = [];
-    manifest.storage_listing[bucket] = await listFiles(client, bucket, teacherId, 0, found);
-    for (const object of found) {
-      const relative = safeZipPath(object.path.slice(teacherId.length + 1));
+    let listing: Awaited<ReturnType<ExportSource["listFiles"]>>;
+    try {
+      listing = await source.listFiles(bucket);
+    } catch {
+      listing = { status: "failed", files: [] };
+    }
+    manifest.storage_listing[bucket] = listing.status;
+    for (const object of listing.files) {
+      const relative = safeZipPath(object.path);
+      if (!relative) continue;
       const record = {
         bucket,
-        path: relative ?? "",
+        path: relative,
         file: null as string | null,
         bytes: object.size,
         status: "ok" as FileStatus,
       };
-      if (!relative) continue;
       if (manifest.files.length >= EXPORT_LIMITS.maxFiles) record.status = "limit";
       else if ((object.size ?? 0) > EXPORT_LIMITS.maxFileBytes) record.status = "too_large";
       else if (totalBytes + (object.size ?? 0) > EXPORT_LIMITS.maxTotalFileBytes)
         record.status = "limit";
       else {
-        const { data, error } = await client.storage.from(bucket).download(object.path);
-        if (error || !data) record.status = "failed";
+        let bytes: Uint8Array | null = null;
+        try {
+          bytes = await source.download(bucket, relative);
+        } catch {
+          bytes = null;
+        }
+        if (!bytes) record.status = "failed";
+        else if (bytes.length > EXPORT_LIMITS.maxFileBytes) record.status = "too_large";
+        else if (totalBytes + bytes.length > EXPORT_LIMITS.maxTotalFileBytes)
+          record.status = "limit";
         else {
-          const bytes = new Uint8Array(await data.arrayBuffer());
-          if (bytes.length > EXPORT_LIMITS.maxFileBytes) record.status = "too_large";
-          else if (totalBytes + bytes.length > EXPORT_LIMITS.maxTotalFileBytes)
-            record.status = "limit";
-          else {
-            totalBytes += bytes.length;
-            record.bytes = bytes.length;
-            record.file = `arquivos/${bucket}/${relative}`;
-            entries.push({ path: record.file, data: bytes });
-          }
+          totalBytes += bytes.length;
+          record.bytes = bytes.length;
+          record.file = `arquivos/${bucket}/${relative}`;
+          entries.push({ path: record.file, data: bytes });
         }
       }
       manifest.files.push(record);
@@ -417,6 +504,71 @@ export async function buildDataExport(
     manifest.files.some((f) => f.status !== "ok") ||
     Object.values(manifest.storage_listing).some((s) => s !== "ok");
   return { parts: buildZip(entries, now), manifest, partial };
+}
+
+// ── Browser side: reads through the authenticated server endpoint ────────────────────────────────
+
+export interface ExportTablePage {
+  rows: unknown[];
+  status: TableStatus;
+  next: string | null;
+}
+export interface RemoteExportApi {
+  page(table: string, cursor: string | null): Promise<ExportTablePage>;
+  files(
+    bucket: string,
+  ): Promise<{ status: StorageListStatus; files: { path: string; size: number | null }[] }>;
+  urls(bucket: string, paths: string[]): Promise<(string | null)[]>;
+  fetchFile(url: string): Promise<Uint8Array | null>;
+}
+
+/** Signed URLs are requested a few at a time, right before the downloads (they expire quickly). */
+export const REMOTE_URL_BATCH = 20;
+/** Defensive cap on pages per table (the server also caps rows per table). */
+const REMOTE_MAX_PAGES = 500;
+
+export function remoteExportSource(api: RemoteExportApi): ExportSource {
+  const listings = new Map<string, string[]>();
+  const urls = new Map<string, string | null>();
+  return {
+    async readTable(spec) {
+      const rows: unknown[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < REMOTE_MAX_PAGES; page++) {
+        const result = await api.page(spec.table, cursor);
+        if (result.status !== "ok" && result.status !== "truncated")
+          return { rows: [], status: result.status };
+        rows.push(...result.rows);
+        if (result.status === "truncated") return { rows, status: "truncated" };
+        if (!result.next) return { rows, status: "ok" };
+        cursor = result.next;
+      }
+      return { rows, status: "truncated" };
+    },
+    async listFiles(bucket) {
+      const result = await api.files(bucket);
+      listings.set(
+        bucket,
+        result.files.map((f) => f.path),
+      );
+      return result;
+    },
+    async download(bucket, path) {
+      const key = `${bucket}/${path}`;
+      if (!urls.has(key)) {
+        const listed = listings.get(bucket) ?? [];
+        const from = Math.max(0, listed.indexOf(path));
+        const batch = listed.includes(path)
+          ? listed.slice(from, from + REMOTE_URL_BATCH).filter((p) => !urls.has(`${bucket}/${p}`))
+          : [path];
+        const signed = await api.urls(bucket, batch);
+        batch.forEach((p, i) => urls.set(`${bucket}/${p}`, signed[i] ?? null));
+      }
+      const url = urls.get(key);
+      urls.delete(key); // single use
+      return url ? api.fetchFile(url) : null;
+    },
+  };
 }
 
 /** README text from the manifest (strings come from i18n through `t`). */

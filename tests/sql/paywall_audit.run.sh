@@ -24,7 +24,8 @@ psql_file() {
 }
 # shellcheck source=paywall_audit.chain.sh
 source "$T/paywall_audit.chain.sh"
-HARDEN=("$M/20261221120000_paywall_hardening_manual.sql" "$M/20261221120000_paywall_hardening_manual.sql")
+HARDEN=("$M/20261221120000_paywall_hardening_manual.sql" "$M/20261221120000_paywall_hardening_manual.sql"
+        "$M/20261223120000_paywall_read_gate_manual.sql")
 if [ "${PAYWALL_AUDIT_BASELINE:-}" = "1" ]; then HARDEN=(); fi
 for f in "${CHAIN[@]}" "${HARDEN[@]}"; do
   psql_file "$f" >/dev/null 2>"$WORK/err" || { echo "ERRO ao aplicar $(basename "$f")"; cat "$WORK/err"; exit 1; }
