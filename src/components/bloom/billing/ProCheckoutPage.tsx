@@ -18,6 +18,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { languageToLocale } from "@/lib/i18n";
 import { PLAN_QUERY_KEY } from "@/hooks/use-plan";
 import { useAccessGate } from "@/hooks/use-access-gate";
+import { TRIAL_WELCOME_QUERY_KEY } from "@/lib/billing/trial-welcome";
 import { ACCESS_GATE_QUERY_KEY } from "@/lib/billing/access-gate";
 import {
   cancelProSubscription,
@@ -68,6 +69,7 @@ export function ProCheckoutPage(
       await overview.refetch();
       void queryClient.invalidateQueries({ queryKey: PLAN_QUERY_KEY(user?.id) });
       void queryClient.invalidateQueries({ queryKey: ACCESS_GATE_QUERY_KEY(user?.id) });
+      void queryClient.invalidateQueries({ queryKey: TRIAL_WELCOME_QUERY_KEY(user?.id) });
     } catch (error) {
       setErrorKey(checkoutErrorKey(error));
     } finally {

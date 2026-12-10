@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, ChevronsUpDown } from "lucide-react";
 import { BloomMark } from "@/components/bloom/Logo";
 import { NotificationBell } from "@/components/layout/NotificationBell";
+import { TrialDayPill } from "@/components/bloom/billing/TrialDayPill";
 import { AccountMenuPanel } from "@/components/layout/SidebarAccountMenu";
 import { TeacherAvatarContent, useTeacherIdentity } from "@/components/layout/TeacherAvatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -221,7 +222,8 @@ export function AppTopNav() {
             <span className="font-display text-lg font-bold tracking-tight text-sidebar-foreground">Bloom</span>
           </Link>
 
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <TrialDayPill />
             <NotificationBell className="h-9 w-9 border-sidebar-border bg-sidebar-accent/40 text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-sidebar-ring" />
             <HeaderAccountMenu isAdmin={isSuperAdmin} />
           </div>
