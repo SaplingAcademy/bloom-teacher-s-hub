@@ -40,6 +40,7 @@ import { Route as AlunoPortalRouteImport } from './routes/aluno._portal'
 import { Route as AlunoAtivarRouteImport } from './routes/aluno.ativar'
 import { Route as AlunoEntrarRouteImport } from './routes/aluno.entrar'
 import { Route as JogarTokenRouteImport } from './routes/jogar.$token'
+import { Route as AppAssinaturaContaRouteImport } from './routes/_app.assinatura_.conta'
 import { Route as AppAssinaturaRetornoRouteImport } from './routes/_app.assinatura_.retorno'
 import { Route as AppCommunityContactsRouteImport } from './routes/_app.community_.contacts'
 import { Route as AppJogosIndexRouteImport } from './routes/_app.jogos.index'
@@ -223,6 +224,11 @@ const JogarTokenRoute = JogarTokenRouteImport.update({
   id: '/jogar/$token',
   path: '/jogar/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAssinaturaContaRoute = AppAssinaturaContaRouteImport.update({
+  id: '/assinatura_/conta',
+  path: '/assinatura/conta',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAssinaturaRetornoRoute = AppAssinaturaRetornoRouteImport.update({
   id: '/assinatura_/retorno',
@@ -409,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/aluno/ativar': typeof AlunoAtivarRoute
   '/aluno/entrar': typeof AlunoEntrarRoute
   '/jogar/$token': typeof JogarTokenRoute
+  '/assinatura/conta': typeof AppAssinaturaContaRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
   '/placement/$templateId': typeof AppPlacementTemplateIdRoute
@@ -468,6 +475,7 @@ export interface FileRoutesByTo {
   '/aluno/entrar': typeof AlunoEntrarRoute
   '/jogar/$token': typeof JogarTokenRoute
   '/': typeof AppIndexRoute
+  '/assinatura/conta': typeof AppAssinaturaContaRoute
   '/assinatura/retorno': typeof AppAssinaturaRetornoRoute
   '/community/contacts': typeof AppCommunityContactsRoute
   '/placement/$templateId': typeof AppPlacementTemplateIdRoute
@@ -531,6 +539,7 @@ export interface FileRoutesById {
   '/aluno/entrar': typeof AlunoEntrarRoute
   '/jogar/$token': typeof JogarTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/assinatura_/conta': typeof AppAssinaturaContaRoute
   '/_app/assinatura_/retorno': typeof AppAssinaturaRetornoRoute
   '/_app/community_/contacts': typeof AppCommunityContactsRoute
   '/_app/placement_/$templateId': typeof AppPlacementTemplateIdRoute
@@ -594,6 +603,7 @@ export interface FileRouteTypes {
     | '/aluno/ativar'
     | '/aluno/entrar'
     | '/jogar/$token'
+    | '/assinatura/conta'
     | '/assinatura/retorno'
     | '/community/contacts'
     | '/placement/$templateId'
@@ -653,6 +663,7 @@ export interface FileRouteTypes {
     | '/aluno/entrar'
     | '/jogar/$token'
     | '/'
+    | '/assinatura/conta'
     | '/assinatura/retorno'
     | '/community/contacts'
     | '/placement/$templateId'
@@ -715,6 +726,7 @@ export interface FileRouteTypes {
     | '/aluno/entrar'
     | '/jogar/$token'
     | '/_app/'
+    | '/_app/assinatura_/conta'
     | '/_app/assinatura_/retorno'
     | '/_app/community_/contacts'
     | '/_app/placement_/$templateId'
@@ -983,6 +995,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JogarTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/assinatura_/conta': {
+      id: '/_app/assinatura_/conta'
+      path: '/assinatura/conta'
+      fullPath: '/assinatura/conta'
+      preLoaderRoute: typeof AppAssinaturaContaRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/assinatura_/retorno': {
       id: '/_app/assinatura_/retorno'
       path: '/assinatura/retorno'
@@ -1231,6 +1250,7 @@ interface AppRouteChildren {
   AppStudentsRoute: typeof AppStudentsRoute
   AppWorkspaceRoute: typeof AppWorkspaceRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
+  AppAssinaturaContaRoute: typeof AppAssinaturaContaRoute
   AppAssinaturaRetornoRoute: typeof AppAssinaturaRetornoRoute
   AppCommunityContactsRoute: typeof AppCommunityContactsRoute
   AppPlacementTemplateIdRoute: typeof AppPlacementTemplateIdRoute
@@ -1264,6 +1284,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppStudentsRoute: AppStudentsRoute,
   AppWorkspaceRoute: AppWorkspaceRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
+  AppAssinaturaContaRoute: AppAssinaturaContaRoute,
   AppAssinaturaRetornoRoute: AppAssinaturaRetornoRoute,
   AppCommunityContactsRoute: AppCommunityContactsRoute,
   AppPlacementTemplateIdRoute: AppPlacementTemplateIdRoute,

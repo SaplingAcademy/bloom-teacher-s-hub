@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  appShellMode,
+  blockedRedirectTarget,
   isAllowedWithoutSubscription,
   isGateNotDeployed,
   isSubscriptionRoute,
@@ -38,15 +40,35 @@ describe("app access gate (card free trial)", () => {
     expect(isSubscriptionRoute("/")).toBe(false);
   });
 
-  it("lets a blocked teacher open only the subscription pages and Meu Perfil", () => {
+  it("lets a blocked teacher open only the subscription pages (never Meu Perfil)", () => {
     expect(isAllowedWithoutSubscription("/assinatura")).toBe(true);
     expect(isAllowedWithoutSubscription("/assinatura/retorno")).toBe(true);
-    expect(isAllowedWithoutSubscription("/profile")).toBe(true);
-    for (const path of ["/", "/students", "/calendar", "/finance", "/profiles", "/profile-x"])
+    expect(isAllowedWithoutSubscription("/assinatura/conta")).toBe(true);
+    for (const path of ["/", "/profile", "/students", "/calendar", "/finance", "/profiles", "/profile-x"])
       expect(isAllowedWithoutSubscription(path)).toBe(false);
   });
 
-  it("blocks direct access to every teacher route except the subscription pages and Meu Perfil", () => {
+  it("sends /profile to the restricted account area and every other route to /assinatura", () => {
+    expect(blockedRedirectTarget("/profile")).toBe("/assinatura/conta");
+    expect(blockedRedirectTarget("/profile/x")).toBe("/assinatura/conta");
+    for (const path of ["/", "/students", "/calendar", "/finance", "/workspace", "/library", "/jogos", "/community", "/profiles"])
+      expect(blockedRedirectTarget(path)).toBe("/assinatura");
+  });
+
+  it("renders the platform shell only for a confirmed ok/trial gate", () => {
+    const at = (gate: "ok" | "trial" | "subscription_required" | undefined, onSubscriptionRoute: boolean, extra = {}) =>
+      appShellMode({ pending: false, error: false, gate, onSubscriptionRoute, ...extra });
+    expect(at("ok", false)).toBe("full");
+    expect(at("trial", true)).toBe("full");
+    expect(at("subscription_required", true)).toBe("isolated");
+    expect(at("subscription_required", false)).toBe("redirect");
+    expect(at(undefined, true, { pending: true })).toBe("loading");
+    expect(at(undefined, false, { pending: true })).toBe("loading");
+    expect(at(undefined, true, { error: true })).toBe("isolated");
+    expect(at(undefined, false, { error: true })).toBe("error");
+  });
+
+  it("blocks direct access to every teacher route except the subscription pages", () => {
     // every file route under the authenticated layout (_app.*.tsx) → its URL path
     const paths = readdirSync("src/routes")
       .filter((f) => f.startsWith("_app.") && f.endsWith(".tsx"))
@@ -63,7 +85,7 @@ describe("app access gate (card free trial)", () => {
       );
     expect(paths.length).toBeGreaterThan(20);
     const open = paths.filter(isAllowedWithoutSubscription).sort();
-    expect(open).toEqual(["/assinatura", "/assinatura/retorno", "/profile"]);
+    expect(open).toEqual(["/assinatura", "/assinatura/conta", "/assinatura/retorno"]);
   });
 
   it("counts the trial days left", () => {
