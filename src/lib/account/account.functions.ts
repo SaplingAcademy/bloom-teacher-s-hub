@@ -48,3 +48,78 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
       );
     }
   });
+
+// ── "Exportar meus dados": works without a subscription (the read paywall blocks the session) ──
+const exportBearer = createMiddleware({ type: "function" }).client(async ({ next }) => {
+  const { supabase } = await import("../supabase");
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session) throw new Error("DATA_EXPORT_AUTH_REQUIRED");
+  return next({ headers: { Authorization: `Bearer ${data.session.access_token}` } });
+});
+
+function exportErrorCode(error: unknown, code: string): string {
+  return error instanceof Error && /^DATA_EXPORT_[A-Z_]+$/.test(error.message)
+    ? error.message
+    : code;
+}
+
+/** One page of one table of the fixed export list, read by the server for the signed-in teacher. */
+export const exportMyDataPage = createServerFn({ method: "POST" })
+  .middleware([exportBearer])
+  .inputValidator((input: unknown) => {
+    const value = (input ?? {}) as { table?: unknown; cursor?: unknown };
+    if (typeof value.table !== "string" || value.table.length > 64)
+      throw new Error("DATA_EXPORT_INVALID_REQUEST");
+    if (value.cursor !== null && value.cursor !== undefined && typeof value.cursor !== "string")
+      throw new Error("DATA_EXPORT_INVALID_REQUEST");
+    return { table: value.table, cursor: (value.cursor as string | null | undefined) ?? null };
+  })
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { exportTablePage } = await import("./data-export.server");
+    try {
+      const page = await exportTablePage(getRequestHeader("Authorization"), data);
+      // rows travel as one JSON string (arbitrary table rows; already sanitized on the server)
+      return { rows: JSON.stringify(page.rows), status: page.status, next: page.next };
+    } catch (error) {
+      throw new Error(exportErrorCode(error, "DATA_EXPORT_FAILED"));
+    }
+  });
+
+/** The signed-in teacher's files in one export bucket (paths relative to their folder). */
+export const exportMyDataFiles = createServerFn({ method: "POST" })
+  .middleware([exportBearer])
+  .inputValidator((input: unknown) => {
+    const bucket = (input as { bucket?: unknown } | null)?.bucket;
+    if (typeof bucket !== "string" || bucket.length > 64)
+      throw new Error("DATA_EXPORT_INVALID_REQUEST");
+    return { bucket };
+  })
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { exportFileList } = await import("./data-export.server");
+    try {
+      return await exportFileList(getRequestHeader("Authorization"), data);
+    } catch (error) {
+      throw new Error(exportErrorCode(error, "DATA_EXPORT_FAILED"));
+    }
+  });
+
+/** Short-lived signed URLs for a few of the signed-in teacher's own files. */
+export const exportMyDataFileUrls = createServerFn({ method: "POST" })
+  .middleware([exportBearer])
+  .inputValidator((input: unknown) => {
+    const value = (input ?? {}) as { bucket?: unknown; paths?: unknown };
+    if (typeof value.bucket !== "string" || !Array.isArray(value.paths) || value.paths.length > 25)
+      throw new Error("DATA_EXPORT_INVALID_REQUEST");
+    return { bucket: value.bucket, paths: value.paths as unknown[] };
+  })
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { exportFileUrls } = await import("./data-export.server");
+    try {
+      return await exportFileUrls(getRequestHeader("Authorization"), data);
+    } catch (error) {
+      throw new Error(exportErrorCode(error, "DATA_EXPORT_FAILED"));
+    }
+  });

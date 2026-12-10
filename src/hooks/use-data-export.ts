@@ -2,11 +2,37 @@ import { useCallback, useRef, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { supabase } from "@/lib/supabase";
-import { buildDataExport, renderExportReadme, type ExportClient } from "@/lib/account/data-export";
+import {
+  buildDataExportFrom,
+  remoteExportSource,
+  renderExportReadme,
+  type RemoteExportApi,
+} from "@/lib/account/data-export";
+import {
+  exportMyDataFiles,
+  exportMyDataFileUrls,
+  exportMyDataPage,
+} from "@/lib/account/account.functions";
+
+/** The export reads through the authenticated server endpoint, so it also works without a subscription. */
+const remoteApi: RemoteExportApi = {
+  async page(table, cursor) {
+    const result = await exportMyDataPage({ data: { table, cursor } });
+    const rows: unknown = JSON.parse(result.rows);
+    return { rows: Array.isArray(rows) ? rows : [], status: result.status, next: result.next };
+  },
+  files: (bucket) => exportMyDataFiles({ data: { bucket } }),
+  urls: async (bucket, paths) => (await exportMyDataFileUrls({ data: { bucket, paths } })).urls,
+  async fetchFile(url) {
+    const response = await fetch(url, { credentials: "omit", cache: "no-store" });
+    if (!response.ok) return null;
+    return new Uint8Array(await response.arrayBuffer());
+  },
+};
 
 export type DataExportStatus = "idle" | "running" | "done" | "partial" | "error";
 
-/** Builds the ZIP with the session client (RLS-scoped) and hands it to the browser; nothing is stored. */
+/** Builds the ZIP in the browser from the server export endpoint and hands it over; nothing is stored. */
 export function useDataExport() {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -23,8 +49,8 @@ export function useDataExport() {
       const { data } = await supabase.auth.getUser();
       const teacherId = data.user?.id;
       if (!teacherId || teacherId !== user?.id) throw new Error("DATA_EXPORT_AUTH_REQUIRED");
-      const result = await buildDataExport(
-        supabase as unknown as ExportClient,
+      const result = await buildDataExportFrom(
+        remoteExportSource(remoteApi),
         teacherId,
         (manifest) => renderExportReadme(manifest, t),
         (done, total) => setProgress(Math.round((done / total) * 100)),
