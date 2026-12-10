@@ -23,14 +23,44 @@ export function isSubscriptionRoute(pathname: string): boolean {
 }
 
 /**
- * Routes a teacher without a subscription may still open: the subscription pages and Meu Perfil
- * (password, data export, account deletion). Everything else shows the subscription gate; the
- * database blocks the writes anyway (docs/migrations/20261218120000).
+ * Routes a teacher without a subscription may still open: only the subscription pages (subscribe,
+ * checkout return and /assinatura/conta, the restricted account area with password, data export,
+ * account deletion and sign-out). Meu Perfil and every module redirect to the subscription page;
+ * the database blocks the writes anyway (docs/migrations/20261218120000, 20261221120000).
  */
 export function isAllowedWithoutSubscription(pathname: string): boolean {
-  return (
-    isSubscriptionRoute(pathname) || pathname === "/profile" || pathname.startsWith("/profile/")
-  );
+  return isSubscriptionRoute(pathname);
+}
+
+/** Restricted account management for blocked teachers (never the professional profile). */
+export const BLOCKED_ACCOUNT_PATH = "/assinatura/conta";
+
+/** Where a blocked teacher lands when opening a protected route directly. */
+export function blockedRedirectTarget(pathname: string): "/assinatura" | "/assinatura/conta" {
+  return pathname === "/profile" || pathname.startsWith("/profile/") ? BLOCKED_ACCOUNT_PATH : "/assinatura";
+}
+
+/**
+ * Which shell the authenticated layout renders. Only a confirmed "ok"/"trial" gate (from the
+ * database) gets the platform header and menu; a block, a read error or a pending read never do.
+ * - "loading": gate still being read (nothing internal is rendered meanwhile).
+ * - "isolated": subscription pages with the standalone layout (logo, content, sign-out).
+ * - "redirect": protected route while blocked → blockedRedirectTarget.
+ * - "error": protected route whose gate could not be read → retry / sign-out screen.
+ * - "full": the normal platform layout.
+ */
+export type AppShellMode = "loading" | "isolated" | "redirect" | "error" | "full";
+
+export function appShellMode(input: {
+  pending: boolean;
+  error: boolean;
+  gate: AccessGate | undefined;
+  onSubscriptionRoute: boolean;
+}): AppShellMode {
+  if (input.error) return input.onSubscriptionRoute ? "isolated" : "error";
+  if (input.pending || !input.gate) return "loading";
+  if (input.gate === "subscription_required") return input.onSubscriptionRoute ? "isolated" : "redirect";
+  return "full";
 }
 
 /** Migration not applied yet: nothing to enforce (same rule as the other manual migrations). */
