@@ -1,0 +1,136 @@
+// @vitest-environment happy-dom
+import { act, createElement, Suspense } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Router stub: the layout reads the pathname through useLocation({ select }).
+const nav = { pathname: "/assinatura" };
+const navigations: string[] = [];
+vi.mock("@tanstack/react-router", async (orig) => ({
+  ...(await orig<object>()),
+  createFileRoute: () => (opts: object) => ({ options: opts }),
+  Outlet: () => createElement("div", { "data-testid": "outlet" }, `page:${nav.pathname}`),
+  Navigate: ({ to }: { to: string }) => { navigations.push(to); return createElement("div", { "data-testid": "navigate" }, to); },
+  Link: ({ to, children, ...rest }: { to: string; children: unknown }) => createElement("a", { href: to, ...rest }, children as never),
+  useLocation: ({ select }: { select: (l: { pathname: string }) => unknown }) => select({ pathname: nav.pathname }),
+  useNavigate: () => () => {},
+}));
+// Every internal surface is a marker, so "not rendered" means "not in the DOM" (not hidden by CSS).
+vi.mock("@/components/layout/AppTopNav", () => ({
+  APP_CONTAINER: "container",
+  AppTopNav: () => createElement("header", { "data-testid": "app-top-nav" }, "nav Gestão Negócio Recursos perfil notificações"),
+}));
+vi.mock("@/components/bloom/PlanUpgradeCelebration", () => ({ PlanUpgradeCelebration: () => null }));
+vi.mock("@/components/bloom/billing/TrialWelcomeModal", () => ({ TrialWelcomeModal: () => null }));
+vi.mock("@/hooks/use-scheduled-contract-activation", () => ({ useScheduledContractActivation: () => {} }));
+vi.mock("@/components/legal/LegalAcceptanceGate", () => ({ useLegalAcceptanceGate: () => ({ state: "ok" }), LegalAcceptanceScreen: () => null }));
+vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (k: string) => k, lang: "pt" }) }));
+const signOut = vi.fn();
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({ user: { id: "t1" }, loading: false, error: null, profile: { onboarding_completed: true }, retryProfileSync: vi.fn(), signOut }),
+}));
+type Gate = { isPending: boolean; isError: boolean; data?: { gate: string; trialEndsAt: string | null }; refetch: () => void };
+let gate: Gate;
+vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => gate }));
+import { Route } from "../src/routes/_app";
+
+let root: Root | undefined;
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; navigations.length = 0; signOut.mockReset(); });
+afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; });
+
+async function open(pathname: string, g: string | "pending" | "error") {
+  nav.pathname = pathname;
+  gate = g === "pending" ? { isPending: true, isError: false, refetch: vi.fn() }
+    : g === "error" ? { isPending: false, isError: true, refetch: vi.fn() }
+    : { isPending: false, isError: false, data: { gate: g, trialEndsAt: g === "trial" ? "2099-01-01T00:00:00Z" : null }, refetch: vi.fn() };
+  const Layout = (Route as unknown as { options: { component: () => JSX.Element } }).options.component;
+  if (root) await act(async () => root!.unmount());
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root!.render(createElement(Suspense, { fallback: null }, createElement(Layout))));
+  for (let i = 0; i < 100 && !document.body.textContent; i++) await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  return document.body;
+}
+const has = (id: string) => document.querySelector(`[data-testid=${id}]`) !== null;
+
+// What the database's my_access_gate returns for each account situation (it decides; the app only reads it).
+const BLOCKED = {
+  "conta nova sem assinatura": "subscription_required",
+  "checkout aberto sem confirmação": "subscription_required",
+  "trial vencido": "subscription_required",
+  "assinatura cancelada sem acesso vigente": "subscription_required",
+};
+const ALLOWED = {
+  "trial confirmado": "trial",
+  "assinatura paga": "ok",
+  "Pro manual": "ok",
+  "conta antiga isenta": "ok",
+};
+
+describe("_app layout — accounts without paid access", () => {
+  for (const [label, g] of Object.entries(BLOCKED)) {
+    it(`${label}: /assinatura uses the standalone shell, header and menu are not mounted`, async () => {
+      const b = await open("/assinatura", g);
+      expect(has("subscription-only-shell")).toBe(true);
+      expect(has("app-top-nav")).toBe(false);
+      expect(b.textContent).not.toMatch(/Gestão|Negócio|Recursos|notificações/);
+      expect(has("outlet")).toBe(true);
+      // only the logo, manage account and sign-out are reachable (no hidden internal links)
+      const hrefs = [...b.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+      expect(hrefs.sort()).toEqual(["/assinatura", "/assinatura/conta"]);
+    });
+
+    it(`${label}: direct links to modules and /profile redirect, also after a reload`, async () => {
+      for (const path of ["/", "/students", "/calendar", "/finance", "/workspace", "/library", "/jogos", "/community", "/profile/public"]) {
+        await open(path, g);
+        expect(has("app-top-nav")).toBe(false);
+        expect(has("outlet")).toBe(false);
+      }
+      await open("/profile", g);
+      expect(navigations.at(-1)).toBe("/assinatura/conta");
+      await open("/profile", g); // reload: same decision from the database gate
+      expect(navigations.at(-1)).toBe("/assinatura/conta");
+      await open("/students", g);
+      expect(navigations.at(-1)).toBe("/assinatura");
+    });
+  }
+
+  it("the restricted account area stays isolated (password, export, deletion) and sign-out works", async () => {
+    const b = await open("/assinatura/conta", "subscription_required");
+    expect(has("subscription-only-shell")).toBe(true);
+    expect(has("app-top-nav")).toBe(false);
+    expect(b.textContent).toContain("page:/assinatura/conta");
+    const out = [...b.querySelectorAll("button")].find((x) => x.textContent === "billingAccount.signOut")!;
+    await act(async () => out.click());
+    expect(signOut).toHaveBeenCalled();
+  });
+
+  it("checkout return stays reachable, isolated", async () => {
+    await open("/assinatura/retorno", "subscription_required");
+    expect(has("subscription-only-shell")).toBe(true);
+    expect(has("outlet")).toBe(true);
+    expect(has("app-top-nav")).toBe(false);
+  });
+
+  it("never shows internal UI while the gate loads, and fails closed on read errors", async () => {
+    await open("/assinatura", "pending");
+    expect(has("app-top-nav")).toBe(false);
+    expect(has("outlet")).toBe(false);
+    await open("/assinatura", "error");
+    expect(has("subscription-only-shell")).toBe(true);
+    expect(has("app-top-nav")).toBe(false);
+    await open("/students", "error");
+    expect(has("app-top-nav")).toBe(false);
+    expect(has("outlet")).toBe(false);
+  });
+
+  for (const [label, g] of Object.entries(ALLOWED)) {
+    it(`${label}: full platform with header, profile and modules`, async () => {
+      for (const path of ["/", "/profile", "/students", "/assinatura"]) {
+        await open(path, g);
+        expect(has("app-top-nav")).toBe(true);
+        expect(has("subscription-only-shell")).toBe(false);
+        expect(document.body.textContent).toContain(`page:${path}`);
+      }
+    });
+  }
+});

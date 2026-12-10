@@ -11,7 +11,8 @@ import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebratio
 import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal";
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
-import { isAllowedWithoutSubscription, isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
+import { appShellMode, blockedRedirectTarget, isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
+import { SubscriptionOnlyShell } from "@/components/bloom/billing/SubscriptionOnlyShell";
 import { isStudentUser } from "@/lib/student-portal/activation";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
 
@@ -32,9 +33,9 @@ function AppLayout() {
   // <Navigate> (visitor → /conheca, pending onboarding) each re-render navigates again → infinite
   // synchronous render loop (production stuck on the loading screen).
   const onSubscriptionRoute = useLocation({ select: (location) => isSubscriptionRoute(location.pathname) });
-  const allowedWithoutSubscription = useLocation({
-    select: (location) => isAllowedWithoutSubscription(location.pathname),
-  });
+  // Where a blocked teacher goes from this path (a string, so the layout does not re-render on
+  // every router update).
+  const blockedTarget = useLocation({ select: (location) => blockedRedirectTarget(location.pathname) });
   // Scheduled contract renewals: activation fallback when the app opens (same RPC as the schedule).
   useScheduledContractActivation(teacherId);
   // Accounts created after the legal-acceptance requirement (Google, invite) accept on first access.
@@ -129,24 +130,41 @@ function AppLayout() {
     return <Navigate to="/onboarding" replace />;
   }
 
-  if (!allowedWithoutSubscription) {
-    if (accessGate.isPending) return loadingScreen;
+  // Only a confirmed "ok"/"trial" gate from the database renders the platform header and menu.
+  // Blocked accounts (and gate read errors) never mount AppTopNav, the mega menu, the profile or
+  // any module: subscription pages use the standalone shell, everything else redirects.
+  const shell = appShellMode({
+    pending: accessGate.isPending,
+    error: accessGate.isError,
+    gate: accessGate.data?.gate,
+    onSubscriptionRoute,
+  });
+  if (shell === "loading") return loadingScreen;
+  if (shell === "error") {
     // read failure: never treated as access, never as a block of saved data — retry or sign out
-    if (accessGate.isError) {
-      return (
-        <GateScreen
-          title={t("billingCheckout.gate.errorTitle")}
-          body={t("billingCheckout.gate.errorBody")}
-          primary={{ label: t("billingCheckout.gate.retry"), onClick: () => void accessGate.refetch() }}
-          signOut={{ label: t("billingCheckout.gate.signOut"), onClick: () => void signOut() }}
-        />
-      );
-    }
-    // No confirmed subscription or trial: straight to the subscription page (start the trial or
-    // subscribe). Nothing else renders, so no teacher data is read; the database blocks writes.
-    if (accessGate.data.gate === "subscription_required") {
-      return <Navigate to="/assinatura" replace />;
-    }
+    return (
+      <GateScreen
+        title={t("billingCheckout.gate.errorTitle")}
+        body={t("billingCheckout.gate.errorBody")}
+        primary={{ label: t("billingCheckout.gate.retry"), onClick: () => void accessGate.refetch() }}
+        signOut={{ label: t("billingCheckout.gate.signOut"), onClick: () => void signOut() }}
+      />
+    );
+  }
+  // No confirmed subscription or trial: straight to the subscription page (start the trial or
+  // subscribe), or to the restricted account area for /profile. Nothing else renders, so no teacher
+  // data is read; the database blocks writes.
+  if (shell === "redirect") return <Navigate to={blockedTarget} replace />;
+  if (shell === "isolated") {
+    return (
+      <>
+        <ResumeAfterAuth />
+        <SubscriptionOnlyShell onSignOut={() => void signOut()}>
+          <Outlet />
+        </SubscriptionOnlyShell>
+        <TrialWelcomeModal teacherId={user.id} />
+      </>
+    );
   }
   const trialLeft =
     accessGate.data?.gate === "trial" ? trialDaysLeft(accessGate.data.trialEndsAt, new Date()) : 0;
@@ -182,13 +200,11 @@ function GateScreen({
   title,
   body,
   primary,
-  secondary,
   signOut,
 }: {
   title: string;
   body: string;
   primary: { label: string; onClick?: () => void; to?: "/assinatura" };
-  secondary?: { label: string; to: "/profile" };
   signOut: { label: string; onClick: () => void };
 }) {
   const primaryClass =
@@ -212,14 +228,6 @@ function GateScreen({
             <button type="button" onClick={primary.onClick} className={primaryClass}>
               {primary.label}
             </button>
-          )}
-          {secondary && (
-            <Link
-              to={secondary.to}
-              className="w-full flex h-11 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-secondary/45 font-bold text-sm shadow-sm transition-colors cursor-pointer"
-            >
-              {secondary.label}
-            </Link>
           )}
           <button
             type="button"
