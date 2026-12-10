@@ -686,6 +686,34 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
 };
 
 /**
+ * POST /v2/subscriptions/checkouts/delete (documented): the subscription checkout link stops
+ * accepting payment. AbacatePay subscription checkouts never expire on their own (they stay PENDING
+ * until paid), so the account deletion uses this, and only for a PENDING checkout of the same teacher
+ * from which no subscription was created. Subscriptions already created are NOT affected by it.
+ */
+export async function deleteCheckoutAtProvider(
+  checkoutId: string,
+  config: Pick<CheckoutConfig, "apiKey">,
+): Promise<{ ok: boolean }> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${ABACATEPAY_API_BASE}/subscriptions/checkouts/delete?id=${encodeURIComponent(checkoutId)}`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${config.apiKey}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+  } catch {
+    return { ok: false };
+  }
+  if (response.ok) return { ok: true };
+  console.error("[billing] checkout delete failed", response.status);
+  return { ok: false };
+}
+
+/**
  * The same POST /subscriptions/cancel used by the teacher cancellation, reused by the account
  * deletion (src/lib/account/account-deletion.server.ts); no rule of its own.
  */

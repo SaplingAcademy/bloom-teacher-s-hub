@@ -63,6 +63,10 @@ function setup(rows: BillingRow[] = [], over: Partial<AccountDeletionDeps> = {})
       order.push("cancel");
       return { ok: true } as const;
     }),
+    deleteCheckout: vi.fn(async () => {
+      order.push("delete-checkout");
+      return { ok: true };
+    }),
     gateway: () => gateway as never,
     removeFiles: vi.fn(async (bucket: string) => {
       order.push(`remove:${bucket}`);
@@ -162,6 +166,7 @@ describe("deleteMyAccount — subscriptions confirmed at AbacatePay", () => {
       dev_mode: false,
       cancelled: 1,
       already_cancelled: 0,
+      checkouts_deleted: 0,
     });
   });
 
@@ -215,12 +220,56 @@ describe("deleteMyAccount — subscriptions confirmed at AbacatePay", () => {
 });
 
 describe("deleteMyAccount — pending checkouts confirmed at AbacatePay", () => {
-  it("checkout older than 24 h but still payable: stops, never cancels or deletes", async () => {
+  it("abandoned checkout (PENDING forever at AbacatePay, no subscription): closed at the gateway, read again, account deleted", async () => {
+    const { deps, gateway, calls, order } = setup([pendingCheckout()]);
+    gateway.getCheckout.mockResolvedValue(checkout("PENDING"));
+    await expect(run(deps)).resolves.toEqual({ deleted: true });
+    expect(deps.deleteCheckout).toHaveBeenCalledWith("bill_1", config);
+    expect(deps.cancelAtProvider).not.toHaveBeenCalled();
+    // read again after closing it: no subscription appeared in the meantime
+    expect(gateway.listCheckoutSubscriptions).toHaveBeenCalledTimes(2);
+    expect(calls[1].args.p_summary).toMatchObject({ checkouts_resolved: ["chk-1"], checkouts_deleted: 1 });
+    expect(order.indexOf("delete-checkout")).toBeLessThan(order.indexOf("account_deletion_execute"));
+  });
+
+  it("payment in progress (subscription already created at AbacatePay, webhook not arrived): waits, nothing closed", async () => {
     const { deps, gateway, names } = setup([pendingCheckout()]);
     gateway.getCheckout.mockResolvedValue(checkout("PENDING"));
+    gateway.listCheckoutSubscriptions.mockResolvedValue([gsub("ACTIVE")]);
     expect(await code(run(deps))).toBe("BILLING_CHECKOUT_PENDING");
-    expect(deps.cancelAtProvider).not.toHaveBeenCalled();
+    expect(deps.deleteCheckout).not.toHaveBeenCalled();
     expect(names()).toEqual(["account_deletion_begin", "account_deletion_mark:failed"]);
+  });
+
+  it("paid while it was being closed: the second read sees the subscription and stops", async () => {
+    const { deps, gateway, names } = setup([pendingCheckout()]);
+    gateway.getCheckout.mockResolvedValue(checkout("PENDING"));
+    gateway.listCheckoutSubscriptions.mockResolvedValueOnce([]).mockResolvedValueOnce([gsub("ACTIVE")]);
+    expect(await code(run(deps))).toBe("BILLING_CHECKOUT_PENDING");
+    expect(names()).not.toContain("account_deletion_execute");
+  });
+
+  it("closing refused: resolved only if AbacatePay no longer has it payable", async () => {
+    const cases: [string, unknown][] = [
+      ["BILLING_CHECKOUT_PENDING", checkout("PENDING")], // still payable
+      ["BILLING_CHECKOUT_UNCONFIRMED", checkout("PAID")], // paid without subscription: unknown
+      ["ok", checkout("EXPIRED")],
+      ["ok", null], // already deleted at the gateway (not found)
+    ];
+    for (const [expected, second] of cases) {
+      const { deps, gateway, names } = setup([pendingCheckout()]);
+      gateway.getCheckout.mockResolvedValueOnce(checkout("PENDING")).mockResolvedValueOnce(second as never);
+      (deps.deleteCheckout as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false });
+      expect(await code(run(deps))).toBe(expected);
+      expect(names().includes("account_deletion_execute")).toBe(expected === "ok");
+    }
+  });
+
+  it("checkout of another environment is never closed from this key", async () => {
+    const { deps, gateway } = setup([pendingCheckout()]);
+    gateway.getCheckout.mockResolvedValue({ ...checkout("PENDING"), devMode: true });
+    expect(await code(run(deps))).toBe("BILLING_CHECKOUT_UNCONFIRMED");
+    expect(deps.deleteCheckout).not.toHaveBeenCalled();
   });
 
   it("checkout the gateway reports as EXPIRED/CANCELLED: resolved and recorded", async () => {

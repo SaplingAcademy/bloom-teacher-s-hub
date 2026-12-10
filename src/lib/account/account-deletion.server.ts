@@ -8,10 +8,12 @@
  *      - every subscription that could still charge is read at AbacatePay; if not already
  *        cancelled there it is cancelled (same API call as the teacher cancellation) and read
  *        again: only a cancellation the gateway reports counts as confirmed;
- *      - every checkout still 'pending' in Bloom is read at AbacatePay: only EXPIRED/CANCELLED
- *        (and no live subscription created from it) counts as resolved. A payable checkout, a
- *        subscription Bloom has not registered yet, a failed read or any unknown state STOPS the
- *        deletion. Nothing is cancelled or refunded without that confirmation.
+ *      - every checkout still 'pending' in Bloom is read at AbacatePay: EXPIRED/CANCELLED (with no
+ *        live subscription created from it) counts as resolved. AbacatePay subscription checkouts
+ *        never expire (PENDING until paid), so an abandoned PENDING checkout with no subscription is
+ *        deleted at AbacatePay (POST /subscriptions/checkouts/delete: the link stops accepting
+ *        payment) and read again. A subscription Bloom has not registered yet (payment in
+ *        progress), a failed read or any unknown state STOPS the deletion. Nothing is refunded.
  *   2. account_deletion_execute: ONE database transaction re-checks the billing result, queues the
  *      teacher's Storage objects in account_deletion_storage_queue and deletes the account and its
  *      data (billing history is retained by law). A failure rolls everything back: the account and
@@ -25,6 +27,7 @@
 import { createClient } from "@supabase/supabase-js";
 import {
   cancelSubscriptionAtProvider,
+  deleteCheckoutAtProvider,
   readCheckoutConfig,
   type CheckoutConfig,
 } from "../billing/abacatepay-checkout.server";
@@ -89,6 +92,8 @@ export interface AccountDeletionDeps {
   billingConfig: () => CheckoutConfig | null;
   listBilling: (teacherId: string) => Promise<BillingRow[]>;
   cancelAtProvider: typeof cancelSubscriptionAtProvider;
+  /** Closes an abandoned PENDING checkout at AbacatePay (the link stops accepting payment). */
+  deleteCheckout: typeof deleteCheckoutAtProvider;
   /** Read-only AbacatePay lookups with the configured key. */
   gateway: (config: CheckoutConfig) => GatewayReader;
   rpc: (fn: string, args: Record<string, unknown>) => Promise<RpcResult>;
@@ -218,6 +223,7 @@ function defaultDeps(): AccountDeletionDeps {
       }));
     },
     cancelAtProvider: cancelSubscriptionAtProvider,
+    deleteCheckout: deleteCheckoutAtProvider,
     gateway: (billing) => gatewayReaderFor(billing.apiKey),
     rpc: async (fn, args) => {
       const { data, error } = await admin.rpc(fn, args);
@@ -238,6 +244,7 @@ function resolve(overrides: Partial<AccountDeletionDeps>): AccountDeletionDeps {
     "billingConfig",
     "listBilling",
     "cancelAtProvider",
+    "deleteCheckout",
     "gateway",
     "rpc",
     "removeFiles",
@@ -362,6 +369,8 @@ export interface BillingClearance {
   dev_mode: boolean;
   cancelled: number;
   already_cancelled: number;
+  /** Abandoned PENDING checkouts closed at AbacatePay during this deletion. */
+  checkouts_deleted: number;
 }
 
 type Clearance =
@@ -375,7 +384,7 @@ type Clearance =
  */
 export async function clearBilling(
   rows: BillingRow[],
-  deps: Pick<AccountDeletionDeps, "billingConfig" | "cancelAtProvider" | "gateway">,
+  deps: Pick<AccountDeletionDeps, "billingConfig" | "cancelAtProvider" | "deleteCheckout" | "gateway">,
 ): Promise<Clearance> {
   const config = deps.billingConfig();
   const devMode = config?.devMode ?? false;
@@ -385,6 +394,7 @@ export async function clearBilling(
     dev_mode: devMode,
     cancelled: 0,
     already_cancelled: 0,
+    checkouts_deleted: 0,
   };
   const stop = (code: AccountDeletionErrorCode): Clearance => ({ ok: false, code });
   for (const row of rows) {
@@ -418,18 +428,32 @@ export async function clearBilling(
         summary.resolved.push(row.id);
         continue;
       }
-      // open checkout: only a checkout AbacatePay reports as closed (and with no live
-      // subscription created from it) is resolved — its age never decides
+      // open checkout: resolved only when AbacatePay confirms it can no longer be paid — its age
+      // never decides. Subscription checkouts do not expire at AbacatePay (PENDING until paid), so an
+      // abandoned one is deleted there (documented endpoint: the link stops accepting payment) and
+      // read again; a payment already in progress keeps the deletion waiting for its webhook.
       const checkoutId = row.providerCheckoutId;
       if (!checkoutId) return stop("BILLING_CHECKOUT_UNCONFIRMED");
       const subscriptions = await gateway.listCheckoutSubscriptions(checkoutId);
       const checkout = await gateway.getCheckout(checkoutId);
       if (!checkout || !sameEnvironment(checkout.devMode))
         return stop("BILLING_CHECKOUT_UNCONFIRMED");
-      if (checkout.status === "PENDING") return stop("BILLING_CHECKOUT_PENDING");
       if (subscriptions.length > 0) {
         // paid at the gateway but not registered in Bloom yet: wait for the confirmation
         if (!subscriptions.every(isCancelledAtGateway)) return stop("BILLING_CHECKOUT_PENDING");
+      } else if (checkout.status === "PENDING") {
+        const deleted = await deps.deleteCheckout(checkoutId, config);
+        // paid in the meantime (or still being paid): never resolved by a guess
+        const after = await gateway.listCheckoutSubscriptions(checkoutId);
+        if (after.length > 0 && !after.every(isCancelledAtGateway))
+          return stop("BILLING_CHECKOUT_PENDING");
+        if (!deleted.ok) {
+          const again = await gateway.getCheckout(checkoutId);
+          if (again && again.status === "PENDING") return stop("BILLING_CHECKOUT_PENDING");
+          if (again && !CLOSED_CHECKOUT_STATUSES.includes(again.status))
+            return stop("BILLING_CHECKOUT_UNCONFIRMED");
+        }
+        summary.checkouts_deleted += 1;
       } else if (!CLOSED_CHECKOUT_STATUSES.includes(checkout.status)) {
         return stop("BILLING_CHECKOUT_UNCONFIRMED");
       }
