@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   GraduationCap,
   School,
+  Gamepad2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -65,6 +66,13 @@ export const navSections: NavSection[] = [
         to: "/resources",
         icon: LibraryBig,
         description: "Your teaching library",
+      },
+      {
+        id: "games",
+        label: "Games",
+        to: "/jogos",
+        icon: Gamepad2,
+        description: "Interactive games for your classes",
       },
       {
         id: "finance",
@@ -167,9 +175,10 @@ export const placementNav: NavItem = {
 export const hiddenNavItems: NavItem[] = [placementNav];
 
 /**
- * Bloom Student management. Kept out of `navSections` so it is never shown by default: the menu
- * adds it (business column, right after Workspace) only when `student_portal_available()` confirms
- * the teacher may manage the portal. The route and the database keep enforcing access on their own.
+ * Bloom Student management. Kept out of `navSections`: the menu adds it (business column, right after
+ * Workspace) when `student_portal_available()` confirms the module is on (since 20261225120000 for
+ * every teacher; the menu itself only mounts for a confirmed paywall gate ok/trial). Never a plan
+ * check: the route and the database (read/write gate, RLS) keep enforcing access on their own.
  */
 export const studentPortalNavItem: NavItem = {
   id: "studentPortal",
@@ -188,7 +197,7 @@ export const allNavItems: NavItem[] = [...navSections.flatMap((s) => s.items), .
 export const navGroups: { id: "management" | "business" | "resources"; itemIds: string[] }[] = [
   { id: "management", itemIds: ["today", "calendar", "students", "leads"] },
   { id: "business", itemIds: ["finance", "growth", "workspaceHub"] },
-  { id: "resources", itemIds: ["resources", "community", "academy", "marketplace"] },
+  { id: "resources", itemIds: ["resources", "games", "community", "academy", "marketplace"] },
 ];
 
 export type NavGroup = { id: string; items: NavItem[] };

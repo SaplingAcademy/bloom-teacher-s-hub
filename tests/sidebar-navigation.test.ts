@@ -15,6 +15,7 @@ const ROUTE_FILES: Record<string, string> = {
   "/leads": "_app.leads.tsx",
   "/calendar": "_app.calendar.tsx",
   "/resources": "_app.resources.tsx",
+  "/jogos": "_app.jogos.index.tsx",
   "/finance": "_app.finance.tsx",
   "/workspace": "_app.workspace.tsx",
   "/growth": "_app.growth.tsx",

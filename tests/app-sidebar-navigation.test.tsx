@@ -131,7 +131,7 @@ describe("AppSidebar without the Aulas entry", () => {
     const hrefs = navLinks(c);
     expect(hrefs).not.toContain("/lessons");
     expect(hrefs).toEqual([
-      "/", "/students", "/leads", "/calendar", "/resources", "/finance",
+      "/", "/students", "/leads", "/calendar", "/resources", "/jogos", "/finance",
       "/workspace", "/growth", "/academy", "/community", "/profile", "/settings",
     ]);
   });
@@ -146,7 +146,7 @@ describe("AppSidebar without the Aulas entry", () => {
     // Opening the account menu keeps the sidebar expanded, so it is opened only after the
     // collapsed-label check.
     expect(navLinks(openAccountMenu(c))).toEqual([
-      "/", "/students", "/leads", "/calendar", "/resources", "/finance",
+      "/", "/students", "/leads", "/calendar", "/resources", "/jogos", "/finance",
       "/workspace", "/growth", "/academy", "/community", "/profile", "/settings",
     ]);
   });
