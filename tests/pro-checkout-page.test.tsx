@@ -38,7 +38,7 @@ const kindOf = (b: HTMLElement) => b.querySelector("[data-testid=subscription-st
 describe("/assinatura — Bloom Signature with real data", () => {
   it("uses the original artwork untouched", async () => {
     const hash = createHash("sha256").update(readFileSync(`public${BLOOM_PRO_ART}`)).digest("hex");
-    expect(hash).toBe("d6e1bc74acf5002c726c7e74ae198e4ca0b30e8b2e930702e09d691648b32403");
+    expect(hash).toBe("294bc3453b3860f709c0897b7507861d59c4340b4549edf2c3c75ead00072b60");
     const b = await render({ subscription: null, checkout: closed });
     expect(b.querySelector("img[data-bloom-pro-art]")?.getAttribute("src")).toBe(BLOOM_PRO_ART);
   });

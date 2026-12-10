@@ -41,8 +41,8 @@ import {
 } from "@/lib/billing/subscription-view";
 import { cn } from "@/lib/utils";
 
-/** The owner's botanical artwork, used as delivered (only cropped by object-fit). */
-export const BLOOM_PRO_ART = "/billing/bloom-pro-art.webp";
+/** The owner's arch pattern artwork, used as delivered (only cropped by object-fit). */
+export const BLOOM_PRO_ART = "/billing/bloom-signature-pattern.webp";
 
 const TRIAL_CONDITIONS = ["cardRequired", "noCharge", "thenPrice", "fullPro", "cancel"] as const;
 
