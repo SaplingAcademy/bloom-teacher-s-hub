@@ -49,7 +49,8 @@ describe("onboarding welcome (after the Diagnóstico Inicial)", () => {
   });
   it("questions use the shared hierarchy: one title style, comfortable column, footer right after the content", async () => {
     await mount();
-    expect(document.querySelector("main")!.className).toContain("max-w-xl");
+    // the welcome is a full-screen visual proposal; questions keep the shared column
+    expect(document.querySelector("main")!.getAttribute("data-testid")).toBe("onboarding-welcome");
     await act(async () => (document.querySelector('[data-testid="onboarding-welcome"] button') as HTMLButtonElement).click());
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     const main = document.querySelector("main")!;
@@ -57,5 +58,19 @@ describe("onboarding welcome (after the Diagnóstico Inicial)", () => {
     expect(main.className).not.toContain("justify-between");
     const label = main.querySelector("label.block")!;
     expect(label.className).toContain("text-2xl sm:text-[1.75rem] font-extrabold font-outfit text-stone-900");
+  });
+});
+
+describe("onboarding welcome — Jardim imersivo (definitive)", () => {
+  it("uses the botanical pattern under a dark-green veil with a frosted cream card, without URL variants", async () => {
+    window.history.replaceState(null, "", "/onboarding?visual=3");
+    await mount();
+    const welcome = document.querySelector('[data-testid="onboarding-welcome"]')!;
+    expect(welcome.hasAttribute("data-variant")).toBe(false);
+    const art = welcome.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+    expect(art.style.backgroundImage).toContain("/billing/bloom-signature-pattern.webp");
+    expect(welcome.innerHTML).toContain("from-[#163020]/70");
+    expect(welcome.querySelector("h1")!.closest("div")!.className).toContain("bg-[#FAF7F2]/90");
+    window.history.replaceState(null, "", "/");
   });
 });

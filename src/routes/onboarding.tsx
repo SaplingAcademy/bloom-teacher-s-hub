@@ -1,3 +1,4 @@
+import { OnboardingWelcome } from "@/components/onboarding/OnboardingWelcome";
 import { fmt } from "@/lib/i18n";
 import { mergeOnboardingNotificationPreferences } from "@/lib/unusual-hour-reminders";
 import { focusFirstOnboardingError } from "@/lib/onboarding-validation-feedback";
@@ -767,6 +768,11 @@ export function OnboardingPage() {
   const position = question ? questionPosition(question, data) : null;
   const previous = previousPhase(phase, data);
 
+  // Welcome screen: full-screen "Jardim imersivo" (presentation only; same texts and onStart).
+  if (isWelcomeStep && !isSuccessView) {
+    return <OnboardingWelcome onStart={() => goTo(nextPhase("welcome", data))} />;
+  }
+
   return (
     <div className="relative min-h-screen w-full bg-[#FAF7F2] font-figtree text-slate-900 flex flex-col select-none">
       {/* Top Header / Progress Bar */}
@@ -837,13 +843,6 @@ export function OnboardingPage() {
         ) : (
           <>
             <div ref={stepContentRef} className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-              {isWelcomeStep && (
-                <Step0Welcome
-                  onStart={() => goTo(nextPhase("welcome", data))}
-                  isPt={isPt}
-                />
-              )}
-
               {question && step === 1 && (
                 <Step1AboutYou
                   question={question}
@@ -1063,34 +1062,6 @@ const Q_HELP = "text-sm text-stone-500 leading-relaxed";
 const FIELD_LABEL = "block text-sm font-semibold text-stone-700";
 const Q_GROUP = "space-y-5";
 const ANSWER_BUTTON = "flex min-h-12 items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-sm sm:text-base font-semibold";
-
-/* =========================================================================
-   STEP 0 — WELCOME INTRODUCTION
-   ========================================================================= */
-function Step0Welcome({ onStart }: { onStart: () => void; isPt: boolean }) {
-  const { t } = useLanguage();
-  // Shown right after the Diagnóstico Inicial: short, centered and with plenty of white space.
-  return (
-    <div className="mx-auto max-w-md space-y-8 py-10 text-center animate-in fade-in slide-in-from-bottom-4 duration-300 sm:py-16" data-testid="onboarding-welcome">
-      <div className="space-y-3">
-        <h1 className="text-3xl font-extrabold tracking-tight text-stone-900 font-outfit sm:text-4xl">
-          {t("onboardingUi.welcomeTitle")}
-        </h1>
-        <p className="text-base font-medium leading-relaxed text-stone-600">
-          {t("onboardingUi.welcomeSubtitle")}
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={onStart}
-        className="w-full flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] font-bold text-base shadow-md transition-all cursor-pointer"
-      >
-        <span>{t("onboardingUi.customizeMyBloom")}</span>
-        <ArrowRight className="h-5 w-5" />
-      </button>
-    </div>
-  );
-}
 
 /* =========================================================================
    STEP 1 — ABOUT YOU
