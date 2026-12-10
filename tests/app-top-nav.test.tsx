@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const mocks = vi.hoisted(() => ({ pathname: "/finance", superAdmin: false, portal: false, lang: "pt" as "pt" | "en" }));
 
@@ -29,12 +30,15 @@ import { AppTopNav, HOVER_CLOSE_DELAY, PANEL_ANIM_MS } from "../src/components/l
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root;
 let container: HTMLDivElement;
+// AppTopNav renders TrialDayPill (useQuery); the test user has no id, so its query stays disabled.
+let queryClient: QueryClient;
 
 beforeEach(() => {
   mocks.pathname = "/finance";
   mocks.superAdmin = false;
   mocks.portal = false;
   mocks.lang = "pt";
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -42,9 +46,11 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  queryClient.clear();
 });
 
-const render = () => act(() => root.render(createElement(AppTopNav)));
+const render = () =>
+  act(() => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(AppTopNav))));
 const tab = () => container.querySelector<HTMLButtonElement>("button[aria-controls]:not([aria-haspopup])")!;
 const panel = () => document.getElementById(tab().getAttribute("aria-controls")!)!;
 const isOpen = () => tab().getAttribute("aria-expanded") === "true" && !panel().hidden;
