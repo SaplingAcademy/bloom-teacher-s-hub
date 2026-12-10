@@ -58,6 +58,23 @@ const CHECKOUT_ERROR_KEYS: Record<string, string> = {
  * late answer is ignored; trying again is safe because the server reuses the pending checkout.
  */
 export const CHECKOUT_CLIENT_TIMEOUT_MS = 25_000;
+
+/**
+ * CHECKOUT_IN_PROGRESS = another attempt of the same teacher holds the database reservation (up to
+ * 45 s, e.g. an attempt interrupted by a server restart). The page tries again by itself after the
+ * click: safe, because the database only ever reuses the registered checkout or creates ONE.
+ */
+export const CHECKOUT_BUSY_RETRY_MS = 5_000;
+export const CHECKOUT_BUSY_MAX_WAIT_MS = 60_000;
+
+/** Whether a failed attempt should be retried automatically (busy and still inside the window). */
+export function shouldRetryBusyCheckout(error: unknown, elapsedMs: number): boolean {
+  return (
+    error instanceof Error &&
+    error.message === "CHECKOUT_IN_PROGRESS" &&
+    elapsedMs + CHECKOUT_BUSY_RETRY_MS <= CHECKOUT_BUSY_MAX_WAIT_MS
+  );
+}
 export function withCheckoutTimeout<T>(
   promise: Promise<T>,
   ms: number = CHECKOUT_CLIENT_TIMEOUT_MS,

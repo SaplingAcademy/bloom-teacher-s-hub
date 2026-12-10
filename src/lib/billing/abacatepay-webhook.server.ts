@@ -232,6 +232,11 @@ export async function handleAbacatePayWebhook(
   if (normalized.kind === "invalid") return json(400, { error: normalized.reason });
   if (normalized.kind === "ignored")
     return json(200, { received: true, outcome: "ignored", reason: normalized.reason });
+  if (normalized.kind === "unsupported") {
+    // nothing applied; 503 makes AbacatePay redeliver (~18 h of retries) while support is added
+    console.warn("[billing] unsupported event value", normalized.eventId, normalized.reason);
+    return json(503, { error: "unsupported_event_value", reason: normalized.reason });
+  }
   const { event } = normalized;
 
   // 4xx without retry: production stays off, and keys never cross environments.

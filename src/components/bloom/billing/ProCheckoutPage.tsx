@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
 import {
@@ -26,8 +26,10 @@ import {
   startProCheckout,
 } from "@/lib/billing/checkout.functions";
 import {
+  CHECKOUT_BUSY_RETRY_MS,
   checkoutErrorKey,
   formatPriceCents,
+  shouldRetryBusyCheckout,
   withCheckoutTimeout,
 } from "@/lib/billing/checkout-return";
 import type { BloomProPaymentMethod } from "@/lib/billing/pro-plan";
@@ -77,6 +79,14 @@ export function ProCheckoutPage(
   const locale = languageToLocale(lang);
   const [pending, setPending] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [busyWaiting, setBusyWaiting] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [cancelling, setCancelling] = useState(false);
   const queryClient = useQueryClient();
 
@@ -125,20 +135,32 @@ export function ProCheckoutPage(
     setPending(true);
     setErrorKey(null);
     const clicked = performance.now();
-    try {
-      const { url } = await withCheckoutTimeout(startProCheckout({ data: { method: "CARD" } }));
-      // durations only; same tab (no pop-up), as soon as the URL is known
-      console.info("[billing] checkout ready", Math.round(performance.now() - clicked), "ms");
-      window.location.assign(url);
-    } catch (error) {
-      console.info(
-        "[billing] checkout failed after",
-        Math.round(performance.now() - clicked),
-        "ms",
-      );
-      setErrorKey(checkoutErrorKey(error));
-      setPending(false);
-      starting.current = false;
+    for (;;) {
+      try {
+        const { url } = await withCheckoutTimeout(startProCheckout({ data: { method: "CARD" } }));
+        // durations only; same tab (no pop-up), as soon as the URL is known
+        console.info("[billing] checkout ready", Math.round(performance.now() - clicked), "ms");
+        window.location.assign(url);
+        return;
+      } catch (error) {
+        // a previous attempt still holds the reservation: wait and try again (same click)
+        if (mounted.current && shouldRetryBusyCheckout(error, performance.now() - clicked)) {
+          setBusyWaiting(true);
+          await new Promise((resolve) => setTimeout(resolve, CHECKOUT_BUSY_RETRY_MS));
+          if (mounted.current) continue;
+        }
+        console.info(
+          "[billing] checkout failed after",
+          Math.round(performance.now() - clicked),
+          "ms",
+        );
+        if (!mounted.current) return;
+        setBusyWaiting(false);
+        setErrorKey(checkoutErrorKey(error));
+        setPending(false);
+        starting.current = false;
+        return;
+      }
     }
   };
 
@@ -396,6 +418,11 @@ export function ProCheckoutPage(
             </div>
           )}
 
+          {busyWaiting && pending && (
+            <p role="status" className="mt-4 text-muted-foreground" data-testid="checkout-busy">
+              {t("billingCheckout.errors.inProgressWaiting")}
+            </p>
+          )}
           {errorKey && (
             <p role="alert" className="mt-4 text-destructive">
               {t(errorKey)}
