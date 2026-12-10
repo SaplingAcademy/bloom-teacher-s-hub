@@ -13,7 +13,7 @@ describe("top navigation (mega menu groups)", () => {
     expect(getNavGroups().map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
       ["management", ["today", "calendar", "students", "leads"]],
       ["business", ["finance", "growth", "workspaceHub"]],
-      ["resources", ["resources", "community", "academy", "marketplace"]],
+      ["resources", ["resources", "games", "community", "academy", "marketplace"]],
     ]);
   });
 
@@ -50,7 +50,7 @@ describe("top navigation (mega menu groups)", () => {
     expect(ids({ studentPortal: true })).toEqual([
       ["management", ["today", "calendar", "students", "leads"]],
       ["business", ["finance", "growth", "workspaceHub", "studentPortal"]],
-      ["resources", ["resources", "community", "academy", "marketplace"]],
+      ["resources", ["resources", "games", "community", "academy", "marketplace"]],
     ]);
     expect(navSections.flatMap((s) => s.items).map((i) => i.id)).not.toContain("studentPortal");
     expect(studentPortalNavItem.to).toBe("/portal-aluno");
