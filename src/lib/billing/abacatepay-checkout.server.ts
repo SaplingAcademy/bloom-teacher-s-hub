@@ -47,6 +47,7 @@ type Env = Record<string, string | undefined>;
 
 export type CheckoutErrorCode =
   | "CHECKOUT_AUTH_REQUIRED"
+  | "CHECKOUT_AUTH_UNAVAILABLE"
   | "CHECKOUT_UNAVAILABLE"
   | "CHECKOUT_INVALID_METHOD"
   | "CHECKOUT_ALREADY_PRO"
@@ -489,6 +490,10 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       client.auth.getUser(bearer),
       guess ? isSuperAdmin(guess) : Promise.resolve(null),
     ]);
+    // A temporary Auth failure (network, 5xx, 429) is not an expired session: the teacher is told
+    // to retry (the page retries by itself) instead of being sent back to sign in.
+    if (user.error && isTemporaryAuthFailure(user.error))
+      throw new CheckoutError("CHECKOUT_AUTH_UNAVAILABLE");
     if (user.error || !user.data.user) return null;
     const userId = user.data.user.id;
     const role = guess === userId && guessedRole ? guessedRole : await isSuperAdmin(userId);
@@ -717,6 +722,18 @@ export async function deleteCheckoutAtProvider(
  * The same POST /subscriptions/cancel used by the teacher cancellation, reused by the account
  * deletion (src/lib/account/account-deletion.server.ts); no rule of its own.
  */
+/**
+ * Whether a Supabase Auth error means "try again" rather than "sign in again": no HTTP answer
+ * (network/timeout: status 0 or missing, AuthRetryableFetchError), rate limit (429) or a server
+ * error (5xx). Invalid or expired tokens (400/401/403/404/422) stay "sign in again". Pure.
+ */
+export function isTemporaryAuthFailure(error: { status?: number; name?: string } | null): boolean {
+  if (!error) return false;
+  if (error.name === "AuthRetryableFetchError") return true;
+  const status = typeof error.status === "number" ? error.status : 0;
+  return status === 0 || status === 429 || status >= 500;
+}
+
 /** Default identification (getUser ∥ has_role); exported for tests. */
 export const identifyFromBearer: CheckoutDeps["identify"] = (bearer, config) =>
   defaultDeps.identify(bearer, config);
@@ -884,7 +901,12 @@ export async function getBillingOverview(
   try {
     identity = await identifyTeacher(authorization, deps);
   } catch (error) {
-    if (error instanceof CheckoutError && error.code !== "CHECKOUT_AUTH_REQUIRED")
+    // temporary Auth failure: an error the page retries, never "not available for your account"
+    if (
+      error instanceof CheckoutError &&
+      error.code !== "CHECKOUT_AUTH_REQUIRED" &&
+      error.code !== "CHECKOUT_AUTH_UNAVAILABLE"
+    )
       return unavailable;
     throw error;
   }

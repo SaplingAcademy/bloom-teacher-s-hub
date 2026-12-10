@@ -79,6 +79,25 @@ http.createServer(async (req, res) => {
     return send(res, 200, { data: { id: sub.id, checkoutId: sub.checkoutId, status: sub.status, currentPeriodStart: sub.periodStart,
       currentPeriodEnd: sub.periodEnd, nextChargeAt: sub.nextChargeAt, trialEndsAt: sub.trialEndsAt }, error: null });
   }
+  // leituras usadas pela exclusão de conta / conciliação, e a exclusão de checkout documentada
+  if (url.pathname === "/v2/subscriptions/checkouts/get") {
+    const ck = checkouts.get(url.searchParams.get("id"));
+    if (!ck || ck.deleted) return send(res, 404, { error: "Billing not found", data: null });
+    return send(res, 200, { data: { id: ck.id, status: ck.status, devMode: DEV_MODE, url: ck.url, amount: PRICE[ck.method], paidAmount: ck.status === "PAID" ? PRICE[ck.method] : 0 }, error: null });
+  }
+  if (url.pathname === "/v2/subscriptions/list") {
+    const id = url.searchParams.get("checkoutId");
+    const list = [...subs.values()].filter((x) => x.checkoutId === id).map((x) => ({ id: x.id, checkoutId: x.checkoutId, status: x.status, devMode: DEV_MODE, canceledAt: x.status === "CANCELLED" ? new Date().toISOString() : null }));
+    return send(res, 200, { data: list, error: null });
+  }
+  if (url.pathname === "/v2/subscriptions/checkouts/delete" && req.method === "POST") {
+    counters.checkout_delete = (counters.checkout_delete ?? 0) + 1;
+    const ck = checkouts.get(url.searchParams.get("id"));
+    if (faults.deleteStatus) return send(res, faults.deleteStatus, { error: "Failed to delete billing", data: null });
+    if (!ck || ck.deleted || ck.status === "PAID") return send(res, 400, { error: "Failed to delete billing", data: null });
+    ck.deleted = true;
+    return send(res, 200, { data: { id: ck.id, status: ck.status }, error: null });
+  }
   if (url.pathname === "/v2/subscriptions/cancel" && req.method === "POST") {
     counters.cancel++;
     const body = await readJson(req);
@@ -88,14 +107,19 @@ http.createServer(async (req, res) => {
   }
   // ---- Controle do teste (não existe na AbacatePay)
   if (url.pathname === "/_sim/faults") { faults = { ...faults, ...(await readJson(req)) }; return send(res, 200, faults); }
-  if (url.pathname === "/_sim/reset-faults") { faults = { createLatencyMs: 0, createStatus: null, createErrorRate: 0, getLatencyMs: 0, getStatus: null, getErrorRate: 0, cancelStatus: null }; return send(res, 200, faults); }
+  if (url.pathname === "/_sim/reset-faults") { faults = { createLatencyMs: 0, createStatus: null, createErrorRate: 0, getLatencyMs: 0, getStatus: null, getErrorRate: 0, cancelStatus: null, deleteStatus: null }; return send(res, 200, faults); }
   if (url.pathname === "/_sim/stats") return send(res, 200, { ...counters, checkouts: checkouts.size, subscriptions: subs.size });
+  if (url.pathname === "/_sim/set-checkout" && req.method === "POST") {
+    const b = await readJson(req); const ck = checkouts.get(b.id);
+    if (!ck) return send(res, 404, {}); ck.status = b.status; return send(res, 200, ck);
+  }
   if (url.pathname === "/_sim/checkout") { const ck = checkouts.get(url.searchParams.get("id")); return send(res, ck ? 200 : 404, ck ?? {}); }
   // "Professor cadastra o cartão": cria a assinatura com trial de 4 dias e entrega subscription.trial_started.
   if (url.pathname === "/_sim/complete" && req.method === "POST") {
     const body = await readJson(req);
     const ck = checkouts.get(body.checkoutId);
     if (!ck) return send(res, 404, { error: "checkout not found" });
+    if (ck.deleted) return send(res, 410, { error: "checkout deleted: link no longer accepts payment" });
     let sub = [...subs.values()].find((s) => s.checkoutId === ck.id);
     if (!sub) {
       const now = Date.now();

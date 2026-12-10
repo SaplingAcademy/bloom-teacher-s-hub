@@ -29,6 +29,8 @@ const { exportTablePage, exportFileList, exportFileUrls } = await import(
   "../../src/lib/account/data-export.server"
 );
 
+const { deleteMyAccount } = await import("../../src/lib/account/account-deletion.server");
+
 const json = (res: http.ServerResponse, status: number, body: unknown, extra: Record<string, string> = {}) => {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...extra });
   res.end(JSON.stringify(body));
@@ -76,6 +78,14 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
         return json(res, 200, { result }, timing ? { "X-Timings": timing } : {});
       } catch (e) {
         return json(res, 500, { error: code(e, "CHECKOUT_PROVIDER_ERROR") }, timing ? { "X-Timings": timing } : {});
+      }
+    }
+    if (path === "/_fn/deleteMyAccount") {
+      const input = JSON.parse(body.toString() || "{}");
+      try {
+        return json(res, 200, { result: await deleteMyAccount(auth, input.confirmation) });
+      } catch (e) {
+        return json(res, 500, { error: code(e, "ACCOUNT_DELETION_FAILED") });
       }
     }
     if (path === "/_fn/exportMyDataPage") {

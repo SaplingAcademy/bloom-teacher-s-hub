@@ -74,7 +74,8 @@ describe("LandingTimeHero", () => {
     expect(host.querySelector("h1 + p")!.textContent).toBe("A Bloom organiza o resto: agenda, alunos, financeiro e progresso em um só lugar, para professores de qualquer disciplina.");
     expect(host.querySelectorAll("button[aria-pressed]")).toHaveLength(8);
     const primary = [...host.querySelectorAll("a")].find((a) => a.textContent === "Organizar minha rotina")!;
-    expect(primary.getAttribute("href")).toBe("/auth");
+    // "Começar" shows the plans first (plan → account → terms → onboarding → checkout)
+    expect(primary.getAttribute("href")).toBe("#planos");
     const secondary = [...host.querySelectorAll("a")].find((a) => a.textContent!.startsWith("Ver como funciona"))!;
     expect(secondary.getAttribute("href")).toBe("#recursos");
   });

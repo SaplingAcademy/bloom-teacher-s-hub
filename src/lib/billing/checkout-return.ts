@@ -41,6 +41,7 @@ export function resolveCheckoutReturnState(
 
 const CHECKOUT_ERROR_KEYS: Record<string, string> = {
   CHECKOUT_AUTH_REQUIRED: "billingCheckout.errors.auth",
+  CHECKOUT_AUTH_UNAVAILABLE: "billingCheckout.errors.authUnavailable",
   CHECKOUT_UNAVAILABLE: "billingCheckout.errors.unavailable",
   CHECKOUT_ALREADY_PRO: "billingCheckout.errors.alreadyPro",
   CHECKOUT_ALREADY_SUBSCRIBED: "billingCheckout.errors.alreadySubscribed",
@@ -67,14 +68,29 @@ export const CHECKOUT_CLIENT_TIMEOUT_MS = 25_000;
 export const CHECKOUT_BUSY_RETRY_MS = 5_000;
 export const CHECKOUT_BUSY_MAX_WAIT_MS = 60_000;
 
-/** Whether a failed attempt should be retried automatically (busy and still inside the window). */
-export function shouldRetryBusyCheckout(error: unknown, elapsedMs: number): boolean {
-  return (
-    error instanceof Error &&
-    error.message === "CHECKOUT_IN_PROGRESS" &&
-    elapsedMs + CHECKOUT_BUSY_RETRY_MS <= CHECKOUT_BUSY_MAX_WAIT_MS
-  );
+/**
+ * Errors the page retries by itself after the click, every CHECKOUT_BUSY_RETRY_MS up to
+ * CHECKOUT_BUSY_MAX_WAIT_MS. Both are safe to repeat: CHECKOUT_IN_PROGRESS only ever reuses the
+ * registered checkout or creates one, and CHECKOUT_AUTH_UNAVAILABLE (temporary Supabase Auth
+ * failure or 429) happens before anything is claimed or created. Value = the status message key.
+ */
+const AUTO_RETRY_WAITING_KEYS: Record<string, string> = {
+  CHECKOUT_IN_PROGRESS: "billingCheckout.errors.inProgressWaiting",
+  CHECKOUT_AUTH_UNAVAILABLE: "billingCheckout.errors.authUnavailableWaiting",
+};
+
+/** Status message key while an automatic retry is pending, or null when it must not be retried. */
+export function autoRetryWaitingKey(error: unknown, elapsedMs: number): string | null {
+  if (!(error instanceof Error)) return null;
+  const key = AUTO_RETRY_WAITING_KEYS[error.message];
+  return key && elapsedMs + CHECKOUT_BUSY_RETRY_MS <= CHECKOUT_BUSY_MAX_WAIT_MS ? key : null;
 }
+
+/** Whether a failed attempt should be retried automatically (busy or Auth temporarily down). */
+export function shouldRetryBusyCheckout(error: unknown, elapsedMs: number): boolean {
+  return autoRetryWaitingKey(error, elapsedMs) !== null;
+}
+
 export function withCheckoutTimeout<T>(
   promise: Promise<T>,
   ms: number = CHECKOUT_CLIENT_TIMEOUT_MS,

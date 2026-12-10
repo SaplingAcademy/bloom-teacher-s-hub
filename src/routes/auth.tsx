@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
 import { useLanguage } from "@/hooks/use-language";
-import { t as i18nT } from "@/lib/i18n";
+import { languageToLocale, t as i18nT } from "@/lib/i18n";
 import { Mail, Lock, User, ArrowRight, ShieldCheck, Check, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -14,7 +14,9 @@ import { BloomMark } from "@/components/bloom/Logo";
 
 import { z } from "zod";
 import { onboardingGate, postLoginDestination } from "@/lib/onboarding-status";
-import { rememberReturnTo } from "@/lib/post-auth-redirect";
+import { peekReturnTo, rememberReturnTo } from "@/lib/post-auth-redirect";
+import { chosenPlan, type PlanOption } from "@/lib/billing/plan-choice";
+import { formatPriceCents } from "@/lib/billing/checkout-return";
 import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey, oauthRedirectUrl } from "@/lib/oauth-callback";
 import { clearInitialPasswordLink, initialPasswordLink, isExpiredLinkError, type PasswordLinkType } from "@/lib/auth-link";
 import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
@@ -270,8 +272,12 @@ function AuthPage() {
 
   // Kept on the device (allowlisted path only) so it survives Google sign-in and e-mail confirmation;
   // the app layout resumes it once the teacher is signed in and past onboarding.
+  // The plan picked on the landing page (read back from the same allowlisted destination), shown as
+  // a reminder only: nothing here creates a checkout or grants access. Client-only (no SSR mismatch).
+  const [pickedPlan, setPickedPlan] = useState<PlanOption | null>(null);
   useEffect(() => {
     if (urlNext) rememberReturnTo(urlNext);
+    setPickedPlan(chosenPlan(peekReturnTo()));
   }, [urlNext]);
   const callbackProcessedRef = useRef<boolean>(false);
 
@@ -785,6 +791,7 @@ function AuthPage() {
     }
   }, [user, authLoading, view, gate, navigate]);
 
+  const submittingRef = useRef(false);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (view === "set_password") {
@@ -805,6 +812,10 @@ function AuthPage() {
       }
     }
 
+    // Synchronous guard: a double click / double Enter before React re-renders never sends a second
+    // sign-up, sign-in or recovery (each would spend Auth/e-mail quota and a Turnstile token).
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setLoading(true);
 
     try {
@@ -874,6 +885,7 @@ function AuthPage() {
     } finally {
       // Tokens are single-use: always start a fresh challenge for the next attempt.
       turnstile.reset();
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -1058,6 +1070,22 @@ function AuthPage() {
               {view === "link_error" && tr("passwordSetup.linkErrorSubtitle")}
             </p>}
           </div>
+
+          {pickedPlan && (view === "signin" || view === "signup") && (
+            <div
+              data-testid="auth-picked-plan"
+              className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-3 text-left text-sm"
+            >
+              <p className="font-semibold text-foreground">
+                {tr(pickedPlan.method === "PIX" ? "planChoice.pickedPix" : "planChoice.picked")
+                  .replace("{days}", String(pickedPlan.trialDays))
+                  .replace("{price}", formatPriceCents(pickedPlan.priceCents, languageToLocale(lang)))}
+              </p>
+              {view === "signup" && (
+                <p className="mt-1 text-muted-foreground">{tr("planChoice.googleHint")}</p>
+              )}
+            </div>
+          )}
 
           {/* Google Sign In Option */}
           {(view === "signin" || view === "signup") && (
