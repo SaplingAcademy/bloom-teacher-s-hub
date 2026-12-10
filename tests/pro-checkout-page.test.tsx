@@ -109,4 +109,55 @@ describe("/assinatura — Bloom Signature with real data", () => {
     b = await render({ subscription: null, checkout: closed });
     expect(b.querySelector("[data-testid=signature-brand]")).toBeNull();
   });
+
+  it("responds at once, blocks repeated clicks and lets the teacher retry after a failure", async () => {
+    let resolve!: (v: { url: string }) => void;
+    start.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    start.mockRejectedValueOnce(new Error("CHECKOUT_PROVIDER_ERROR"));
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", {
+      value: { ...window.location, assign },
+      configurable: true,
+    });
+    const b = await render({
+      subscription: null,
+      checkout: { available: true, method: "CARD", priceCents: 8900, trialDays: 4 },
+    });
+    const cta = () =>
+      [...b.querySelectorAll("button")].find((x) => x.getAttribute("aria-busy") !== null)!;
+    await act(async () => {
+      cta().click();
+      cta().click(); // same tick, before React re-renders
+    });
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(b.textContent).toContain("billingCheckout.preparing");
+    expect(cta().disabled).toBe(true);
+    expect(cta().getAttribute("aria-busy")).toBe("true");
+    await act(async () => cta().click());
+    expect(start).toHaveBeenCalledTimes(1);
+    await act(async () => resolve({ url: "https://pay.example/y" }));
+    expect(assign).toHaveBeenCalledWith("https://pay.example/y");
+  });
+
+  it("shows a clear error and re-enables the button when the checkout cannot be created", async () => {
+    start.mockRejectedValueOnce(new Error("CHECKOUT_PROVIDER_ERROR"));
+    start.mockResolvedValueOnce({ url: "https://pay.example/z" });
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", {
+      value: { ...window.location, assign },
+      configurable: true,
+    });
+    const b = await render({
+      subscription: null,
+      checkout: { available: true, method: "CARD", priceCents: 8900, trialDays: 4 },
+    });
+    const cta = () =>
+      [...b.querySelectorAll("button")].find((x) => x.getAttribute("aria-busy") !== null)!;
+    await act(async () => cta().click());
+    expect(b.textContent).toContain("billingCheckout.errors.generic");
+    expect(cta().disabled).toBe(false);
+    await act(async () => cta().click());
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(assign).toHaveBeenCalledWith("https://pay.example/z");
+  });
 });
