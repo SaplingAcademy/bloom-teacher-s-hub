@@ -54,6 +54,9 @@ const CHECKOUT_ERROR_KEYS: Record<string, string> = {
   CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED: "billingCheckout.errors.legalRequired",
   CANCEL_NOT_ALLOWED: "billingCheckout.errors.cancelNotAllowed",
   CANCEL_PROVIDER_ERROR: "billingCheckout.errors.cancelFailed",
+  SWITCH_UNAVAILABLE: "billingSwitch.errors.SWITCH_UNAVAILABLE",
+  SWITCH_NOT_ELIGIBLE: "billingSwitch.errors.SWITCH_NOT_ELIGIBLE",
+  SWITCH_TOO_LATE: "billingSwitch.errors.SWITCH_TOO_LATE",
 };
 
 /** Server errors arrive as stable codes; anything else becomes a generic message. */

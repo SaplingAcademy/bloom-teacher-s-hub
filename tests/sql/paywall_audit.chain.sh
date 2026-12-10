@@ -30,4 +30,5 @@ CHAIN=(
   "$M/20261218120000_new_account_paywall_manual.sql"
   "$M/20261219120000_interactive_games_manual.sql"
   "$M/20261220120000_interactive_games_crossword_islands_manual.sql"
+  "$M/20261222120000_billing_pix_switch_manual.sql"
 )

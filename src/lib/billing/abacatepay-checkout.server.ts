@@ -28,6 +28,12 @@
  *   trusts the browser. Accounts the database exempts (created before legal_settings.required_since,
  *   students) pass; without the legal migration nothing is required (same rule as the app); any
  *   other read failure refuses the checkout (fail closed).
+ * - Card → Pix Automático switch during the card trial (startPixSwitch), off unless
+ *   BILLING_PIX_SWITCH_ENABLED=true (and the checkout gate above): AbacatePay has no API to change
+ *   the method, so a NEW Pix subscription is created (no trial: authorizing pays the first cycle)
+ *   while the card trial stays untouched. public.billing_claim_method_switch only allows it for an
+ *   unpaid card trial more than 24 h before the first charge; the card is cancelled only after the
+ *   verified webhook confirms the first Pix payment (see payment-switch.ts and the migration).
  * - Secrets are never logged or returned; errors carry stable codes only.
  */
 import { createClient } from "@supabase/supabase-js";
@@ -42,6 +48,7 @@ import {
 } from "./pro-plan";
 import { normalizeSupabaseUrl, readPublicSupabaseEnv } from "../supabase-public-env";
 import { LEGAL_DOCUMENTS_APPROVED } from "../legal/status";
+import { pixSwitchView, type PixSwitchView } from "./payment-switch";
 
 type Env = Record<string, string | undefined>;
 
@@ -58,7 +65,10 @@ export type CheckoutErrorCode =
   | "CHECKOUT_REGISTER_FAILED"
   | "CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED"
   | "CANCEL_NOT_ALLOWED"
-  | "CANCEL_PROVIDER_ERROR";
+  | "CANCEL_PROVIDER_ERROR"
+  | "SWITCH_UNAVAILABLE"
+  | "SWITCH_NOT_ELIGIBLE"
+  | "SWITCH_TOO_LATE";
 
 export class CheckoutError extends Error {
   constructor(public readonly code: CheckoutErrorCode) {
@@ -80,6 +90,8 @@ export interface CheckoutConfig {
   serviceRoleKey: string;
   testerIds: ReadonlySet<string>;
   appUrl: string | null;
+  /** BILLING_PIX_SWITCH_ENABLED=true: card → Pix Automático switch during the trial. */
+  pixSwitchEnabled?: boolean;
 }
 
 export type CheckoutConfigResult =
@@ -167,6 +179,7 @@ export function readCheckoutConfig(env: Env = process.env): CheckoutConfigResult
       serviceRoleKey,
       testerIds,
       appUrl,
+      pixSwitchEnabled: env.BILLING_PIX_SWITCH_ENABLED === "true",
     },
   };
 }
@@ -185,9 +198,11 @@ export function buildSubscriptionCheckoutRequest(input: {
   appUrl: string;
   now: Date;
   withTrial?: boolean;
+  /** Pix checkout that replaces the card trial (never with a trial). */
+  methodSwitch?: boolean;
 }) {
   const bucket = Math.floor(input.now.getTime() / CHECKOUT_REUSE_WINDOW_MS);
-  const kind = `${input.method.toLowerCase()}${input.withTrial ? "-trial" : ""}`;
+  const kind = `${input.method.toLowerCase()}${input.withTrial ? "-trial" : ""}${input.methodSwitch ? "-switch" : ""}`;
   return {
     items: [{ id: input.productId, quantity: 1 }],
     methods: [input.method],
@@ -199,6 +214,7 @@ export function buildSubscriptionCheckoutRequest(input: {
       bloom_plan: "pro",
       bloom_method: input.method,
       bloom_trial: Boolean(input.withTrial),
+      ...(input.methodSwitch ? { bloom_switch: true } : {}),
     },
     // retries apply to card only (Pix Automático ignores retryPolicy)
     ...(input.method === "CARD" ? { retryPolicy: { maxRetry: 3, retryEvery: 1 } } : {}),
@@ -243,6 +259,42 @@ export function parseCheckoutClaim(data: unknown): CheckoutClaim {
   if (d.action === "busy") return { action: "busy" };
   if (d.action === "already_subscribed") return { action: "already_subscribed" };
   throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+}
+
+/** Decision of public.billing_claim_method_switch. */
+export type SwitchClaim =
+  | { action: "create"; lease: string; fromSubscriptionId: string }
+  | { action: "reuse"; checkoutId: string; url: string }
+  | { action: "busy" }
+  | { action: "not_eligible"; reason: "too_late" | "no_card_trial" | "other_subscription" }
+  | { action: "legacy" };
+
+export function parseSwitchClaim(data: unknown): SwitchClaim {
+  const d = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+  if (
+    d.action === "create" &&
+    typeof d.lease === "string" &&
+    UUID.test(d.lease) &&
+    typeof d.from_subscription_id === "string" &&
+    UUID.test(d.from_subscription_id)
+  )
+    return { action: "create", lease: d.lease, fromSubscriptionId: d.from_subscription_id };
+  if (
+    d.action === "reuse" &&
+    typeof d.checkout_id === "string" &&
+    d.checkout_id.startsWith("bill_") &&
+    typeof d.url === "string" &&
+    isAbacatePayCheckoutUrl(d.url)
+  )
+    return { action: "reuse", checkoutId: d.checkout_id, url: d.url };
+  if (d.action === "busy") return { action: "busy" };
+  if (d.action === "not_eligible")
+    return {
+      action: "not_eligible",
+      reason:
+        d.reason === "too_late" || d.reason === "other_subscription" ? d.reason : "no_card_trial",
+    };
+  throw new CheckoutError("SWITCH_UNAVAILABLE");
 }
 
 const isMissingFunction = (error: { code?: string; message?: string } | null) =>
@@ -305,6 +357,8 @@ export interface CurrentSubscription {
   graceUntil: string | null;
   cancelRequestedAt: string | null;
   trialEndsAt?: string | null;
+  nextChargeAt?: string | null;
+  activatedAt?: string | null;
 }
 
 export interface SubscriptionSummary {
@@ -420,6 +474,12 @@ export interface CheckoutDeps {
     input: { teacherId: string; subscriptionId: string; requested: boolean },
     config: CheckoutConfig,
   ) => Promise<boolean>;
+  /** public.billing_claim_method_switch ("legacy" = migration 20261222120000 not applied). */
+  claimMethodSwitch: (teacherId: string, config: CheckoutConfig) => Promise<SwitchClaim>;
+  registerSwitchCheckout: (
+    input: { teacherId: string; fromSubscriptionId: string; checkout: CreatedCheckout; lease: string },
+    config: CheckoutConfig,
+  ) => Promise<void>;
   /** POST /subscriptions/cancel. `definite` = the provider refused (4xx), so nothing was cancelled. */
   cancelAtProvider: (
     providerSubscriptionId: string,
@@ -570,7 +630,7 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
     const { data, error } = await admin
       .from("billing_subscriptions")
       .select(
-        "id, provider_subscription_id, status, method, current_period_end, grace_until, cancel_requested_at, trial_ends_at",
+        "id, provider_subscription_id, status, method, current_period_end, grace_until, cancel_requested_at, trial_ends_at, next_charge_at, activated_at",
       )
       .eq("teacher_id", teacherId)
       .eq("dev_mode", config.devMode)
@@ -602,7 +662,39 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
       graceUntil: text(row.grace_until),
       cancelRequestedAt: text(row.cancel_requested_at),
       trialEndsAt: text(row.trial_ends_at),
+      nextChargeAt: text(row.next_charge_at),
+      activatedAt: text(row.activated_at),
     };
+  },
+  async claimMethodSwitch(teacherId, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const { data, error } = await admin.rpc("billing_claim_method_switch", {
+      p_teacher_id: teacherId,
+      p_dev_mode: config.devMode,
+    });
+    if (error) {
+      if (isMissingFunction(error)) return { action: "legacy" };
+      console.error("[billing] switch claim failed", error.code ?? "");
+      throw new CheckoutError("SWITCH_UNAVAILABLE");
+    }
+    return parseSwitchClaim(data);
+  },
+  async registerSwitchCheckout({ teacherId, fromSubscriptionId, checkout, lease }, config) {
+    const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
+    const { error } = await admin.rpc("billing_register_switch_checkout", {
+      p_lease: lease,
+      p_teacher_id: teacherId,
+      p_from_subscription_id: fromSubscriptionId,
+      p_checkout_id: checkout.checkoutId,
+      p_customer_id: checkout.customerId,
+      p_amount_cents: checkout.amountCents,
+      p_dev_mode: config.devMode,
+      p_checkout_url: checkout.url,
+    });
+    if (error) {
+      console.error("[billing] switch checkout registration failed", error.code ?? "");
+      throw new CheckoutError("CHECKOUT_REGISTER_FAILED");
+    }
   },
   async setCancelRequest({ teacherId, subscriptionId, requested }, config) {
     const admin = createClient(config.supabaseUrl, config.serviceRoleKey, sessionOptions);
@@ -728,6 +820,29 @@ export interface BillingOverview {
   mode: "sandbox" | "production" | null;
   subscription: SubscriptionSummary | null;
   checkout: CheckoutAvailability;
+  /** Card trial: real first-charge date and whether the switch to Pix Automático is offered. */
+  paymentSwitch: PixSwitchView & { pixPriceCents: number; cardPriceCents: number };
+}
+
+const NO_SWITCH: BillingOverview["paymentSwitch"] = {
+  status: "none",
+  firstChargeAt: null,
+  switchDeadline: null,
+  trialDay: null,
+  showChargeNotice: false,
+  pixPriceCents: BLOOM_PRO_MONTHLY_PRICE_CENTS.PIX,
+  cardPriceCents: BLOOM_PRO_MONTHLY_PRICE_CENTS.CARD,
+};
+
+function switchOverview(
+  current: CurrentSubscription | null,
+  now: Date,
+  enabled: boolean,
+): BillingOverview["paymentSwitch"] {
+  return {
+    ...NO_SWITCH,
+    ...pixSwitchView(current, now, { enabled, trialDays: BLOOM_PRO_TRIAL_DAYS }),
+  };
 }
 
 /** What the subscription page shows: the current subscription (any teacher) and the checkout gate. */
@@ -740,6 +855,7 @@ export async function getBillingOverview(
     mode: null,
     subscription: null,
     checkout: { available: false, reason: "unavailable" },
+    paymentSwitch: NO_SWITCH,
   };
   let identity: Awaited<ReturnType<typeof identifyTeacher>>;
   try {
@@ -753,19 +869,36 @@ export async function getBillingOverview(
   const mode = config.devMode ? "sandbox" : "production";
   const current = await deps.currentSubscription(teacherId, config).catch(() => null);
   const subscription = current ? summarizeSubscription(current, deps.now()) : null;
+  const allowed = checkoutAllowed(config, teacherId, isSuperAdmin);
+  const paymentSwitch = switchOverview(
+    current,
+    deps.now(),
+    allowed && config.pixSwitchEnabled === true,
+  );
 
-  if (!checkoutAllowed(config, teacherId, isSuperAdmin))
-    return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
+  if (!allowed)
+    return {
+      mode,
+      subscription,
+      checkout: { available: false, reason: "unavailable" },
+      paymentSwitch,
+    };
   try {
     await assertLegalAcceptance(teacherId, config, deps);
     await assertCanSubscribe(teacherId, config, deps);
     const trial = await deps.trialEligible(teacherId, config);
     // a first subscription always starts with the trial: without the trial product it stays closed
     if (trial && !config.trialProductId)
-      return { mode, subscription, checkout: { available: false, reason: "unavailable" } };
+      return {
+        mode,
+        subscription,
+        checkout: { available: false, reason: "unavailable" },
+        paymentSwitch,
+      };
     return {
       mode,
       subscription,
+      paymentSwitch,
       checkout: {
         available: true,
         method: NEW_SUBSCRIPTION_METHOD,
@@ -783,7 +916,16 @@ export async function getBillingOverview(
           : error.code === "CHECKOUT_LEGAL_ACCEPTANCE_REQUIRED"
             ? "legal_required"
             : "unavailable";
-    return { mode, subscription, checkout: { available: false, reason } };
+    // a legal acceptance still owed also closes the switch (no checkout of any kind)
+    return {
+      mode,
+      subscription,
+      checkout: { available: false, reason },
+      paymentSwitch:
+        reason === "legal_required" && paymentSwitch.status === "available"
+          ? { ...paymentSwitch, status: "unavailable" }
+          : paymentSwitch,
+    };
   }
 }
 
@@ -880,6 +1022,66 @@ export async function startProCheckout(
     await deps.registerCheckout({ teacherId, checkout, method, withTrial, lease }, config);
   } catch (error) {
     await release();
+    throw error;
+  }
+  return { url: checkout.url };
+}
+
+/**
+ * Card → Pix Automático during the card trial. Creates (or reuses) ONE Pix checkout without a
+ * trial; the card trial is not touched here. The verified webhook confirms the switch only after
+ * the first Pix payment and only then is the card cancelled (database + webhook handler). If the
+ * teacher never authorizes, nothing changes and the card charge stays scheduled.
+ */
+export async function startPixSwitch(
+  authorization: string | undefined,
+  requestOrigin: string | null,
+  overrides: Partial<CheckoutDeps> = {},
+): Promise<{ url: string }> {
+  const deps = resolveDeps(overrides);
+  const { config, teacherId, isSuperAdmin } = await identifyTeacher(authorization, deps);
+  if (!config.pixSwitchEnabled || !checkoutAllowed(config, teacherId, isSuperAdmin))
+    throw new CheckoutError("SWITCH_UNAVAILABLE");
+  await assertLegalAcceptance(teacherId, config, deps);
+
+  const current = await deps.currentSubscription(teacherId, config);
+  const view = pixSwitchView(current, deps.now(), {
+    enabled: true,
+    trialDays: BLOOM_PRO_TRIAL_DAYS,
+  });
+  if (view.status === "too_late") throw new CheckoutError("SWITCH_TOO_LATE");
+  if (view.status !== "available") throw new CheckoutError("SWITCH_NOT_ELIGIBLE");
+
+  const appUrl = config.appUrl ?? requestOrigin;
+  if (!appUrl) throw new CheckoutError("SWITCH_UNAVAILABLE");
+
+  // decided again in the database, under the same per-teacher lock as checkouts and webhooks
+  let claim = await deps.claimMethodSwitch(teacherId, config);
+  for (let i = 0; claim.action === "busy" && i < CHECKOUT_CLAIM_RETRIES; i++) {
+    await deps.sleep(CHECKOUT_CLAIM_RETRY_MS);
+    claim = await deps.claimMethodSwitch(teacherId, config);
+  }
+  if (claim.action === "legacy") throw new CheckoutError("SWITCH_UNAVAILABLE");
+  if (claim.action === "busy") throw new CheckoutError("CHECKOUT_IN_PROGRESS");
+  if (claim.action === "not_eligible")
+    throw new CheckoutError(claim.reason === "too_late" ? "SWITCH_TOO_LATE" : "SWITCH_NOT_ELIGIBLE");
+  if (claim.action === "reuse") return { url: claim.url };
+
+  const { lease, fromSubscriptionId } = claim;
+  const body = buildSubscriptionCheckoutRequest({
+    method: "PIX",
+    teacherId,
+    productId: config.productIds.PIX,
+    appUrl,
+    now: deps.now(),
+    methodSwitch: true,
+  });
+  let checkout: CreatedCheckout;
+  try {
+    checkout = parseCreatedCheckout(await deps.createCheckout(body, config), "PIX", config.devMode);
+    await deps.registerSwitchCheckout({ teacherId, fromSubscriptionId, checkout, lease }, config);
+  } catch (error) {
+    await deps.releaseClaim({ teacherId, lease }, config).catch(() => undefined);
     throw error;
   }
   return { url: checkout.url };

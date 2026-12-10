@@ -15,6 +15,11 @@
  *    legitimate one untouched); this handler then cancels it at AbacatePay (POST /subscriptions/cancel)
  *    and records the result. A failed cancellation answers 502 so AbacatePay redelivers and the
  *    cancellation is retried; charges on a duplicate are flagged for a manual refund, never refunded here.
+ * 7. Card → Pix Automático switch: once the database confirms it ('switch_confirmed', i.e. the first
+ *    Pix payment was confirmed while the card was still in its unpaid trial), this handler cancels
+ *    the replaced CARD subscription at AbacatePay (never the Pix one) and records the result; a
+ *    failure answers 502 so the redelivery retries. A charge on the replaced card
+ *    ('superseded_charged') is flagged for a manual refund and its cancellation retried.
  * Responses: 2xx = delivered (also duplicates and ignored events), 5xx = AbacatePay retries.
  * The success/return URL of the checkout is never treated as payment confirmation.
  */
@@ -89,6 +94,58 @@ export interface WebhookDeps {
     input: { duplicateId: string; ok: boolean; error?: string },
     config: BillingServerConfig,
   ) => Promise<void>;
+  /** Card subscription replaced by a confirmed Pix switch that still has to be cancelled. */
+  switchCancelTarget: (
+    subscriptionId: string,
+    devMode: boolean,
+    config: BillingServerConfig,
+  ) => Promise<{ switchId: string; providerSubscriptionId: string } | null>;
+  recordSwitchCancel: (
+    input: { switchId: string; ok: boolean; error?: string },
+    config: BillingServerConfig,
+  ) => Promise<void>;
+}
+
+/** Outcomes of billing_apply_event after which the replaced card must be cancelled. */
+export const SWITCH_CANCEL_OUTCOMES: ReadonlySet<string> = new Set([
+  "switch_confirmed",
+  "superseded_charged",
+]);
+
+export async function switchCancelTargetFromDb(
+  subscriptionId: string,
+  devMode: boolean,
+  config: BillingServerConfig,
+) {
+  const { data, error } = await serviceClient(config).rpc("billing_switch_cancel_target", {
+    p_provider_subscription_id: subscriptionId,
+    p_dev_mode: devMode,
+  });
+  if (error) throw new Error(`BILLING_SWITCH_TARGET_FAILED: ${error.code ?? ""}`);
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    switch_id?: unknown;
+    provider_subscription_id?: unknown;
+  } | null;
+  if (
+    !row ||
+    typeof row.switch_id !== "string" ||
+    typeof row.provider_subscription_id !== "string" ||
+    !row.provider_subscription_id
+  )
+    return null;
+  return { switchId: row.switch_id, providerSubscriptionId: row.provider_subscription_id };
+}
+
+export async function recordSwitchCancelInDb(
+  input: { switchId: string; ok: boolean; error?: string },
+  config: BillingServerConfig,
+) {
+  const { error } = await serviceClient(config).rpc("billing_switch_record_cancel", {
+    p_switch_id: input.switchId,
+    p_ok: input.ok,
+    p_error: input.error ?? null,
+  });
+  if (error) throw new Error(`BILLING_SWITCH_RECORD_FAILED: ${error.code ?? ""}`);
 }
 
 /** Outcomes of billing_apply_event that concern a second (duplicate) subscription. */
@@ -209,6 +266,8 @@ export async function handleAbacatePayWebhook(
     duplicateCancelTarget: overrides.duplicateCancelTarget ?? duplicateCancelTargetFromDb,
     cancelDuplicate: overrides.cancelDuplicate ?? cancelDuplicateAtProvider,
     recordDuplicateCancel: overrides.recordDuplicateCancel ?? recordDuplicateCancelInDb,
+    switchCancelTarget: overrides.switchCancelTarget ?? switchCancelTargetFromDb,
+    recordSwitchCancel: overrides.recordSwitchCancel ?? recordSwitchCancelInDb,
   };
   const { config } = deps;
   if (!config) return json(503, { error: "billing_not_configured" });
@@ -271,6 +330,12 @@ export async function handleAbacatePayWebhook(
       // a definite duplicate that could not be cancelled: 5xx so AbacatePay redelivers (retry)
       if (!cancelled && isDuplicate) return json(502, { error: "duplicate_cancel_failed" });
     }
+    // confirmed card → Pix switch (or a redelivery of it): cancel the replaced card at AbacatePay
+    const isSwitch = SWITCH_CANCEL_OUTCOMES.has(outcome);
+    if (event.subscriptionId && (isSwitch || outcome === "duplicate")) {
+      const cancelled = await cancelReplacedCard(event.subscriptionId, event.devMode, deps, config);
+      if (!cancelled && isSwitch) return json(502, { error: "switch_cancel_failed" });
+    }
     return json(200, { received: true, outcome });
   } catch (error) {
     console.error("[billing] could not apply event", event.eventId, error);
@@ -303,5 +368,34 @@ export async function cancelDuplicateSubscription(
     console.error("[billing] duplicate cancel not recorded", target.duplicateId, error);
   }
   if (!result.ok) console.error("[billing] duplicate cancel failed", subscriptionId, result.error);
+  return result.ok;
+}
+
+/** true = nothing left to cancel (done now, earlier, or no confirmed switch); false = retry later. */
+export async function cancelReplacedCard(
+  subscriptionId: string,
+  devMode: boolean,
+  deps: Pick<WebhookDeps, "switchCancelTarget" | "cancelDuplicate" | "recordSwitchCancel">,
+  config: BillingServerConfig,
+): Promise<boolean> {
+  let target: Awaited<ReturnType<WebhookDeps["switchCancelTarget"]>>;
+  try {
+    target = await deps.switchCancelTarget(subscriptionId, devMode, config);
+  } catch (error) {
+    console.error("[billing] switch lookup failed", subscriptionId, error);
+    return false;
+  }
+  if (!target) return true;
+  // same POST /subscriptions/cancel as the duplicates ("not active" = already cancelled)
+  const result = await deps.cancelDuplicate(target.providerSubscriptionId, config);
+  try {
+    await deps.recordSwitchCancel(
+      { switchId: target.switchId, ok: result.ok, error: result.error },
+      config,
+    );
+  } catch (error) {
+    console.error("[billing] switch cancel not recorded", target.switchId, error);
+  }
+  if (!result.ok) console.error("[billing] switch card cancel failed", subscriptionId, result.error);
   return result.ok;
 }

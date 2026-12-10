@@ -55,3 +55,20 @@ export const startProCheckout = createServerFn({ method: "POST" })
       throw new Error(error instanceof CheckoutError ? error.code : "CHECKOUT_PROVIDER_ERROR");
     }
   });
+
+/**
+ * Card → Pix Automático during the card trial: creates (or reuses) the Pix checkout and returns its
+ * URL. The card trial is not touched; it is cancelled only after the verified webhook confirms the
+ * first Pix payment. Off unless BILLING_PIX_SWITCH_ENABLED=true on the server.
+ */
+export const startPixSwitch = createServerFn({ method: "POST" })
+  .middleware([billingBearer])
+  .handler(async () => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { startPixSwitch: start, CheckoutError } = await import("./abacatepay-checkout.server");
+    try {
+      return await start(getRequestHeader("Authorization"), getRequestUrl().origin);
+    } catch (error) {
+      throw new Error(error instanceof CheckoutError ? error.code : "CHECKOUT_PROVIDER_ERROR");
+    }
+  });
