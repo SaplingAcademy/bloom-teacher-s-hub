@@ -13,6 +13,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { BloomMark } from "@/components/bloom/Logo";
+import { PaymentSwitchSection } from "@/components/bloom/billing/PaymentSwitchSection";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { languageToLocale } from "@/lib/i18n";
@@ -198,6 +199,9 @@ export function ProCheckoutPage(
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+      )}
+      {overview.data?.paymentSwitch && (
+        <PaymentSwitchSection paymentSwitch={overview.data.paymentSwitch} />
       )}
     </div>
   );

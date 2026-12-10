@@ -46,6 +46,7 @@ export const EXPORT_TABLES: ExportTable[] = [
   T("perfil", "onboarding"),
   T("perfil", "teacher_subscriptions"),
   T("perfil", "billing_subscriptions"),
+  T("perfil", "teacher_payment_preferences"),
   T("perfil", "teacher_time_off"),
   T("perfil", "business_goals"),
   T("perfil", "legal_acceptances", "user_id"),

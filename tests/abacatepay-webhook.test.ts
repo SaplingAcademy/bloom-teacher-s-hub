@@ -213,6 +213,10 @@ describe("handleAbacatePayWebhook", () => {
     ),
     cancelDuplicate: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
     recordDuplicateCancel: vi.fn(async () => undefined),
+    switchCancelTarget: vi.fn(
+      async (): Promise<{ switchId: string; providerSubscriptionId: string } | null> => null,
+    ),
+    recordSwitchCancel: vi.fn(async () => undefined),
   });
 
   it("stays off (503) without configuration", async () => {
@@ -447,6 +451,71 @@ describe("handleAbacatePayWebhook", () => {
         (await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d)).status,
       ).toBe(200);
       expect(d.cancelDuplicate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("card → Pix Automático switch", () => {
+    const PIX = "subs_PixAutomatico00000000001";
+    const CARD = "subs_CartaoTeste0000000000001";
+    const target = { switchId: "11111111-1111-4111-8111-111111111111", providerSubscriptionId: CARD };
+
+    it("confirmed switch: cancels the replaced CARD (never the Pix) and records it", async () => {
+      const d = deps("switch_confirmed");
+      d.switchCancelTarget.mockResolvedValue(target);
+      const event = asTestMode(events.completed_pix);
+      (event.data as { subscription: { id: string } }).subscription.id = PIX;
+      const res = await handleAbacatePayWebhook(delivery(event), d);
+      expect(res.status).toBe(200);
+      expect(d.switchCancelTarget).toHaveBeenCalledWith(PIX, true, config);
+      expect(d.cancelDuplicate).toHaveBeenCalledWith(CARD, config);
+      expect(d.cancelDuplicate).not.toHaveBeenCalledWith(PIX, config);
+      expect(d.recordSwitchCancel).toHaveBeenCalledWith(
+        { switchId: target.switchId, ok: true, error: undefined },
+        config,
+      );
+    });
+
+    it("card cancellation failed: 502 so AbacatePay redelivers (retry), failure recorded", async () => {
+      const d = deps("switch_confirmed");
+      d.switchCancelTarget.mockResolvedValue(target);
+      d.cancelDuplicate.mockResolvedValue({ ok: false, error: "http_500" });
+      const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+      expect(res.status).toBe(502);
+      expect(d.recordSwitchCancel).toHaveBeenCalledWith(
+        { switchId: target.switchId, ok: false, error: "http_500" },
+        config,
+      );
+    });
+
+    it("redelivery after the card was cancelled: nothing left to cancel, 200", async () => {
+      const d = deps("duplicate");
+      const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+      expect(res.status).toBe(200);
+      expect(d.cancelDuplicate).not.toHaveBeenCalled();
+    });
+
+    it("charge on the replaced card: cancellation retried, never refunded here", async () => {
+      const d = deps("superseded_charged");
+      d.switchCancelTarget.mockResolvedValue(target);
+      const res = await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+      expect(res.status).toBe(200);
+      expect(d.cancelDuplicate).toHaveBeenCalledWith(CARD, config);
+    });
+
+    it("lookup unavailable on a redelivery (migration not applied): still 200", async () => {
+      const d = deps("duplicate");
+      d.switchCancelTarget.mockRejectedValue(new Error("function missing"));
+      expect(
+        (await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d)).status,
+      ).toBe(200);
+    });
+
+    it("normal events never look for a switch", async () => {
+      for (const outcome of ["activated", "renewed", "cancelled", "trial_started", "duplicate_subscription"]) {
+        const d = deps(outcome);
+        await handleAbacatePayWebhook(delivery(asTestMode(events.completed_pix)), d);
+        expect(d.switchCancelTarget).not.toHaveBeenCalled();
+      }
     });
   });
 });
