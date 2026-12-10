@@ -43,6 +43,16 @@ describe("/assinatura — Bloom Signature with real data", () => {
     expect(b.querySelector("img[data-bloom-pro-art]")?.getAttribute("src")).toBe(BLOOM_PRO_ART);
   });
 
+  it("shows the owner's arch pattern as delivered, decorative only", async () => {
+    const { SIGNATURE_PATTERN } = await import("@/components/bloom/billing/SignatureAccents");
+    const hash = createHash("sha256").update(readFileSync(`public${SIGNATURE_PATTERN}`)).digest("hex");
+    expect(hash).toBe("294bc3453b3860f709c0897b7507861d59c4340b4549edf2c3c75ead00072b60");
+    const b = await render({ subscription: null, checkout: closed });
+    const img = b.querySelector("img[data-signature-pattern]");
+    expect(img?.getAttribute("src")).toBe(SIGNATURE_PATTERN);
+    expect(img?.getAttribute("alt")).toBe("");
+  });
+
   it("no subscription: trial plan with real price and the AbacatePay checkout", async () => {
     start.mockResolvedValue({ url: "https://pay.example/x" });
     const assign = vi.fn();
