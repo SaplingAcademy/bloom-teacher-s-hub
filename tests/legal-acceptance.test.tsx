@@ -13,6 +13,7 @@ import {
   rememberOAuthLegalIntent,
   takeOAuthLegalIntent,
 } from "../src/lib/legal-documents";
+import { peekReturnTo, rememberReturnTo } from "../src/lib/post-auth-redirect";
 import { TERMS_OF_USE } from "../src/lib/legal/terms-of-use";
 import { PRIVACY_POLICY } from "../src/lib/legal/privacy-policy";
 import { uiTranslations } from "../src/lib/i18n-ui";
@@ -233,6 +234,26 @@ describe("public sign-up form", () => {
     act(() => root.unmount());
     host.remove();
     vi.unstubAllEnvs();
+  });
+
+  it("login never shows the chosen plan/price, but keeps the choice saved; sign-up still shows it", async () => {
+    rememberReturnTo("/assinatura?metodo=cartao");
+    m.search = { mode: "login" };
+    try {
+      await render();
+      expect(host.textContent).toContain("É um prazer ter você aqui!");
+      expect(host.querySelector('[data-testid="auth-picked-plan"]')).toBeNull();
+      expect(host.textContent).not.toContain("Plano escolhido");
+      expect(host.textContent).not.toContain("R$");
+      expect(googleButton()).toBeTruthy();
+      expect(peekReturnTo()).toEqual({ to: "/assinatura", metodo: "cartao" });
+    } finally {
+      m.search = { mode: "signup" };
+    }
+    act(() => root.unmount());
+    host.remove();
+    await render();
+    expect(host.querySelector('[data-testid="auth-picked-plan"]')?.textContent).toContain("Plano escolhido");
   });
 
   it("keeps the sign-up-closed notice while the legal schema is not applied", async () => {
