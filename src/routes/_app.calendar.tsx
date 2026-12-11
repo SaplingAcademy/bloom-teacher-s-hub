@@ -112,6 +112,7 @@ import { CALENDAR_CARD_TWO_LINE_PX, CALENDAR_CELL_PAD_PX, CALENDAR_HOUR_ROW_PX, 
 import { useCurrentMinute } from "@/hooks/use-current-minute";
 import { CalendarNowLine } from "@/components/bloom/CalendarNowLine";
 import { useCalendarGridScroll } from "@/hooks/use-calendar-grid-scroll";
+import { useLandscapePhone } from "@/hooks/use-landscape-phone";
 import { LessonLocationLine } from "@/components/bloom/LessonLocationLine";
 import { lessonLocationView } from "@/lib/lesson-delivery";
 import { LessonStudentsSelect, LessonTagsSelect } from "@/components/bloom/LessonSchedulingSelections";
@@ -435,6 +436,36 @@ function CalendarPage() {
     ready: availabilitySnapshot?.teacherId === user?.id && availabilitySnapshot !== null && !(isLoadingEvents && events.length === 0),
     days: availability,
   });
+
+  // Phone held sideways: the calendar card (toolbar + grid) fits the visible app area and the grid
+  // scrolls inside it. Presentation only; rotating keeps every piece of state (no remount).
+  const landscapePhone = useLandscapePhone();
+  const calendarShellRef = useRef<HTMLDivElement>(null);
+  const pendingLandscapeScroll = useRef(false);
+  const [landscapeGridHeight, setLandscapeGridHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const shell = calendarShellRef.current;
+    if (!landscapePhone || !shell) { setLandscapeGridHeight(null); return; }
+    const measure = () => {
+      const area = shell.closest("main") as HTMLElement | null;
+      const toolbar = shell.querySelector<HTMLElement>("[data-calendar-toolbar]");
+      const visible = area?.clientHeight ?? window.innerHeight;
+      setLandscapeGridHeight(Math.max(180, visible - (toolbar?.offsetHeight ?? 52) - 40));
+    };
+    measure();
+    pendingLandscapeScroll.current = true;
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [landscapePhone]);
+  // Entering landscape brings the card to the top once the grid has its final height (after loading),
+  // so banners that appear while loading do not push it away again. The page above stays scrollable.
+  useEffect(() => {
+    if (!landscapePhone || isLoadingCalendar || !pendingLandscapeScroll.current) return;
+    pendingLandscapeScroll.current = false;
+    const frame = requestAnimationFrame(() => calendarShellRef.current?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [landscapePhone, isLoadingCalendar]);
+  const hourColumns = landscapePhone ? "grid-cols-[3.25rem_repeat(7,1fr)]" : "grid-cols-[5rem_repeat(7,1fr)]";
 
   useEffect(() => {
     if (eventsQuery.data) setEvents(eventsQuery.data);
@@ -1176,10 +1207,10 @@ function CalendarPage() {
       {/* MAIN CONTAINER: GRID (full width) */}
       <div className="grid gap-4">
         {/* RIGHT COLUMN: CALENDAR RENDER CONTAINER */}
-        <div className="min-w-0 self-start rounded-2xl border border-border bg-card shadow-[var(--shadow-md)] overflow-hidden" data-calendar-shell="">
+        <div ref={calendarShellRef} className={`min-w-0 self-start rounded-2xl border border-border bg-card shadow-[var(--shadow-md)] overflow-hidden ${landscapePhone ? "scroll-mt-7" : ""}`} data-calendar-shell="" data-landscape-phone={landscapePhone || undefined}>
           {/* CALENDAR TOOLBAR: institutional green bar directly above the grid, same container.
               Left: today, previous/next, period. Right: filters (popover) and Day/Week/Month. */}
-          <div data-calendar-toolbar="" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-sidebar-border bg-sidebar px-3 py-2.5 sm:px-4">
+          <div data-calendar-toolbar="" className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-sidebar-border bg-sidebar px-3 sm:px-4 ${landscapePhone ? "py-1.5" : "py-2.5"}`}>
         {/* Navigation */}
         <div className="flex min-w-0 items-center gap-2">
           <button
@@ -1317,13 +1348,14 @@ function CalendarPage() {
         </div>
         </div>
           </div>
-          <div ref={calendarScrollRef} onScroll={handleCalendarScroll} data-calendar-scroll-area="" className={viewMode === "month" ? "" : "max-h-[min(82dvh,66.25rem)] overflow-auto"}>
+          <div ref={calendarScrollRef} onScroll={handleCalendarScroll} data-calendar-scroll-area="" className={viewMode === "month" ? "" : landscapePhone ? "overflow-auto" : "max-h-[min(82dvh,66.25rem)] overflow-auto"}
+            style={viewMode !== "month" && landscapePhone && landscapeGridHeight ? { maxHeight: landscapeGridHeight } : undefined}>
           {/* WEEK VIEW (DEFAULT) */}
           {viewMode === "week" && (
             <div className="min-w-[43.75rem]">
               {/* Day column headers */}
-              <div data-calendar-grid-header="" className="sticky top-0 z-30 grid grid-cols-[5rem_repeat(7,1fr)] border-b border-border text-center bg-card">
-                <div className="p-3 text-[0.625rem] uppercase font-bold text-muted-foreground border-r border-border">
+              <div data-calendar-grid-header="" className={`sticky top-0 z-30 grid ${hourColumns} border-b border-border text-center bg-card`}>
+                <div className={`${landscapePhone ? "px-1 py-1.5" : "p-3"} text-[0.625rem] uppercase font-bold text-muted-foreground border-r border-border`}>
                   Time
                 </div>
                 {[0, 1, 2, 3, 4, 5, 6].map((idx) => {
@@ -1335,7 +1367,7 @@ function CalendarPage() {
                   return (
                     <div
                       key={idx}
-                      className={`p-3 border-r border-border/80 ${
+                      className={`${landscapePhone ? "flex items-center justify-center gap-1.5 px-1 py-1" : "p-3"} border-r border-border/80 ${
                         isToday ? "bg-primary-soft/10 text-primary" : ""
                       }`}
                     >
@@ -1343,7 +1375,7 @@ function CalendarPage() {
                         {dayShort}
                       </span>
                       <span
-                        className={`inline-block mt-0.5 text-lg font-extrabold rounded-full ${isToday ? "bg-primary text-primary-foreground h-7 w-7 flex items-center justify-center mx-auto" : ""}`}
+                        className={`inline-block font-extrabold rounded-full ${landscapePhone ? "text-base" : "mt-0.5 text-lg"} ${isToday ? `bg-primary text-primary-foreground flex items-center justify-center ${landscapePhone ? "h-7 w-7" : "h-7 w-7 mx-auto"}` : ""}`}
                       >
                         {num}
                       </span>
@@ -1358,7 +1390,7 @@ function CalendarPage() {
               ) : (
               <div className="divide-y divide-border/60">
                 {gridHours.map((hour) => (
-                  <div key={hour} className="grid grid-cols-[5rem_repeat(7,1fr)]" style={{ height: CALENDAR_HOUR_ROW_PX }}>
+                  <div key={hour} className={`grid ${hourColumns}`} style={{ height: CALENDAR_HOUR_ROW_PX }}>
                     {/* Hour cell */}
                     <div className="p-2 border-r border-border text-right text-[0.6875rem] font-semibold text-muted-foreground bg-secondary/5 shrink-0 flex justify-end items-start pt-1">
                       {hour}
@@ -1630,7 +1662,7 @@ function CalendarPage() {
       </div>
 
       <Dialog open={isScheduleChoiceOpen} onOpenChange={setIsScheduleChoiceOpen}>
-        <DialogContent className="max-w-sm p-6">
+        <DialogContent className="max-w-sm max-h-[90dvh] overflow-y-auto p-6">
           <DialogHeader>
             <DialogTitle className="font-display text-lg">{t("calendarUi.scheduleChoiceTitle")}</DialogTitle>
           </DialogHeader>
@@ -1699,7 +1731,7 @@ function CalendarPage() {
         onOpenChange={(open) => !open && setSelectedEvent(null)}
       >
         {selectedEvent && selectedEvent.eventType !== "custom" && (
-          <DialogContent closeLabel={t("calendarUi.closePanel")} className="max-w-xl rounded-2xl p-6 overflow-y-auto max-h-[85vh]">
+          <DialogContent closeLabel={t("calendarUi.closePanel")} className="max-w-xl rounded-2xl p-6 overflow-y-auto max-h-[85dvh]">
             <DialogHeader className="space-y-3 border-b border-border/60 pb-4 pr-8 text-left" data-testid="lesson-details-header">
               <DialogDescription className="sr-only">{t("calendarUi.detailsTitle")}</DialogDescription>
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -1879,7 +1911,7 @@ function CalendarPage() {
 
       {/* AVAILABILITY SETTINGS MODAL */}
       <Dialog open={isAvailOpen} onOpenChange={setIsAvailOpen}>
-        <DialogContent className="max-w-md rounded-2xl p-6">
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl p-6">
           <DialogHeader className="border-b border-border pb-3">
             <DialogTitle className="font-display text-lg font-bold text-foreground">
               {currentTranslation.workingHours}

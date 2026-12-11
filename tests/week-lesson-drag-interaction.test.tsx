@@ -194,7 +194,10 @@ describe("week drag presentation lifecycle", () => {
     cell.getBoundingClientRect = () => ({ left: 300, top: 100, width: 180, height: 64, right: 480, bottom: 164, x: 300, y: 100, toJSON: () => ({}) }) as DOMRect;
     document.elementFromPoint = vi.fn(() => cell);
 
+    const touchMove = () => { const event = new Event("touchmove", { bubbles: true, cancelable: true }); window.dispatchEvent(event); return event; };
     await act(async () => { pointer(source, "pointerdown", { pointerType: "touch" }); });
+    // Before the hold the finger still scrolls the page/grid.
+    expect(touchMove().defaultPrevented).toBe(false);
     const scrollMove = await act(async () => pointer(window, "pointermove", { pointerType: "touch", clientX: 110, clientY: 145 }));
     expect(scrollMove.defaultPrevented).toBe(false);
     await act(async () => { vi.advanceTimersByTime(WEEK_DRAG_TOUCH_HOLD_MS); });
@@ -203,6 +206,8 @@ describe("week drag presentation lifecycle", () => {
     await act(async () => { pointer(source, "pointerdown", { pointerType: "touch" }); });
     await act(async () => { vi.advanceTimersByTime(WEEK_DRAG_TOUCH_HOLD_MS); });
     expect(document.querySelector("[data-calendar-drag-preview]")).not.toBeNull();
+    // Armed: native panning is blocked so the browser does not cancel the pointer mid-drag.
+    expect(touchMove().defaultPrevented).toBe(true);
     await act(async () => { pointer(window, "pointermove", { pointerType: "touch", clientX: 310, clientY: 132 }); });
     await act(async () => { pointer(window, "pointerup", { pointerType: "touch", clientX: 310, clientY: 132 }); });
     expect(onDrop).toHaveBeenCalledTimes(1);
