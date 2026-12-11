@@ -139,3 +139,6 @@
 
 ## Large monitors
 - Large-screen scaling is centralized: from 1600px the root font-size grows gently in `src/styles.css` (`clamp(100%, …, 118.75%)`, width term capped by `200vh` so ultrawides do not blow up; nothing changes below 1600px), `APP_CONTAINER` (`AppTopNav.tsx`) widens in tiers (90 → 100/112/124rem at 1800/2400/3000px), landing bands grow to 82rem from 2400px, and card grids add a column from 1800px. Arbitrary sizes use rem (`text-[0.8125rem]`, not `text-[13px]`) so they follow the root; px only for hairlines/borders/radii/offsets. Never remove max-widths or stretch reading text to full width.
+
+## Whiteboard
+- Notas e Projetos share one whiteboard engine: post-its stay `workspace_notes` (with their links and images) and free elements go to `workspace_board_elements` via `src/lib/whiteboard/` and `useBoardElements`; details in `src/components/bloom/workspace/AGENTS.md`. New board element kinds must be added to `parseElement`, the SQL `kind` check and the export (`EXPORT_TABLES` already lists the table).

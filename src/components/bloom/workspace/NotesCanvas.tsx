@@ -34,6 +34,8 @@ interface NotesCanvasProps {
   connections?: readonly NoteConnection[];
   /** Connect mode: a click picks the target note, so dragging is paused. */
   connecting?: boolean;
+  /** Zoom of the surrounding whiteboard (1 = no zoom): pointer travel is divided by it. */
+  scale?: number;
 }
 
 /**
@@ -41,7 +43,7 @@ interface NotesCanvasProps {
  * moves; one position command (snapped to the grid, inside the board) is sent on release and shown
  * at once. Failed saves are rolled back by the notes hook, so the note returns to its saved place.
  */
-export function NotesCanvas({ notes, pending, readOnly = false, execute, label, renderNote, connections = [], connecting = false }: NotesCanvasProps) {
+export function NotesCanvas({ notes, pending, readOnly = false, execute, label, renderNote, connections = [], connecting = false, scale = 1 }: NotesCanvasProps) {
   const boardRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
   const [heights, setHeights] = useState<Record<string, number>>({});
@@ -94,17 +96,18 @@ export function NotesCanvas({ notes, pending, readOnly = false, execute, label, 
   const limitsFor = (id: string) => boardLimits(boardWidth, boardHeight, heights[id] ?? DEFAULT_NOTE_HEIGHT);
 
   // Window-level listeners read the latest render through this ref (limits, execute).
-  const live = useRef({ limitsFor, execute });
-  live.current = { limitsFor, execute };
+  const live = useRef({ limitsFor, execute, scale });
+  live.current = { limitsFor, execute, scale };
   const detach = useRef<(() => void) | null>(null);
   useEffect(() => () => detach.current?.(), []);
 
   const onPointerMove = (event: PointerEvent) => {
     const current = dragRef.current;
     if (!current || current.settling || current.pointerId !== event.pointerId) return;
-    const dx = event.clientX - current.start.x;
-    const dy = event.clientY - current.start.y;
-    if (!current.active && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    const zoom = live.current.scale > 0 ? live.current.scale : 1;
+    if (!current.active && Math.hypot(event.clientX - current.start.x, event.clientY - current.start.y) < DRAG_THRESHOLD) return;
+    const dx = (event.clientX - current.start.x) / zoom;
+    const dy = (event.clientY - current.start.y) / zoom;
     event.preventDefault();
     if (!current.active) {
       // No text selection across the page while a note is carried.
