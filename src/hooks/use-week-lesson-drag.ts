@@ -277,6 +277,14 @@ export function useWeekLessonDrag(onDrop: (eventId: string, position: WeekDropPo
       if (moved) settle(false);
     };
     const keyDown = (event: KeyboardEvent) => { if (event.key === "Escape") cancel(); };
+    // Once a touch hold has armed the drag, the finger moves the lesson instead of scrolling the page or
+    // grid; otherwise the browser starts panning and cancels the pointer (pointercancel) mid-drag.
+    // Before the hold completes nothing is prevented, so normal scrolling stays untouched.
+    const touchMove = (event: TouchEvent) => {
+      const active = gesture.current;
+      if (active?.ready && active.pointerType === "touch" && event.cancelable) event.preventDefault();
+    };
+    window.addEventListener("touchmove", touchMove, { passive: false });
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", cancel);
@@ -286,6 +294,7 @@ export function useWeekLessonDrag(onDrop: (eventId: string, position: WeekDropPo
       mounted.current = false;
       releaseGesture();
       if (finishTimer.current) clearTimeout(finishTimer.current);
+      window.removeEventListener("touchmove", touchMove);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
