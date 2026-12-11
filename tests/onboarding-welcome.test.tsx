@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ upsert: vi.fn(), navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), useNavigate: () => m.navigate }));
+// Teacher already past the paywall (confirmed trial): the questionnaire is open.
+const accessGate = vi.hoisted(() => ({ value: { isPending: false, isError: false, data: { gate: "trial" as string, trialEndsAt: null } } }));
+vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => accessGate.value }));
 vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (key: string) => key, lang: "pt", setLang: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "t1", email: "t@x.com" }, session: { user: { id: "t1" } }, loading: false, error: null,
   profile: { id: "t1", onboarding_completed: false, onboarding_status: "not_started" }, signOut: vi.fn(), updateProfileState: vi.fn() }) }));
@@ -20,7 +23,7 @@ import { Route } from "../src/routes/onboarding";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
 let root: Root | undefined;
-beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; localStorage.clear(); m.upsert.mockReset(); });
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; localStorage.clear(); m.upsert.mockReset(); m.navigate.mockReset(); accessGate.value = { isPending: false, isError: false, data: { gate: "trial", trialEndsAt: null } }; });
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; });
 
 async function mount() {
@@ -72,5 +75,25 @@ describe("onboarding welcome — Jardim imersivo (definitive)", () => {
     expect(welcome.innerHTML).toContain("from-[#163020]/70");
     expect(welcome.querySelector("h1")!.closest("div")!.className).toContain("bg-[#FAF7F2]/90");
     window.history.replaceState(null, "", "/");
+  });
+});
+
+describe("onboarding — accounts that must subscribe first", () => {
+  it("no confirmed trial yet: never shows the questionnaire and returns to the app (→ /assinatura)", async () => {
+    accessGate.value = { isPending: false, isError: false, data: { gate: "subscription_required", trialEndsAt: null } };
+    await mount();
+    expect(document.querySelector('[data-testid="onboarding-welcome"]')).toBeNull();
+    expect(m.navigate).toHaveBeenCalledWith({ to: "/", replace: true });
+    expect(m.upsert).not.toHaveBeenCalled();
+  });
+  it("gate still loading: waits without showing it; read error keeps the questionnaire (previous behaviour)", async () => {
+    accessGate.value = { isPending: true, isError: false, data: undefined as never };
+    await mount();
+    expect(document.querySelector('[data-testid="onboarding-welcome"]')).toBeNull();
+    expect(m.navigate).not.toHaveBeenCalled();
+    await act(async () => root!.unmount()); root = undefined;
+    accessGate.value = { isPending: false, isError: true, data: undefined as never };
+    await mount();
+    expect(document.querySelector('[data-testid="onboarding-welcome"]')).not.toBeNull();
   });
 });

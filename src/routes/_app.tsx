@@ -11,7 +11,7 @@ import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebratio
 import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal";
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
-import { appShellMode, blockedRedirectTarget, isSubscriptionRoute, trialDaysLeft } from "@/lib/billing/access-gate";
+import { appShellMode, blockedRedirectTarget, isSubscriptionRoute, pendingOnboardingStep, trialDaysLeft } from "@/lib/billing/access-gate";
 import { SubscriptionOnlyShell } from "@/components/bloom/billing/SubscriptionOnlyShell";
 import { isStudentUser } from "@/lib/student-portal/activation";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
@@ -127,7 +127,15 @@ function AppLayout() {
     return loadingScreen;
   }
   if (gate === "pending") {
-    return <Navigate to="/onboarding" replace />;
+    // Accounts that must subscribe start the trial first (subscription pages below) and answer the
+    // questionnaire once the database confirms it; everyone else goes to it as before.
+    const step = pendingOnboardingStep({
+      pending: accessGate.isPending,
+      error: accessGate.isError,
+      gate: accessGate.data?.gate,
+    });
+    if (step === "wait") return loadingScreen;
+    if (step === "onboarding") return <Navigate to="/onboarding" replace />;
   }
 
   // Only a confirmed "ok"/"trial" gate from the database renders the platform header and menu.

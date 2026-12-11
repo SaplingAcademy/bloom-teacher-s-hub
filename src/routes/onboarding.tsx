@@ -12,6 +12,8 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { onboardingGate } from "@/lib/onboarding-status";
+import { useAccessGate } from "@/hooks/use-access-gate";
+import { pendingOnboardingStep } from "@/lib/billing/access-gate";
 import {
   type OnboardingPhase,
   type OnboardingQuestionId,
@@ -304,7 +306,18 @@ export function OnboardingPage() {
   // A teacher who already completed the setup never sees the questionnaire again; a status read
   // error is not treated as "pending" either ("/" shows it with retry). The success screen right
   // after finishing is kept (the profile turns "completed" while it is shown).
-  const leaveOnboarding = Boolean(user) && !isSubmitting && !isSuccessView && (gate === "completed" || gate === "error");
+  // Accounts that must subscribe answer the questionnaire only after the trial is confirmed by the
+  // database: until then "/" sends them to /assinatura (same rule and cached gate as _app, no loop).
+  const accessGate = useAccessGate(user && !isStudentUser(user) ? user.id : undefined);
+  const subscriptionStep = pendingOnboardingStep({
+    pending: accessGate.isPending,
+    error: accessGate.isError,
+    gate: accessGate.data?.gate,
+  });
+  const awaitingSubscription = Boolean(user) && !isStudentUser(user) && gate === "pending" && subscriptionStep !== "onboarding";
+  const leaveOnboarding =
+    Boolean(user) && !isSubmitting && !isSuccessView &&
+    (gate === "completed" || gate === "error" || (awaitingSubscription && subscriptionStep === "subscription"));
   useEffect(() => {
     // New accounts must finish the Diagnóstico Inicial before the standard onboarding.
     if (leaveOnboarding) navigate({ to: "/", replace: true });
@@ -736,7 +749,7 @@ export function OnboardingPage() {
     }
   };
 
-  if (authLoading || (Boolean(user) && gate === "loading") || leaveOnboarding) {
+  if (authLoading || (Boolean(user) && gate === "loading") || leaveOnboarding || (awaitingSubscription && !isSubmitting && !isSuccessView)) {
     return (
       <div className="flex h-screen w-full flex-col items-center justify-center bg-[#163020]">
         <div className="h-16 w-16 rounded-2xl bg-[#F4EBE1] flex items-center justify-center shadow-lg animate-pulse">

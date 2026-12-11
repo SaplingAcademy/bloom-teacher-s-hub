@@ -26,8 +26,9 @@ vi.mock("@/hooks/use-scheduled-contract-activation", () => ({ useScheduledContra
 vi.mock("@/components/legal/LegalAcceptanceGate", () => ({ useLegalAcceptanceGate: () => ({ state: "ok" }), LegalAcceptanceScreen: () => null }));
 vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (k: string) => k, lang: "pt" }) }));
 const signOut = vi.fn();
+let profile: { onboarding_completed?: boolean; onboarding_status?: string } = { onboarding_completed: true };
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: { id: "t1" }, loading: false, error: null, profile: { onboarding_completed: true }, retryProfileSync: vi.fn(), signOut }),
+  useAuth: () => ({ user: { id: "t1" }, loading: false, error: null, profile, retryProfileSync: vi.fn(), signOut }),
 }));
 type Gate = { isPending: boolean; isError: boolean; data?: { gate: string; trialEndsAt: string | null }; refetch: () => void };
 let gate: Gate;
@@ -35,7 +36,7 @@ vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => gate }));
 import { Route } from "../src/routes/_app";
 
 let root: Root | undefined;
-beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; navigations.length = 0; signOut.mockReset(); });
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; navigations.length = 0; signOut.mockReset(); profile = { onboarding_completed: true }; });
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; });
 
 async function open(pathname: string, g: string | "pending" | "error") {
@@ -133,4 +134,47 @@ describe("_app layout — accounts without paid access", () => {
       }
     });
   }
+});
+
+describe("_app layout — pending onboarding questionnaire", () => {
+  for (const [label, g] of Object.entries(BLOCKED)) {
+    it(`${label}: subscribes first (no questionnaire before the trial), also after a reload`, async () => {
+      profile = { onboarding_completed: false, onboarding_status: "in_progress" };
+      await open("/assinatura/retorno", g);
+      expect(has("subscription-only-shell")).toBe(true);
+      expect(document.body.textContent).toContain("page:/assinatura/retorno");
+      expect(navigations).not.toContain("/onboarding");
+      await open("/", g);
+      expect(navigations.at(-1)).toBe("/assinatura");
+      expect(navigations).not.toContain("/onboarding");
+    });
+  }
+
+  for (const [label, g] of Object.entries(ALLOWED)) {
+    it(`${label}: goes to the questionnaire (resumes where it stopped)`, async () => {
+      profile = { onboarding_completed: false };
+      await open("/assinatura/retorno", g);
+      expect(navigations.at(-1)).toBe("/onboarding");
+      expect(has("app-top-nav")).toBe(false);
+    });
+  }
+
+  it("waits for the gate, and a gate read error keeps the previous route (questionnaire)", async () => {
+    profile = { onboarding_completed: false };
+    await open("/", "pending");
+    expect(navigations).toEqual([]);
+    expect(has("outlet")).toBe(false);
+    await open("/", "error");
+    expect(navigations.at(-1)).toBe("/onboarding");
+  });
+
+  it("completed or skipped questionnaires are never asked again", async () => {
+    for (const p of [{ onboarding_completed: true }, { onboarding_completed: false, onboarding_status: "skipped" }]) {
+      profile = p;
+      navigations.length = 0;
+      await open("/", "trial");
+      expect(navigations).not.toContain("/onboarding");
+      expect(has("app-top-nav")).toBe(true);
+    }
+  });
 });

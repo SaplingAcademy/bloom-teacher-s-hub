@@ -90,3 +90,37 @@ export function trialDaysLeft(trialEndsAt: string | null, now: Date): number {
   const ms = Date.parse(trialEndsAt) - now.getTime();
   return Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 86_400_000) : 0;
 }
+
+/**
+ * Teacher with the onboarding questionnaire still pending (never completed nor skipped). Accounts
+ * that must subscribe start the free trial first and answer the questionnaire right after the
+ * database confirms it ("subscription"); everyone else (trial, paid, manual Pro, legacy/exempt)
+ * goes to the questionnaire as before ("onboarding"). A gate read error keeps the previous route
+ * (the questionnaire holds no premium data and its writes stay allowed); "wait" while it loads.
+ * _app and /onboarding use the same rule and the same cached gate, so they never bounce.
+ */
+export type PendingOnboardingStep = "wait" | "onboarding" | "subscription";
+
+export function pendingOnboardingStep(input: {
+  pending: boolean;
+  error: boolean;
+  gate: AccessGate | undefined;
+}): PendingOnboardingStep {
+  if (input.error) return "onboarding";
+  if (input.pending || !input.gate) return "wait";
+  return input.gate === "subscription_required" ? "subscription" : "onboarding";
+}
+
+/**
+ * Where the checkout return page sends a teacher once the trial is confirmed by the webhook AND
+ * the app gate already reads it ("trial"/"ok"): the pending questionnaire first, otherwise the
+ * app. null = not yet (gate still blocked or unread, or the profile still loading): keep waiting.
+ */
+export function trialConfirmedDestination(input: {
+  gate: AccessGate | undefined;
+  onboarding: "loading" | "error" | "completed" | "skipped" | "pending";
+}): "/onboarding" | "/" | null {
+  if (input.gate !== "ok" && input.gate !== "trial") return null;
+  if (input.onboarding === "loading") return null;
+  return input.onboarding === "pending" ? "/onboarding" : "/";
+}

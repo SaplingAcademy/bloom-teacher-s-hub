@@ -1,17 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { CheckCircle2, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { PLAN_QUERY_KEY } from "@/hooks/use-plan";
-import { ACCESS_GATE_QUERY_KEY } from "@/lib/billing/access-gate";
+import { ACCESS_GATE_QUERY_KEY, trialConfirmedDestination } from "@/lib/billing/access-gate";
+import { useAccessGate } from "@/hooks/use-access-gate";
+import { onboardingGate } from "@/lib/onboarding-status";
 import { TRIAL_WELCOME_QUERY_KEY } from "@/lib/billing/trial-welcome";
 import { BLOOM_PRO_TRIAL_DAYS } from "@/lib/billing/pro-plan";
 import { supabase } from "@/lib/supabase";
 import {
   RETURN_POLL_INTERVAL_MS,
+  RETURN_POLL_MAX_ATTEMPTS,
   resolveCheckoutReturnState,
   type LatestOwnSubscription,
   type MyBillingAccess,
@@ -23,9 +27,15 @@ import {
  */
 export function CheckoutReturnPage() {
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, profile, loading: authLoading, error: authError } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [attempts, setAttempts] = useState(0);
+  // Same cached gate as the app layout: the redirect happens only once it already reads the trial.
+  const accessGate = useAccessGate(user?.id);
+  const onboarding = onboardingGate({ loading: authLoading, error: authError, profile });
+  const [gateChecks, setGateChecks] = useState(0);
+  const toastShown = useRef(false);
 
   const access = useQuery({
     queryKey: ["my-billing-access", user?.id],
@@ -84,6 +94,40 @@ export function CheckoutReturnPage() {
       void queryClient.invalidateQueries({ queryKey: TRIAL_WELCOME_QUERY_KEY(user?.id) });
   }, [state, queryClient, user?.id]);
 
+  // Trial confirmed by the webhook: no intermediate screen. Wait until the app gate reads it too
+  // (never earlier, so "/" cannot bounce back to /assinatura), then open the pending questionnaire
+  // or, if it was already answered or skipped, the app. If the gate cannot confirm it in time (or
+  // cannot be read), the confirmation screen below stays as the fallback with its button.
+  const trialStarted = state === "trial_confirmed";
+  const destination =
+    trialStarted && !accessGate.isFetching
+      ? trialConfirmedDestination({ gate: accessGate.data?.gate, onboarding })
+      : null;
+  const gateGaveUp =
+    trialStarted && !destination && (accessGate.isError || gateChecks >= RETURN_POLL_MAX_ATTEMPTS);
+
+  useEffect(() => {
+    if (!trialStarted || onboarding !== "pending" || toastShown.current) return;
+    toastShown.current = true;
+    toast.success(t("billingCheckout.return.trialOnboardingToast"), { id: "bloom-trial-started", duration: 6000 });
+  }, [trialStarted, onboarding, t]);
+
+  const redirected = useRef(false);
+  useEffect(() => {
+    if (!destination || redirected.current) return;
+    redirected.current = true;
+    navigate({ to: destination, replace: true });
+  }, [destination, navigate]);
+
+  useEffect(() => {
+    if (!trialStarted || destination || gateGaveUp || accessGate.isFetching) return;
+    const timer = window.setTimeout(() => {
+      setGateChecks((n) => n + 1);
+      void accessGate.refetch();
+    }, RETURN_POLL_INTERVAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [trialStarted, destination, gateGaveUp, accessGate]);
+
   const retry = () => {
     setAttempts(0);
     void access.refetch();
@@ -105,6 +149,13 @@ export function CheckoutReturnPage() {
           <Button asChild className="mt-6">
             <Link to="/">{t("billingCheckout.return.goHome")}</Link>
           </Button>
+        </>
+      ) : trialStarted && !gateGaveUp ? (
+        <>
+          <Loader2 className="h-12 w-12 animate-spin text-primary" aria-hidden />
+          <h1 className="mt-4 text-2xl font-semibold text-foreground">
+            {t("billingCheckout.return.trialRedirecting")}
+          </h1>
         </>
       ) : state === "trial_confirmed" ? (
         <>
