@@ -99,7 +99,24 @@ describe("trialDayIndicator (pure)", () => {
     expect(trialDayIndicator(source({ trialDays: null }), mid)).toBeNull();
     expect(trialDayIndicator(source({ trialDays: 0 }), mid)).toBeNull();
     expect(trialDayIndicator(source({ trialDays: 2.5 }), mid)).toBeNull();
-    expect(trialDayIndicator(source(), at(START - 1))).toBeNull(); // before the confirmed start
+  });
+  it("trial end later than start + 4 days (AbacatePay end-of-day): 1/4 on the first day, never 5/4", () => {
+    // the bug behind "5 dia(s) restante(s)": end 4 days + 14 h after the checkout that started it
+    const late = source({ startedAt: new Date(START).toISOString(), trialEndsAt: new Date(END + 14 * H).toISOString() });
+    expect(trialDayIndicator(late, at(START + H))).toMatchObject({ day: 1, total: 4 });
+    expect(trialDayIndicator(late, at(START + 25 * H))).toMatchObject({ day: 2 });
+    expect(trialDayIndicator(late, at(START + 73 * H))).toMatchObject({ day: 4 });
+    // the last day lasts until the real end, then the pill disappears
+    expect(trialDayIndicator(late, at(END + 13 * H))).toMatchObject({ day: 4, nextChangeAt: END + 14 * H });
+    expect(trialDayIndicator(late, at(END + 14 * H))).toBeNull();
+    // without the start, the end-anchored start lies in the future: still day 1, never hidden
+    const noStart = source({ trialEndsAt: new Date(END + 14 * H).toISOString() });
+    expect(trialDayIndicator(noStart, at(START + H))).toMatchObject({ day: 1 });
+    expect(trialDayIndicator(source(), at(START - 1))).toMatchObject({ day: 1 });
+  });
+  it("a recorded start after the end is ignored (end − length is used)", () => {
+    const odd = source({ startedAt: new Date(END + H).toISOString() });
+    expect(trialDayIndicator(odd, at(START + 30 * H))).toMatchObject({ day: 2 });
   });
   it("never reads the account creation date", () => {
     const lib = readFileSync("src/lib/billing/trial-indicator.ts", "utf8");
@@ -175,6 +192,21 @@ describe("TrialDayPill in the header", () => {
       host.remove();
     }
     await render(); // afterEach cleanup
+  });
+
+  it("uses the row's real start and end (created_at / trial_ends_at), first and last day", async () => {
+    m.tables.billing_subscriptions = trialRow({
+      created_at: new Date(START).toISOString(),
+      trial_ends_at: new Date(END + 14 * H).toISOString(),
+    });
+    vi.setSystemTime(START + 2 * H);
+    await render();
+    expect(pill()?.textContent).toContain("1/4");
+    act(() => root.unmount());
+    host.remove();
+    vi.setSystemTime(END + 10 * H);
+    await render();
+    expect(pill()?.textContent).toContain("4/4");
   });
 
   it("is absent after the trial expires", async () => {
