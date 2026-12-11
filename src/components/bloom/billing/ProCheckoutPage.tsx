@@ -44,7 +44,8 @@ import { cn } from "@/lib/utils";
 /** The owner's arch pattern artwork, used as delivered (only cropped by object-fit). */
 export const BLOOM_PRO_ART = "/billing/bloom-signature-pattern.webp";
 
-const TRIAL_CONDITIONS = ["cardRequired", "noCharge", "thenPrice", "fullPro", "cancel"] as const;
+/** "Como funciona o teste": owner-approved copy, shown verbatim (billingSignature.trialStep1–5). */
+const TRIAL_STEPS = ["trialStep1", "trialStep2", "trialStep3", "trialStep4", "trialStep5"] as const;
 
 const formatDate = (iso: string | null, locale: string) =>
   iso ? new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(iso)) : "";
@@ -254,30 +255,44 @@ export function ProCheckoutPage(
           {fill(t("billingCheckout.trial.badge"))}
         </p>
       )}
-      <p className={cn("flex items-baseline gap-1.5", trialDays > 0 && "mt-3")}>
-        <span className="font-display text-[34px] font-bold leading-none tracking-tight tabular-nums">
-          {price}
-        </span>
-        <span className="text-[14px] text-[#5b6a60]">{t("billingSignature.perMonthLong")}</span>
-      </p>
       {trialDays > 0 ? (
-        <dl className="mt-5 space-y-2 text-[14px]">
-          <div className="flex justify-between gap-4">
-            <dt className="text-[#5b6a60]">{t("billingSignature.dueToday")}</dt>
-            <dd className="font-semibold tabular-nums">{formatPriceCents(0, locale)}</dd>
-          </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-[#5b6a60]">{t("billingSignature.afterTrial")}</dt>
-            <dd className="tabular-nums">
+        // Trial first: today's total is R$ 0,00; the struck price is only what is NOT charged today
+        // (no permanent discount) and the monthly price after the trial stays on one line.
+        <>
+          <p className="mt-3 text-[18px] font-medium text-[#8c9890] tabular-nums" data-testid="price-not-charged">
+            <span className="sr-only">{t("billingSignature.notChargedToday")} </span>
+            <del className="decoration-[#8c9890] decoration-[1.5px]">{price}</del>
+          </p>
+          <dl className="mt-3">
+            <dt className="text-[16px] font-semibold text-[#233229]">{t("billingSignature.dueToday")}</dt>
+            <dd
+              className="mt-1 font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-[#163020]"
+              data-testid="price-due-today"
+            >
+              {formatPriceCents(0, locale)}
+            </dd>
+            <dt className="mt-4 text-[13px] text-[#5b6a60]">{t("billingSignature.afterTrial")}</dt>
+            <dd className="whitespace-nowrap text-[14px] font-medium tabular-nums text-[#233229]" data-testid="price-after-trial">
               {price}
               {t("billingCheckout.perMonth")}
             </dd>
-          </div>
-        </dl>
+          </dl>
+          <p className="mt-4 text-[13px] leading-snug text-[#5b6a60]">
+            {fill(t("billingCheckout.trial.cardRequired"))} {fill(t("billingCheckout.trial.cancel"))}
+          </p>
+        </>
       ) : (
-        <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
-          {t("billingCheckout.cardHint")}
-        </p>
+        <>
+          <p className="flex items-baseline gap-1.5">
+            <span className="font-display text-[34px] font-bold leading-none tracking-tight tabular-nums">
+              {price}
+            </span>
+            <span className="text-[14px] text-[#5b6a60]">{t("billingSignature.perMonthLong")}</span>
+          </p>
+          <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
+            {t("billingCheckout.cardHint")}
+          </p>
+        </>
       )}
       <button
         type="button"
@@ -315,7 +330,7 @@ export function ProCheckoutPage(
     trialDays > 0 ? (
       <TrialConditions
         title={t("billingSignature.trialHow")}
-        lines={TRIAL_CONDITIONS.map((k) => fill(t(`billingCheckout.trial.${k}`)))}
+        lines={TRIAL_STEPS.map((k) => t(`billingSignature.${k}`))}
       />
     ) : (
       subscriptionPanel || null
@@ -372,13 +387,13 @@ export function ProCheckoutPage(
           </h1>
           <p className="mt-2 text-[16px] text-[#5b6a60]">{t("billingCheckout.subtitle")}</p>
 
-          {blocked && (
+          {/* only after a trial/subscription ended; new accounts get no notice above the plan */}
+          {blocked && subscription && (
             <p
               role="status"
               className="mt-5 max-w-[640px] rounded-xl bg-[#eef2ec] px-4 py-3 text-[14.5px] leading-snug"
             >
-              {/* never had a subscription (new account) vs. trial ended / subscription inactive */}
-              {t(subscription ? "billingCheckout.required" : "billingCheckout.requiredNew")}
+              {t("billingCheckout.required")}
             </p>
           )}
           {overview.data?.mode === "sandbox" && (
@@ -444,11 +459,11 @@ function TrialConditions({ title, lines }: { title: string; lines: string[] }) {
   return (
     <div>
       <p className="text-[14px] font-semibold">{title}</p>
-      <ul className="mt-4 space-y-3.5 text-[15px] leading-snug text-[#3b4a40]">
+      <ul className="mt-5 space-y-4 text-[15px] leading-relaxed text-[#3b4a40]">
         {lines.map((line) => (
           <li key={line} className="flex gap-3">
             <Check
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#c4683f]"
+              className="mt-1 h-4 w-4 shrink-0 text-[#c4683f]"
               strokeWidth={2.5}
               aria-hidden
             />
