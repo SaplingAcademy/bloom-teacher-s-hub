@@ -116,6 +116,7 @@ export const EXPORT_TABLES: ExportTable[] = [
   T("workspace", "workspace_notes", "user_id"),
   T("workspace", "workspace_note_connections", "user_id"),
   T("workspace", "workspace_note_images", "user_id"),
+  T("workspace", "workspace_board_elements", "user_id"),
   {
     ...T("portal-do-aluno", "student_portal_accounts"),
     columns:

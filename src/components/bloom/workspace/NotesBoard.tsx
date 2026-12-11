@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { BringToFront, Lock, LockOpen, MoreHorizontal, Pencil, Plus, SendToBack, Spline, StickyNote, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,10 @@ import { NoteEditor, type NoteEditorState, type NoteSaveOutcome } from "./NoteEd
 import { NoteImages } from "./NoteImages";
 import { noteSurface } from "./note-appearance";
 import { NotesCanvas } from "./NotesCanvas";
+import { NOTES_WORLD_WIDTH, Whiteboard } from "../whiteboard/Whiteboard";
+import { LANDSCAPE_PHONE_QUERY, useLandscapePhone } from "@/hooks/use-landscape-phone";
+import { BOARD_GRID_STEP, BOARD_NOTE_WIDTH } from "@/lib/workspace-notes-layout";
+import type { Point } from "@/lib/whiteboard/types";
 
 /** Thin green-grey grid lines (24 × 24px) for the board surface; low opacity so the notes stay in front. */
 const BOARD_GRID: CSSProperties = {
@@ -26,8 +30,11 @@ const BOARD_GRID: CSSProperties = {
   backgroundSize: "24px 24px",
 };
 
-/** Free positioning starts at the md breakpoint; narrower screens keep the stacked grid without drag. */
-const FREE_BOARD_QUERY = "(min-width: 768px)";
+/**
+ * The whiteboard starts at the md breakpoint and on phones held sideways (see LANDSCAPE_PHONE_QUERY);
+ * phones in portrait keep the stacked grid without drag.
+ */
+const FREE_BOARD_QUERY = `(min-width: 768px), ${LANDSCAPE_PHONE_QUERY}`;
 function subscribeFreeBoard(onChange: () => void) {
   if (typeof window === "undefined" || !window.matchMedia) return () => {};
   const media = window.matchMedia(FREE_BOARD_QUERY);
@@ -52,6 +59,8 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
   const [editor, setEditor] = useState<NoteEditorState | null>(null);
   const [deleting, setDeleting] = useState<WorkspaceNote | null>(null);
   const noteImages = useWorkspaceNoteImages(projectId);
+  // Where a post-it created from the whiteboard (note tool) should land, by note id; used once after create.
+  const placements = useRef(new Map<string, Point>());
   const imageAlt = (n: number) => t("workspace.mural.images.alt").replace("{n}", String(n));
   /**
    * Text first (unchanged text on an existing note is not rewritten), then image changes. The
@@ -62,6 +71,11 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
     const textChanged = state.isNew || draft.title !== state.draft.title || draft.content !== state.draft.content || draft.color !== state.draft.color;
     if (textChanged) {
       if (!await execute({ type: state.isNew ? "create" : "edit", id: state.id, draft }, { quiet: hasImageChanges })) return null;
+      const placement = state.isNew ? placements.current.get(state.id) : undefined;
+      if (placement) {
+        placements.current.delete(state.id);
+        void execute({ type: "position", id: state.id, ...placement });
+      }
       // The note exists now: later retries are edits of the same note.
       setEditor((current) => current?.id === state.id ? { ...current, isNew: false, draft } : current);
     }
@@ -73,15 +87,21 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
     else toast.success(t("workspace.mural.saved"), { id: "workspace-notes-feedback", duration: 1800 });
     return result;
   };
-  const startCreate = () => {
+  const startCreate = (at?: Point) => {
     toast.dismiss("workspace-notes-feedback");
-    setEditor({ id: crypto.randomUUID(), isNew: true, draft: { title: "", content: "", color: "yellow" } });
+    const id = crypto.randomUUID();
+    if (at) {
+      const snap = (value: number, max: number) => Math.min(max, Math.max(0, Math.round(value / BOARD_GRID_STEP) * BOARD_GRID_STEP));
+      placements.current.set(id, { x: snap(at.x, NOTES_WORLD_WIDTH - BOARD_NOTE_WIDTH), y: snap(at.y, 20000) });
+    }
+    setEditor({ id, isNew: true, draft: { title: "", content: "", color: "yellow" } });
   };
   const startEdit = (note: WorkspaceNote) => {
     toast.dismiss("workspace-notes-feedback");
     setEditor({ id: note.id, isNew: false, draft: { title: note.title ?? "", content: note.content, color: note.color } });
   };
   const freeBoard = useSyncExternalStore(subscribeFreeBoard, isFreeBoard, () => false);
+  const landscapePhone = useLandscapePhone();
   const allNotes = notes ?? [];
   // Same connection logic on the personal board and on project boards, each with its own list.
   // Archived (read-only) boards still show the arrows, without any connection control.
@@ -154,24 +174,77 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
       </Button>
     </article>
   );
+  /** Whiteboard connector between two post-its: same rules as the note menu's "Conectar". */
+  const connectNotes = async (from: string, to: string) => {
+    if (!connectionsOn) return;
+    const refusal = connectRefusal(noteConnections.connections, noteIds, from, to);
+    if (refusal === "exists") { toast.info(t("workspace.mural.connections.exists"), { id: "workspace-notes-feedback" }); return; }
+    if (refusal) return;
+    if (await noteConnections.connect(from, to)) toast.success(t("workspace.mural.connections.connected"), { id: "workspace-notes-feedback", duration: 1800 });
+  };
   const groups = [true, false].map((pinned) => ({ pinned, notes: (notes ?? []).filter((note) => note.pinned === pinned) }));
 
+  const connectBanner = connecting && <div role="status" data-testid="connect-mode" className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-sm">
+    <Spline className="h-4 w-4 text-primary" aria-hidden />
+    <p className="flex-1 text-foreground">{t("workspace.mural.connections.banner")} <span className="text-muted-foreground">{t("workspace.mural.connections.cancelHint")}</span></p>
+    <Button variant="outline" size="sm" onClick={() => setConnectingFrom(null)}>{t("workspace.mural.connections.cancel")}</Button>
+  </div>;
+  const errorAlert = error && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/25 p-4 text-sm">
+    <p className="flex-1 text-destructive">{t("workspace.mural.loadError")}</p>
+    <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={pending}>{t("workspace.mural.retry")}</Button>
+  </div>;
+  const dialogs = <>
+    {editor && <NoteEditor key={editor.id} editor={editor} pending={pending} onClose={() => { placements.current.delete(editor.id); setEditor(null); }}
+      images={noteImages.byNote[editor.id] ?? []} urls={noteImages.urls}
+      imagesEditable={editor.isNew || isAuthor(allNotes.find((note) => note.id === editor.id) ?? { user_id: user?.id ?? "" })}
+      onSave={(draft, changes, kept) => saveNote(editor, draft, changes, kept)} />}
+    <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open && !pending) setDeleting(null); }}>
+      <AlertDialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-lg motion-reduce:animate-none">
+        <AlertDialogHeader><AlertDialogTitle>{t("workspace.mural.deleteTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("workspace.mural.deleteBody")}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter className="gap-2">
+          <Button variant="ghost" disabled={pending} onClick={() => setDeleting(null)}>{t("workspace.mural.cancel")}</Button>
+          <Button variant="destructive" disabled={pending} onClick={() => {
+            if (!deleting) return;
+            // Optimistic: the note leaves the board at once and the dialog closes without waiting;
+            // the delete finishes in the background (a failure restores the note with a message).
+            const id = deleting.id;
+            setDeleting(null);
+            void execute({ type: "delete", id }).then((deleted) => {
+              // The database removed this note's connections (cascade); refresh the cached list.
+              if (deleted && connectionsOn) void noteConnections.refresh();
+            });
+          }}><Trash2 aria-hidden />{t("workspace.mural.delete")}</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>;
+
+  // ≥768px: the interactive whiteboard. Post-its stay workspace notes (same editor, menus, images,
+  // links and saved positions), drawn by NotesCanvas inside the whiteboard's zoomable world.
+  // Rotating a phone switches between the whiteboard and the stacked grid; the dialogs keep the same
+  // place in the tree, so an open note editor (and its unsaved text) survives the rotation.
   return (
-    <section className="space-y-5" aria-label={heading}>
+    <section className={freeBoard ? "space-y-3" : "space-y-5"} aria-label={heading}>
+      {freeBoard ? <Fragment key="board">
+        {readOnly && <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" data-testid="board-read-only">{t("workspace.project.pages.readOnly")}</p>}
+        {errorAlert}
+        <Whiteboard projectId={projectId} readOnly={readOnly} title={heading} compact={landscapePhone} notesEnabled={!readOnly && Boolean(notes)}
+          onCreateNote={readOnly || !notes ? undefined : (at) => startCreate(at)}
+          onConnectNotes={connectionsOn ? (from, to) => void connectNotes(from, to) : undefined}
+          banner={connectBanner || undefined}
+          renderNotes={({ scale, tool }) => isLoading || !notes ? null : (
+            <NotesCanvas notes={allNotes} pending={pending} readOnly={readOnly} execute={execute} label={t("workspace.mural.boardLabel")} renderNote={renderNote}
+              connections={connections} connecting={connecting || tool === "connector"} scale={scale} allowTouch />
+          )} />
+      </Fragment> : <Fragment key="grid">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-lg font-semibold tracking-normal">{heading}</h2>
-        {!readOnly && <Button onClick={startCreate} disabled={pending || !notes}><Plus aria-hidden />{t("workspace.mural.newNote")}</Button>}
+        {!readOnly && <Button onClick={() => startCreate()} disabled={pending || !notes}><Plus aria-hidden />{t("workspace.mural.newNote")}</Button>}
       </div>
       {readOnly && <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" data-testid="board-read-only">{t("workspace.project.pages.readOnly")}</p>}
-      {error && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/25 p-4 text-sm">
-        <p className="flex-1 text-destructive">{t("workspace.mural.loadError")}</p>
-        <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={pending}>{t("workspace.mural.retry")}</Button>
-      </div>}
-      {connecting && <div role="status" data-testid="connect-mode" className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-sm">
-        <Spline className="h-4 w-4 text-primary" aria-hidden />
-        <p className="flex-1 text-foreground">{t("workspace.mural.connections.banner")} <span className="text-muted-foreground">{t("workspace.mural.connections.cancelHint")}</span></p>
-        <Button variant="outline" size="sm" onClick={() => setConnectingFrom(null)}>{t("workspace.mural.connections.cancel")}</Button>
-      </div>}
+      {errorAlert}
+      {connectBanner}
       {/* Board surface: soft 24px grid where the notes are pinned (empty areas included). */}
       <div className="min-h-[22rem] space-y-5 rounded-2xl border border-border/50 bg-card/40 p-4 sm:p-5" style={BOARD_GRID}>
       {isLoading ? <WorkspaceGridSkeleton variant="notes" /> : notes?.length === 0 && !error ? (
@@ -179,11 +252,8 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary"><StickyNote className="h-6 w-6" aria-hidden /></div>
           <h3 className="font-display text-lg font-semibold tracking-normal">{t("workspace.mural.emptyTitle")}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{t("workspace.mural.emptyBody")}</p>
-          {!readOnly && <Button className="mt-5" onClick={startCreate}><Plus aria-hidden />{t("workspace.mural.firstNote")}</Button>}
+          {!readOnly && <Button className="mt-5" onClick={() => startCreate()}><Plus aria-hidden />{t("workspace.mural.firstNote")}</Button>}
         </div>
-      ) : freeBoard ? (
-        <NotesCanvas notes={allNotes} pending={pending} readOnly={readOnly} execute={execute} label={t("workspace.mural.boardLabel")} renderNote={renderNote}
-          connections={connections} connecting={connecting} />
       ) : groups.filter((group) => group.notes.length > 0).map((group) => (
         <div key={String(group.pinned)} className="space-y-3">
           <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">{group.pinned && <Lock className="h-3.5 w-3.5" aria-hidden />}{t(group.pinned ? "workspace.mural.pinned" : "workspace.mural.notes")}</h3>
@@ -193,30 +263,8 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
         </div>
       ))}
       </div>
-      {editor && <NoteEditor key={editor.id} editor={editor} pending={pending} onClose={() => setEditor(null)}
-        images={noteImages.byNote[editor.id] ?? []} urls={noteImages.urls}
-        imagesEditable={editor.isNew || isAuthor(allNotes.find((note) => note.id === editor.id) ?? { user_id: user?.id ?? "" })}
-        onSave={(draft, changes, kept) => saveNote(editor, draft, changes, kept)} />}
-      <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open && !pending) setDeleting(null); }}>
-        <AlertDialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-lg motion-reduce:animate-none">
-          <AlertDialogHeader><AlertDialogTitle>{t("workspace.mural.deleteTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("workspace.mural.deleteBody")}</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter className="gap-2">
-            <Button variant="ghost" disabled={pending} onClick={() => setDeleting(null)}>{t("workspace.mural.cancel")}</Button>
-            <Button variant="destructive" disabled={pending} onClick={() => {
-              if (!deleting) return;
-              // Optimistic: the note leaves the board at once and the dialog closes without waiting;
-              // the delete finishes in the background (a failure restores the note with a message).
-              const id = deleting.id;
-              setDeleting(null);
-              void execute({ type: "delete", id }).then((deleted) => {
-                // The database removed this note's connections (cascade); refresh the cached list.
-                if (deleted && connectionsOn) void noteConnections.refresh();
-              });
-            }}><Trash2 aria-hidden />{t("workspace.mural.delete")}</Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+</Fragment>}
+      {dialogs}
     </section>
   );
 }

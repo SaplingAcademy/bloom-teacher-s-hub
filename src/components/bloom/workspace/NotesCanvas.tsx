@@ -34,6 +34,10 @@ interface NotesCanvasProps {
   connections?: readonly NoteConnection[];
   /** Connect mode: a click picks the target note, so dragging is paused. */
   connecting?: boolean;
+  /** Zoom of the surrounding whiteboard (1 = no zoom): pointer travel is divided by it. */
+  scale?: number;
+  /** Inside the whiteboard a finger drags a note too (the page does not scroll there); a second finger cancels it (pinch). */
+  allowTouch?: boolean;
 }
 
 /**
@@ -41,7 +45,7 @@ interface NotesCanvasProps {
  * moves; one position command (snapped to the grid, inside the board) is sent on release and shown
  * at once. Failed saves are rolled back by the notes hook, so the note returns to its saved place.
  */
-export function NotesCanvas({ notes, pending, readOnly = false, execute, label, renderNote, connections = [], connecting = false }: NotesCanvasProps) {
+export function NotesCanvas({ notes, pending, readOnly = false, execute, label, renderNote, connections = [], connecting = false, scale = 1, allowTouch = false }: NotesCanvasProps) {
   const boardRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
   const [heights, setHeights] = useState<Record<string, number>>({});
@@ -94,17 +98,18 @@ export function NotesCanvas({ notes, pending, readOnly = false, execute, label, 
   const limitsFor = (id: string) => boardLimits(boardWidth, boardHeight, heights[id] ?? DEFAULT_NOTE_HEIGHT);
 
   // Window-level listeners read the latest render through this ref (limits, execute).
-  const live = useRef({ limitsFor, execute });
-  live.current = { limitsFor, execute };
+  const live = useRef({ limitsFor, execute, scale });
+  live.current = { limitsFor, execute, scale };
   const detach = useRef<(() => void) | null>(null);
   useEffect(() => () => detach.current?.(), []);
 
   const onPointerMove = (event: PointerEvent) => {
     const current = dragRef.current;
     if (!current || current.settling || current.pointerId !== event.pointerId) return;
-    const dx = event.clientX - current.start.x;
-    const dy = event.clientY - current.start.y;
-    if (!current.active && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    const zoom = live.current.scale > 0 ? live.current.scale : 1;
+    if (!current.active && Math.hypot(event.clientX - current.start.x, event.clientY - current.start.y) < DRAG_THRESHOLD) return;
+    const dx = (event.clientX - current.start.x) / zoom;
+    const dy = (event.clientY - current.start.y) / zoom;
     event.preventDefault();
     if (!current.active) {
       // No text selection across the page while a note is carried.
@@ -138,7 +143,7 @@ export function NotesCanvas({ notes, pending, readOnly = false, execute, label, 
   const onPointerDown = (note: WorkspaceNote, event: ReactPointerEvent<HTMLDivElement>) => {
     suppressClick.current = false;
     // Mouse/pen only, primary button, never from the note's own controls, locked notes stay put.
-    if (event.pointerType === "touch" || event.button !== 0 || note.pinned || readOnly || pending || connecting || dragRef.current) return;
+    if ((event.pointerType === "touch" && !allowTouch) || event.button !== 0 || note.pinned || readOnly || pending || connecting || dragRef.current) return;
     if ((event.target as HTMLElement).closest("[data-no-drag]")) return;
     const origin = placed[note.id];
     if (!origin) return;
@@ -147,13 +152,17 @@ export function NotesCanvas({ notes, pending, readOnly = false, execute, label, 
     // Track the pointer anywhere on the page, so fast moves that leave the note still drag it.
     const up = (e: PointerEvent) => void finish(e, false);
     const cancel = (e: PointerEvent) => void finish(e, true);
+    // Another finger landing means a pinch: the note goes back to where it was.
+    const second = (e: PointerEvent) => { const current = dragRef.current; if (current && e.pointerId !== current.pointerId) { detach.current?.(); update(null); } };
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
+    window.addEventListener("pointerdown", second, true);
     detach.current = () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointerdown", second, true);
       document.body.style.userSelect = "";
       detach.current = null;
     };

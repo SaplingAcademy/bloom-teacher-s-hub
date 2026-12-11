@@ -15,6 +15,8 @@ vi.mock("sonner", () => ({ toast: { success: m.success, error: vi.fn(), info: m.
 vi.mock("@/hooks/use-workspace-notes", () => ({ useWorkspaceNotes: () => ({ notes: m.notes, isLoading: false, error: null, pending: false, execute: m.execute, refetch: vi.fn() }) }));
 vi.mock("@/hooks/use-note-connections", () => ({ useNoteConnections: (...args: unknown[]) => { m.hookArgs.push(args); return m.connections; } }));
 vi.mock("@/hooks/use-workspace-note-images", () => ({ useWorkspaceNoteImages: () => ({ byNote: {}, urls: {}, saveNoteImages: vi.fn() }) }));
+vi.mock("@/hooks/use-board-elements", () => ({ useBoardElements: () => ({ elements: [], mode: "remote", isLoading: false, error: null, saveState: "saved", apply: vi.fn(), refetch: vi.fn() }) }));
+vi.mock("@/hooks/use-students-query", () => ({ useStudentsQuery: () => ({ students: [], isLoading: false }) }));
 // Menus render inline so their items can be clicked directly.
 vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: { children: ReactNode }) => createElement("div", null, children),
