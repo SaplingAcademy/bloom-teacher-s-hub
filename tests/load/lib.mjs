@@ -9,7 +9,7 @@ export const BACKEND = process.env.BACKEND_URL ?? "http://127.0.0.1:3100";
 export const SIM = process.env.SIM_URL ?? "http://127.0.0.1:54400";
 export const ANON_KEY = process.env.ANON_KEY;
 export const SERVICE_ROLE_KEY = process.env.SERVICE_ROLE_KEY;
-export const LEGAL = { accepted: true, terms_version: "2026-12-08", privacy_version: "2026-12-08" };
+export const LEGAL = { accepted: true, terms_version: "2026-12-11", privacy_version: "2026-12-08", minors_declaration_version: "2026-12-11" };
 export const RUN = process.env.LOAD_RUN_ID ?? crypto.randomBytes(3).toString("hex");
 
 // Só aceita alvos locais: proteção contra apontar o teste para produção por engano.

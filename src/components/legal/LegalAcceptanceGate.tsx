@@ -31,13 +31,17 @@ export function useLegalAcceptanceGate(userId: string | undefined) {
   });
   let state: LegalGateState = "loading";
   if (query.isError) state = "error";
-  else if (query.data) state = query.data.required && !query.data.accepted ? "required" : "ok";
-  return { state, refetch: () => void query.refetch() };
+  else if (query.data)
+    state =
+      (query.data.required && !query.data.accepted) || query.data.minorsPending ? "required" : "ok";
+  // The minors declaration is shown only while the database says it is pending: once recorded it is
+  // never asked again (new Terms versions ask for the Terms only).
+  return { state, minorsPending: query.data?.minorsPending === true, refetch: () => void query.refetch() };
 }
 
 /**
- * The single place where a new teacher accepts the Terms of Use and the Privacy Policy (with the
- * 18+ declaration): every account created after the requirement (e-mail, Google or invite) sees it
+ * The single place where a teacher accepts the Terms of Use and the Privacy Policy (with the
+ * one-time declaration about students under 18 while it is pending): every account created after the requirement (e-mail, Google or invite) sees it
  * on the first access unless the e-mail sign-up already recorded it, before onboarding, the app or
  * the subscription. The box starts unchecked and only an explicit "Aceitar e continuar" records the
  * acceptance (the database sets user, versions and time); "Sair" records nothing. A box the teacher
@@ -46,11 +50,14 @@ export function useLegalAcceptanceGate(userId: string | undefined) {
 export function LegalAcceptanceScreen({
   user,
   state,
+  minorsPending = false,
   onRetry,
   onSignOut,
 }: {
   user: User;
   state: Exclude<LegalGateState, "ok" | "loading">;
+  /** Show (and record) the one-time declaration about students under 18 in the same box. */
+  minorsPending?: boolean;
   onRetry: () => void;
   onSignOut: () => void;
 }) {
@@ -65,7 +72,7 @@ export function LegalAcceptanceScreen({
     setSaving(true);
     setError("");
     try {
-      await acceptLegalDocuments(legalSourceFor(user));
+      await acceptLegalDocuments(legalSourceFor(user), { minorsDeclaration: minorsPending });
       await queryClient.invalidateQueries({ queryKey: legalStatusQueryKey(user.id) });
     } catch (err) {
       setError(
@@ -132,6 +139,7 @@ export function LegalAcceptanceScreen({
             </div>
             <LegalAcceptanceCheckbox
               id="legal-gate-accept"
+              withMinors={minorsPending}
               checked={checked}
               onChange={(value) => {
                 setChecked(value);

@@ -757,7 +757,7 @@ export function OnboardingPage() {
       );
     }
     return (
-      <LegalAcceptanceScreen user={user} state={legalGate.state} onRetry={legalGate.refetch} onSignOut={() => void signOut()} />
+      <LegalAcceptanceScreen user={user} state={legalGate.state} minorsPending={legalGate.minorsPending} onRetry={legalGate.refetch} onSignOut={() => void signOut()} />
     );
   }
 

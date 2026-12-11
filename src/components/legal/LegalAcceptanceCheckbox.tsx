@@ -3,8 +3,10 @@ import { useLanguage } from "@/hooks/use-language";
 import { LEGAL_PRIVACY_PATH, LEGAL_TERMS_PATH } from "@/lib/legal-documents";
 
 /**
- * Mandatory, unchecked-by-default acceptance of the Terms of Use and the Privacy Policy (with the
- * 18+ declaration). The documents open in a new tab so nothing typed in the form is lost.
+ * Mandatory, unchecked-by-default acceptance of the Terms of Use and the Privacy Policy. While the
+ * teacher has not recorded it yet, the same sentence carries the approved one-time declaration about
+ * students under 18 (a teacher commitment, never a parental authorization). The documents open in a
+ * new tab so nothing typed in the form is lost.
  */
 export function LegalAcceptanceCheckbox({
   id,
@@ -12,13 +14,16 @@ export function LegalAcceptanceCheckbox({
   onChange,
   error,
   compact = false,
+  withMinors = true,
 }: {
   id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   error?: string;
-  /** Sign-up form: smaller, shorter wording (same documents and 18+ declaration). */
+  /** Sign-up form: smaller type (same wording). */
   compact?: boolean;
+  /** Include the minors declaration (false only once it was recorded, e.g. a later Terms version). */
+  withMinors?: boolean;
 }) {
   const { t } = useLanguage();
   const errorId = `${id}-error`;
@@ -57,7 +62,7 @@ export function LegalAcceptanceCheckbox({
           {link(LEGAL_TERMS_PATH, t("legal.terms"))}
           {t("legal.and")}
           {link(LEGAL_PRIVACY_PATH, t("legal.privacy"))}
-          {t(compact ? "legal.acceptSuffixShort" : "legal.acceptSuffix")}
+          {t(withMinors ? "legal.acceptSuffixMinors" : "legal.acceptSuffixTerms")}
         </label>
       </div>
       {error && (

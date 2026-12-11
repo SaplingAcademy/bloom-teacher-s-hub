@@ -1,5 +1,6 @@
 /**
- * Termos de Uso da Bloom — versão 2026-12-08, publicada em 08/12/2026 (texto fornecido pela responsável, ajustado à operação
+ * Termos de Uso da Bloom — versão 2026-12-11 (cláusula "Alunos menores de idade" na seção 6, aprovada pela
+ * responsável em 11/12/2026); versão anterior 2026-12-08, publicada em 08/12/2026 (texto fornecido pela responsável, ajustado à operação
  * real: gateway AbacatePay, Bloom Pro R$ 89/mês no cartão, 4 dias de teste com cartão obrigatório,
  * cancelamento pela página Assinatura). Aprovada pela responsável (LEGAL_DOCUMENTS_APPROVED em src/lib/legal/status.ts).
  * Alterou o texto? Atualize LEGAL_TERMS_VERSION (src/lib/legal-documents.ts) e
@@ -9,7 +10,7 @@ import type { LegalDocument } from "./types";
 
 export const TERMS_OF_USE: LegalDocument = {
   title: "Termos de Uso da Bloom",
-  updatedAt: "Vigente a partir de 08/12/2026. Última atualização: 08/12/2026",
+  updatedAt: "Vigente a partir de 11/12/2026. Última atualização: 11/12/2026",
   sections: [
     {
       heading: "1. Quem somos e aceitação dos termos",
@@ -175,6 +176,11 @@ export const TERMS_OF_USE: LegalDocument = {
         {
           type: "p",
           text: "Os dados são armazenados e processados com o apoio de fornecedores de infraestrutura, como o Supabase (banco de dados e arquivos) e a Vercel (hospedagem), que podem armazenar e processar dados em servidores localizados fora do Brasil, inclusive nos Estados Unidos. A transferência internacional e suas salvaguardas estão descritas na Política de Privacidade.",
+        },
+        {
+          type: "p",
+          label: "Alunos menores de idade.",
+          text: "Caso cadastre alunos menores de idade, você se compromete a informar seus pais ou responsáveis legais sobre o uso da plataforma e o tratamento dos dados necessários às atividades educacionais. Você confirma esse compromisso uma única vez, ao aceitar estes Termos. Essa confirmação é uma declaração sua, como professor, e não constitui nem substitui a autorização ou o consentimento dos pais ou responsáveis, que continua sendo de sua responsabilidade obter quando exigido por lei, como indicado acima.",
         },
         {
           type: "p",

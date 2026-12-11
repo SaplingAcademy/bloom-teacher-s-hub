@@ -21,7 +21,13 @@ import {
   LegalAcceptanceScreen,
   useLegalAcceptanceGate,
 } from "../src/components/legal/LegalAcceptanceGate";
-import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from "../src/lib/legal-documents";
+import {
+  LEGAL_MINORS_DECLARATION_VERSION,
+  LEGAL_PRIVACY_VERSION,
+  LEGAL_TERMS_VERSION,
+} from "../src/lib/legal-documents";
+
+const INTENT = `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}|${LEGAL_MINORS_DECLARATION_VERSION}`;
 
 const googleUser = { id: "u1", app_metadata: { provider: "google" } } as unknown as User;
 const emailUser = { id: "u3", app_metadata: { provider: "email" } } as unknown as User;
@@ -40,6 +46,7 @@ function Harness({ user }: { user: User }) {
   return createElement(LegalAcceptanceScreen, {
     user,
     state: gate.state,
+    minorsPending: gate.minorsPending,
     onRetry: gate.refetch,
     onSignOut: signOut,
   });
@@ -61,6 +68,12 @@ describe("LegalAcceptanceGate", () => {
       root.render(createElement(QueryClientProvider, { client }, createElement(Harness, { user }))),
     );
     await flush();
+  };
+  /** The box's visible wording (screen-reader "opens in a new tab" hints removed). */
+  const labelText = () => {
+    const label = host.querySelector('label[for="legal-gate-accept"]')!.cloneNode(true) as HTMLElement;
+    label.querySelectorAll(".sr-only").forEach((el) => el.remove());
+    return label.textContent;
   };
   const click = async (el: Element | null | undefined) => {
     await act(async () => (el as HTMLElement).click());
@@ -132,7 +145,7 @@ describe("LegalAcceptanceGate", () => {
   });
 
   it("Google after ticking the sign-up box: recorded once by the database, not asked again", async () => {
-    sessionStorage.setItem("bloom.legal.oauthIntent", `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`);
+    sessionStorage.setItem("bloom.legal.oauthIntent", INTENT);
     await render(googleUser);
     expect(m.rpc).toHaveBeenCalledWith(
       "accept_legal_documents",
@@ -143,20 +156,21 @@ describe("LegalAcceptanceGate", () => {
   });
 
   it("an intent for outdated versions never auto-accepts", async () => {
-    sessionStorage.setItem("bloom.legal.oauthIntent", "2020-01-01|2020-01-01");
+    sessionStorage.setItem("bloom.legal.oauthIntent", `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`); // pre-declaration intent
     await render(googleUser);
     expect(host.querySelector("#legal-gate-accept")).not.toBeNull();
     expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
   });
 
-  it("an account without a recorded acceptance accepts here once (Terms and Privacy links, 18+, continue and sign out)", async () => {
+  it("an account without a recorded acceptance accepts here once (Terms and Privacy links, continue and sign out)", async () => {
     await render(emailUser);
     const links = [...host.querySelectorAll<HTMLAnchorElement>("label a")];
     expect(links.map((a) => [a.getAttribute("href"), a.target])).toEqual([
       ["/termos", "_blank"],
       ["/privacidade", "_blank"],
     ]);
-    expect(host.textContent).toContain("Tenho 18 anos ou mais.");
+    expect(labelText()).toBe("Li e concordo com os Termos de Uso e a Política de Privacidade da Bloom.");
+    expect(host.textContent).not.toContain("menores de idade");
     expect(host.textContent).toContain("Aceitar e continuar");
     expect(host.textContent).toContain("Sair");
     // without the box: cannot continue
@@ -187,5 +201,79 @@ describe("LegalAcceptanceGate", () => {
     await click(exit);
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+  });
+
+  describe("one-time declaration about students under 18", () => {
+    let minorsAccepted: boolean;
+    beforeEach(() => {
+      minorsAccepted = false;
+      m.rpc.mockReset().mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+        if (name === "my_legal_status")
+          return {
+            data: { required: false, accepted: false, minors_required: true, minors_accepted: minorsAccepted },
+            error: null,
+          };
+        if (args?.p_minors_declaration_version) minorsAccepted = true;
+        return { data: null, error: null };
+      });
+    });
+
+    it("an existing teacher sees the approved declaration once (unchecked, required) and it is recorded with its version", async () => {
+      await render(emailUser);
+      expect(labelText()).toBe(
+        "Li e concordo com os Termos de Uso e a Política de Privacidade da Bloom. Caso cadastre alunos menores de idade, comprometo-me a informar seus pais ou responsáveis legais sobre o uso da plataforma e o tratamento dos dados necessários às atividades educacionais.",
+      );
+      expect(host.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")).toBe("false");
+      await click(host.querySelector('button[type="submit"]'));
+      expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+      await click(host.querySelector('[role="checkbox"]'));
+      await click(host.querySelector('button[type="submit"]'));
+      expect(m.rpc).toHaveBeenCalledWith("accept_legal_documents", {
+        p_terms_version: LEGAL_TERMS_VERSION,
+        p_privacy_version: LEGAL_PRIVACY_VERSION,
+        p_source: "app",
+        p_minors_declaration_version: LEGAL_MINORS_DECLARATION_VERSION,
+      });
+      expect(host.textContent).toBe("APP");
+    });
+
+    it("once recorded in the database it is never shown again (new login, device or cleared browser)", async () => {
+      minorsAccepted = true;
+      await render(googleUser);
+      expect(host.textContent).toBe("APP");
+      expect(m.rpc).not.toHaveBeenCalledWith("accept_legal_documents", expect.anything());
+    });
+
+    it("a later Terms version asks for the Terms only, without the declaration", async () => {
+      m.rpc.mockReset().mockImplementation(async (name: string) => {
+        if (name === "my_legal_status")
+          return {
+            data: { required: true, accepted, minors_required: true, minors_accepted: true },
+            error: null,
+          };
+        accepted = true;
+        return { data: null, error: null };
+      });
+      await render(emailUser);
+      expect(host.textContent).not.toContain("menores de idade");
+      await click(host.querySelector('[role="checkbox"]'));
+      await click(host.querySelector('button[type="submit"]'));
+      expect(m.rpc).toHaveBeenCalledWith("accept_legal_documents", {
+        p_terms_version: LEGAL_TERMS_VERSION,
+        p_privacy_version: LEGAL_PRIVACY_VERSION,
+        p_source: "app",
+      });
+      expect(host.textContent).toBe("APP");
+    });
+
+    it("a Google sign-up box ticked with the declaration records it after the redirect", async () => {
+      sessionStorage.setItem("bloom.legal.oauthIntent", INTENT);
+      await render(googleUser);
+      expect(m.rpc).toHaveBeenCalledWith(
+        "accept_legal_documents",
+        expect.objectContaining({ p_source: "oauth", p_minors_declaration_version: LEGAL_MINORS_DECLARATION_VERSION }),
+      );
+      expect(host.textContent).toBe("APP");
+    });
   });
 });
