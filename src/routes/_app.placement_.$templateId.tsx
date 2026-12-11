@@ -213,7 +213,7 @@ function PlacementEditor({ templateId }: { templateId: string }) {
                       : sectionItems.length === 1 ? t("placement.editor.questionsOne") : t("placement.editor.questions").replace("{n}", String(sectionItems.length))}
                   </span>
                   {timing.mode === "skill" && !editable && limitSeconds && (
-                    <Badge variant="outline" className="text-[10px]">{t("placement.editor.skillLimit").replace("{m}", String(Math.round(limitSeconds / 60)))}</Badge>
+                    <Badge variant="outline" className="text-[0.625rem]">{t("placement.editor.skillLimit").replace("{m}", String(Math.round(limitSeconds / 60)))}</Badge>
                   )}
                 </div>
                 {canAdd && (
@@ -243,10 +243,10 @@ function PlacementEditor({ templateId }: { templateId: string }) {
                         {item.item_type === "translation_drill" && typeof item.answer_key?.reference === "string" && (
                           <p lang="en" className="break-words text-xs text-muted-foreground">→ {item.answer_key.reference}</p>
                         )}
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                          <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-bold">{item.level}</Badge>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
+                          <Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-bold">{item.level}</Badge>
                           <span>{t(`placement.item.types.${item.item_type}`)}</span>
-                          {item.is_screening && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{t("placement.editor.screening")}</Badge>}
+                          {item.is_screening && <Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem]">{t("placement.editor.screening")}</Badge>}
                           {(item.item_type === "open_text" || item.item_type === "oral_response") && <span>· {t("placement.editor.manual")}</span>}
                           {!item.active && <span>· {t("placement.editor.inactive")}</span>}
                           {Number(item.metadata?.time_limit_seconds) > 0 && <span>· {t("placement.editor.timeLimit").replace("{s}", String(item.metadata.time_limit_seconds))}</span>}

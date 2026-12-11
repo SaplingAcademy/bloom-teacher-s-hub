@@ -285,7 +285,7 @@ export function GenerateLessonPlanModal({
           <div className="space-y-2">
             <Label htmlFor="start-date" className="text-xs font-semibold text-foreground flex items-center justify-between">
               <span>{t("students.modalStepStartDate")}</span>
-              <span className="text-muted-foreground font-normal text-[11px]">{t("students.modalFirstLessonDate")}</span>
+              <span className="text-muted-foreground font-normal text-[0.6875rem]">{t("students.modalFirstLessonDate")}</span>
             </Label>
             <Input
               ref={periodRef}
@@ -316,7 +316,7 @@ export function GenerateLessonPlanModal({
                   {t("students.modalStepSchedule")}
                 </Label>
                 {scheduleSource === "student" && schedules.length > 0 && (
-                  <Badge variant="secondary" className="text-[10px] font-semibold gap-1">
+                  <Badge variant="secondary" className="text-[0.625rem] font-semibold gap-1">
                     <CheckCircle2 className="w-3 h-3" />
                     {t("lessonPlanGeneration.scheduleSource")}
                   </Badge>

@@ -40,7 +40,7 @@ export function LegalDocumentPage({ document }: { document: LegalDocument }) {
             </p>
           )}
         </header>
-        <div className="space-y-8 text-[15px] leading-relaxed">
+        <div className="space-y-8 text-[0.9375rem] leading-relaxed">
           {document.sections.map((section) => (
             <section key={section.heading} className="space-y-3">
               <h2 className="font-outfit text-xl font-bold">{section.heading}</h2>

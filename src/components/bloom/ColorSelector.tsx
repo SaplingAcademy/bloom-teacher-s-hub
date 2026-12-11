@@ -28,7 +28,7 @@ export function ColorSelector({
           <button
             type="button"
             onClick={() => onChange("default")}
-            className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-1 font-medium cursor-pointer"
+            className="text-[0.6875rem] text-muted-foreground hover:text-primary flex items-center gap-1 font-medium cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" /> Remover personalização
           </button>
@@ -58,7 +58,7 @@ export function ColorSelector({
               >
                 {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
               </div>
-              <span className="text-[10px] font-medium text-foreground truncate w-full">
+              <span className="text-[0.625rem] font-medium text-foreground truncate w-full">
                 {item.label}
               </span>
             </button>

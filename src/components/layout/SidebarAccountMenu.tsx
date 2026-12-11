@@ -47,7 +47,7 @@ export function SidebarAccountMenu({
           type="button"
           aria-label={t("sidebarAccount.menu")}
           className={cn(
-            "group grid h-12 w-full min-w-[47px] grid-cols-[47px_minmax(0,1fr)] items-center rounded-xl pr-2 text-left transition-colors duration-150 cursor-pointer",
+            "group grid h-12 w-full min-w-[2.9375rem] grid-cols-[2.9375rem_minmax(0,1fr)] items-center rounded-xl pr-2 text-left transition-colors duration-150 cursor-pointer",
             "hover:bg-sidebar-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
             open && "bg-sidebar-accent/50",
           )}
@@ -59,7 +59,7 @@ export function SidebarAccountMenu({
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold leading-5 text-sidebar-foreground">{primary}</span>
               {teacherName && email && (
-                <span className="block truncate text-[11px] leading-4 text-sidebar-foreground/55">{email}</span>
+                <span className="block truncate text-[0.6875rem] leading-4 text-sidebar-foreground/55">{email}</span>
               )}
             </span>
             <ChevronsUpDown className="h-4 w-4 shrink-0 text-sidebar-foreground/45 transition-colors group-hover:text-sidebar-foreground/70" aria-hidden="true" />
@@ -127,7 +127,7 @@ export function AccountMenuPanel({
             >
               <adminNavItem.icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">{t("nav.admin", adminNavItem.label)}</span>
-              <span className="shrink-0 rounded border border-amber-200/80 bg-amber-50 px-1.5 py-px text-[9px] font-bold leading-4 tracking-wider text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300">
+              <span className="shrink-0 rounded border border-amber-200/80 bg-amber-50 px-1.5 py-px text-[0.5625rem] font-bold leading-4 tracking-wider text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300">
                 {t("sidebarAccount.adminTag")}
               </span>
             </Link>
@@ -148,7 +148,7 @@ export function AccountMenuPanel({
               title={t(option.labelKey)}
               onClick={() => setLang(option.code)}
               className={cn(
-                "rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "rounded-md px-2 py-0.5 text-[0.6875rem] font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 lang === option.code ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
               )}
             >

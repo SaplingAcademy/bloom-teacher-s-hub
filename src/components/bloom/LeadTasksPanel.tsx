@@ -127,13 +127,13 @@ export function LeadTasksPanel({ teacherId, leadId, onTasksChanged }: Props) {
             const type = resolveLeadActivityType(task.activity_type);
             const TypeIcon = ACTIVITY_ICONS[type];
             return (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
                 <TypeIcon className="w-3 h-3" aria-hidden /> {L(`types.${type}`)}
               </span>
             );
           })()}
           {task.automation_event_id && (
-            <Badge variant="secondary" className="gap-1 text-[10px]">
+            <Badge variant="secondary" className="gap-1 text-[0.625rem]">
               <Workflow className="w-3 h-3" /> {L("automatic")}
             </Badge>
           )}

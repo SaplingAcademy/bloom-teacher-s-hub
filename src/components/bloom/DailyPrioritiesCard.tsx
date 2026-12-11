@@ -222,9 +222,9 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
       >
         {/* Line 1: category (coloured text only) and date, in the text column. */}
         <div className="col-start-2 col-end-4 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span data-priority-category={item.category} className={`text-[11px] font-bold ${meta.labelClass}`}>{t(meta.labelKey)}</span>
+          <span data-priority-category={item.category} className={`text-[0.6875rem] font-bold ${meta.labelClass}`}>{t(meta.labelKey)}</span>
           {item.date && (
-            <span className="text-[11px] font-semibold text-stone-400">
+            <span className="text-[0.6875rem] font-semibold text-stone-400">
               {formatDate(item.date)}
               {item.time ? ` · ${item.time.slice(0, 5)}` : ""}
             </span>
@@ -237,18 +237,18 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
         </h4>
         <div className="col-start-3 row-start-2 text-stone-400 group-hover:text-stone-700 transition-colors">
           {resolvable ? (
-            <span className="flex items-center gap-1 text-[11px] font-semibold">
+            <span className="flex items-center gap-1 text-[0.6875rem] font-semibold">
               <span className="hidden sm:inline">{expanded ? t("today.resolve.collapse") : t("today.resolve.expand")}</span>
               <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
             </span>
           ) : moduleTarget ? (
-            <span className="flex items-center text-[11px] font-semibold">{t("today.resolve.expand")}</span>
+            <span className="flex items-center text-[0.6875rem] font-semibold">{t("today.resolve.expand")}</span>
           ) : (
             <ExternalLink className="h-4 w-4" />
           )}
         </div>
         {description && (
-          <p className="col-start-2 col-end-4 row-start-3 break-words text-[11px] font-medium text-stone-500 leading-snug">
+          <p className="col-start-2 col-end-4 row-start-3 break-words text-[0.6875rem] font-medium text-stone-500 leading-snug">
             {description}
           </p>
         )}
@@ -265,7 +265,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
           <button
             type="button"
             onClick={() => handleItemClick(item)}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-stone-800"
+            className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-stone-500 hover:text-stone-800"
           >
             <ExternalLink className="h-3.5 w-3.5" /> {t("today.resolve.openModule")}
           </button>
@@ -308,7 +308,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
           >
             {t("today.filterAll")}
             <span
-              className={`text-[10px] font-extrabold rounded-full px-1.5 py-px ${
+              className={`text-[0.625rem] font-extrabold rounded-full px-1.5 py-px ${
                 filter === "all" ? chip.badgeActive : chip.badgeIdle
               }`}
             >
@@ -340,7 +340,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
                   <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-label={t("today.categoryLoadError").replace("{categories}", t(meta.labelKey))} />
                 ) : (
                   <span
-                    className={`text-[10px] font-extrabold rounded-full px-1.5 py-px ${
+                    className={`text-[0.625rem] font-extrabold rounded-full px-1.5 py-px ${
                       filter === cat ? chip.badgeActive : chip.badgeIdle
                     }`}
                   >
@@ -443,7 +443,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
               <div key={section.key} data-urgency-section={section.key} className={index > 0 ? `relative pt-3 ${TEXT_COLUMN_LINE}` : undefined}>
                 {/* Critical items lead the list without a heading (urgency has its own classification). */}
                 {section.key !== "critical" && (
-                  <p className="pb-1 pl-9 pr-1 text-[11px] font-extrabold uppercase tracking-wider text-stone-400 sm:pl-10">
+                  <p className="pb-1 pl-9 pr-1 text-[0.6875rem] font-extrabold uppercase tracking-wider text-stone-400 sm:pl-10">
                     {t(section.labelKey)}
                   </p>
                 )}
@@ -481,7 +481,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
                     className="flex min-h-0 w-[85%] shrink-0 snap-start flex-col rounded-lg border border-stone-200/80 bg-stone-50/60 md:w-auto">
                     <header className="flex items-center justify-between border-b border-stone-200/70 px-3 py-2.5">
                       <h3 className="text-sm font-bold text-foreground">{t(column.labelKey)}</h3>
-                      <span data-kanban-count="" className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold tabular-nums text-foreground">{columnItems.length}</span>
+                      <span data-kanban-count="" className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums text-foreground">{columnItems.length}</span>
                     </header>
                     <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-2">
                       {columnItems.length === 0
@@ -496,7 +496,7 @@ export function DailyPrioritiesCard({ teacherId, fillHeight = false }: DailyPrio
               <section data-kanban-column="stale" aria-label={t("today.urgencyStale")} className="flex max-h-[30%] shrink-0 flex-col rounded-lg border border-stone-200/80 bg-stone-50/60">
                 <header className="flex items-center justify-between border-b border-stone-200/70 px-3 py-2">
                   <h3 className="text-sm font-bold text-foreground">{t("today.urgencyStale")}</h3>
-                  <span data-kanban-count="" className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold tabular-nums text-foreground">{(grouped.get("stale") || []).length}</span>
+                  <span data-kanban-count="" className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums text-foreground">{(grouped.get("stale") || []).length}</span>
                 </header>
                 <ul className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain p-2 sm:grid-cols-2 lg:grid-cols-3">
                   {(grouped.get("stale") || []).map((item) => renderRow(item, false, true))}

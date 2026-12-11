@@ -20,7 +20,7 @@ export function LessonLocationLine({ mode, link, label, className }: Props) {
   if (view.kind === "place") {
     return (
       <p
-        className={cn("flex items-center gap-1 text-[11px] opacity-75", className)}
+        className={cn("flex items-center gap-1 text-[0.6875rem] opacity-75", className)}
         data-testid="lesson-location-place"
       >
         <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -29,7 +29,7 @@ export function LessonLocationLine({ mode, link, label, className }: Props) {
     );
   }
   return (
-    <p className={cn("flex items-center gap-1 text-[11px]", className)}>
+    <p className={cn("flex items-center gap-1 text-[0.6875rem]", className)}>
       <a
         href={view.url}
         target="_blank"

@@ -59,7 +59,7 @@ export function WorkspaceGridSkeleton({ variant = "cards" }: { variant?: "notes"
 export function WorkspaceDetailSkeleton() {
   const { t } = useLanguage();
   return (
-    <div role="status" aria-label={t("workspace.loading")} className="grid gap-4 md:grid-cols-[220px_1fr]">
+    <div role="status" aria-label={t("workspace.loading")} className="grid gap-4 md:grid-cols-[13.75rem_1fr]">
       <div className="space-y-2">
         {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-9 rounded-lg" />)}
       </div>

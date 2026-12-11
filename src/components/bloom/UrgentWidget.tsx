@@ -195,7 +195,7 @@ export function UrgentWidget({ teacherId, layoutClassName }: UrgentWidgetProps) 
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className={cn("font-outfit text-base font-extrabold", style.title)}>{tone === "clear" ? t("today.allClearCardTitle") : t("today.urgentTitle")}</span>
-            {count > 0 && <span data-testid="urgent-count" className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums", style.count)}>{count}</span>}
+            {count > 0 && <span data-testid="urgent-count" className={cn("rounded-full px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums", style.count)}>{count}</span>}
           </span>
           <span className={cn("block truncate text-xs", style.hint)}>
             {isError ? t("today.urgentLoadError") : count > 0 ? t("today.urgentCardHint") : t("today.allClearCardHint")}
@@ -211,7 +211,7 @@ export function UrgentWidget({ teacherId, layoutClassName }: UrgentWidgetProps) 
             <DialogTitle className="flex items-center gap-2 font-outfit text-lg font-extrabold">
               <ShieldAlert className="h-5 w-5 text-rose-500" aria-hidden="true" />
               {t("today.urgentTitle")}
-              {count > 0 && <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-bold tabular-nums text-rose-700">{count}</span>}
+              {count > 0 && <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[0.6875rem] font-bold tabular-nums text-rose-700">{count}</span>}
             </DialogTitle>
             <DialogDescription className="sr-only">{t("today.urgentSubtitle")}</DialogDescription>
             <Button type="button" variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}

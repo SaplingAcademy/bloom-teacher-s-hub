@@ -63,7 +63,7 @@ export function CalendarColorDropdown({ value, onChange, disabled, hint }: Color
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto max-w-[min(18rem,calc(100vw-2rem))] space-y-2 rounded-xl p-3">
         <CalendarColorSwatches value={value} disabled={disabled} onChange={(next) => { onChange(next); setOpen(false); }} />
-        {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+        {hint && <p className="text-[0.6875rem] text-muted-foreground">{hint}</p>}
       </PopoverContent>
     </Popover>
   </div>;

@@ -189,7 +189,7 @@ function LeadDetailBody({
                   <Field label={L("source")} value={lead.source ? (SOURCE_KEYS[lead.source] ? L(SOURCE_KEYS[lead.source]) : lead.source) : null} empty={L("empty")} />
                   <Field label={L("campaign")} value={lead.campaign} empty={L("empty")} />
                   <Field label={L("tags")} empty={L("empty")} value={lead.tags?.length ? (
-                    <span className="flex flex-wrap gap-1">{lead.tags.map((tag) => <Badge key={tag} variant="secondary" className="text-[10px]">{tag}</Badge>)}</span>
+                    <span className="flex flex-wrap gap-1">{lead.tags.map((tag) => <Badge key={tag} variant="secondary" className="text-[0.625rem]">{tag}</Badge>)}</span>
                   ) : null} />
                   <Field label={L("package")} value={pkg?.name ?? (lead.package_id ? lead.package_id : null)} empty={L("empty")} />
                   <Field label={L("value")} value={money(lead.potential_value)} empty={L("empty")} />

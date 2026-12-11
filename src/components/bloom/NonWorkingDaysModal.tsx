@@ -339,7 +339,7 @@ export function NonWorkingDaysModal({
         </div>
 
         {/* Day Labels */}
-        <div className="grid grid-cols-7 gap-1 text-center font-bold text-[10px] text-muted-foreground uppercase">
+        <div className="grid grid-cols-7 gap-1 text-center font-bold text-[0.625rem] text-muted-foreground uppercase">
           <div>SEG</div>
           <div>TER</div>
           <div>QUA</div>
@@ -400,7 +400,7 @@ export function NonWorkingDaysModal({
             <button
               type="button"
               onClick={() => setSelectedDates(new Set())}
-              className="text-[11px] font-semibold text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-[0.6875rem] font-semibold text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3 h-3" /> Limpar seleção
             </button>
@@ -727,7 +727,7 @@ export function NonWorkingDaysModal({
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <Badge
                                     variant="outline"
-                                    className="text-[10px] font-bold gap-1 bg-stone-50 dark:bg-stone-800"
+                                    className="text-[0.625rem] font-bold gap-1 bg-stone-50 dark:bg-stone-800"
                                   >
                                     {getTypeIcon(item.type)} {item.type ? formatStatus(item.type) : t("availabilityUi.noCategory")}
                                   </Badge>
@@ -736,7 +736,7 @@ export function NonWorkingDaysModal({
                                   )}
                                 </div>
 
-                                <p className="text-muted-foreground text-[11px] font-medium flex items-center gap-1.5">
+                                <p className="text-muted-foreground text-[0.6875rem] font-medium flex items-center gap-1.5">
                                   <CalendarIcon className="w-3.5 h-3.5 text-stone-400" />
                                   <span>
                                     {item.startDate === item.endDate

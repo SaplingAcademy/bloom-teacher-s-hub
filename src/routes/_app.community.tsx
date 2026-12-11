@@ -122,7 +122,7 @@ function initials(name: string | null | undefined) {
 }
 
 function Avatar({ name, url, size = 9 }: { name: string | null | undefined; url?: string | null; size?: number }) {
-  const cls = size === 9 ? "h-9 w-9 text-xs" : "h-7 w-7 text-[10px]";
+  const cls = size === 9 ? "h-9 w-9 text-xs" : "h-7 w-7 text-[0.625rem]";
   if (url) return <img src={url} alt={name ?? ""} className={`${cls} rounded-full object-cover shrink-0`} />;
   return (
     <div className={`${cls} rounded-full bg-lilac-soft text-foreground font-semibold flex items-center justify-center shrink-0`}>
@@ -677,7 +677,7 @@ function CommunityPage() {
                     key={l.teacherId}
                     className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 ${me ? "bg-primary/10 ring-1 ring-primary/30" : ""}`}
                   >
-                    <span className={`h-6 w-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${medal(l.position)}`}>
+                    <span className={`h-6 w-6 rounded-full text-[0.6875rem] font-bold flex items-center justify-center shrink-0 ${medal(l.position)}`}>
                       {l.position}
                     </span>
                     <Avatar name={l.name} url={l.avatar} size={7} />

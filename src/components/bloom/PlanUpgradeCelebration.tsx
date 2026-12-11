@@ -63,7 +63,7 @@ export function PlanUpgradeCelebration({ teacherId }: { teacherId: string }) {
           <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl border border-[#C9A961]/50 bg-[#C9A961]/10">
             <Icon className="h-7 w-7 text-[#D9BC78]" aria-hidden="true" />
           </div>
-          <span className="mb-3 rounded-full border border-[#C9A961]/50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#D9BC78]">
+          <span className="mb-3 rounded-full border border-[#C9A961]/50 px-3 py-1 text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[#D9BC78]">
             {t("planUpgrade.badge")}
           </span>
           <DialogTitle className="font-outfit text-2xl font-extrabold leading-tight tracking-tight text-[#F4EBE1] sm:text-[1.7rem]">

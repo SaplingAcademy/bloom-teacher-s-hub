@@ -27,7 +27,7 @@ export function AssigneePicker({ people, value, onChange, currentUserId, readOnl
           return (
             <li key={person.id} className="flex items-center gap-3 px-3 py-2">
               <Checkbox id={id} checked={selected.has(person.id)} disabled={readOnly || disabled} onCheckedChange={() => toggle(person.id)} />
-              <PersonAvatar name={person.name} photo={person.photo} className="h-6 w-6 text-[10px]" />
+              <PersonAvatar name={person.name} photo={person.photo} className="h-6 w-6 text-[0.625rem]" />
               <label htmlFor={id} className={cn("min-w-0 flex-1 truncate text-sm", !(readOnly || disabled) && "cursor-pointer")}>
                 {person.name}{person.id === currentUserId && ` ${t("workspace.share.you")}`}
               </label>
@@ -53,7 +53,7 @@ export function AssigneeAvatars({ people, max = 3 }: { people: Person[]; max?: n
           <Tooltip key={person.id}>
             <TooltipTrigger asChild>
               <span tabIndex={0} className="rounded-full ring-2 ring-card focus-visible:outline-none focus-visible:ring-ring">
-                <PersonAvatar name={person.name} photo={person.photo} className="h-6 w-6 text-[10px]" />
+                <PersonAvatar name={person.name} photo={person.photo} className="h-6 w-6 text-[0.625rem]" />
               </span>
             </TooltipTrigger>
             <TooltipContent>{person.name}</TooltipContent>
@@ -62,7 +62,7 @@ export function AssigneeAvatars({ people, max = 3 }: { people: Person[]; max?: n
         {rest.length > 0 && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span tabIndex={0} className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-[10px] font-semibold ring-2 ring-card focus-visible:outline-none focus-visible:ring-ring" data-testid="assignee-more">+{rest.length}</span>
+              <span tabIndex={0} className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-[0.625rem] font-semibold ring-2 ring-card focus-visible:outline-none focus-visible:ring-ring" data-testid="assignee-more">+{rest.length}</span>
             </TooltipTrigger>
             <TooltipContent>{rest.map((p) => p.name).join(", ")}</TooltipContent>
           </Tooltip>

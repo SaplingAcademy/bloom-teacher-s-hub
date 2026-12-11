@@ -24,7 +24,7 @@ export function FinancialPrivacyToggle({ className }: { className?: string }) {
               className,
             )}
           >
-            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+            <Icon className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
           </button>
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>

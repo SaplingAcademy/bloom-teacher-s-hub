@@ -72,7 +72,7 @@ function PlacementListSkeleton() {
   return (
     <div role="status" aria-busy="true" className="space-y-3">
       <Skeleton className="h-6 w-48" />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
         {[0, 1, 2].map((i) => <Skeleton key={i} className="h-32 rounded-2xl" />)}
       </div>
     </div>
@@ -150,7 +150,7 @@ function PlacementLists({ createOpen, setCreateOpen }: { createOpen: boolean; se
         </div>
         {system.length === 0
           ? <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t("placement.emptyBloom")}</p>
-          : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{system.map(card)}</div>}
+          : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">{system.map(card)}</div>}
       </section>
 
       <section aria-labelledby="placement-mine" data-testid="placement-mine" className="space-y-3">
@@ -161,7 +161,7 @@ function PlacementLists({ createOpen, setCreateOpen }: { createOpen: boolean; se
             <p className="mt-2 text-sm font-medium">{t("placement.emptyMine")}</p>
             <p className="text-xs text-muted-foreground">{t("placement.emptyMineHint")}</p>
           </div>
-        ) : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{mine.map(card)}</div>}
+        ) : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">{mine.map(card)}</div>}
       </section>
 
       <Dialog open={createOpen} onOpenChange={(open) => { if (!create.isPending) setCreateOpen(open); }}>
@@ -315,7 +315,7 @@ function PlacementApplications({ templates }: { templates: readonly PlacementTem
                   {a.template_title} · {fmt(a.started_at)} · {a.responses === 1 ? t("placement.guided.answeredOne") : t("placement.guided.answeredMany").replace("{n}", String(a.responses))}
                 </p>
               </div>
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${a.status === "in_progress" ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" : a.status === "completed" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+              <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold ${a.status === "in_progress" ? "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" : a.status === "completed" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
                 {t(`placement.guided.status.${a.status}`)}
               </span>
               <Button asChild size="sm" variant={a.status === "in_progress" ? "default" : "outline"} className="h-8 text-xs">

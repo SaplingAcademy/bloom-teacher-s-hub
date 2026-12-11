@@ -918,7 +918,7 @@ export function OnboardingPage() {
                     type="button"
                     onClick={handleCompleteOnboarding}
                     disabled={isSubmitting}
-                    className="flex-1 min-w-[220px] h-14 flex items-center justify-center gap-2 rounded-2xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] active:scale-[0.98] font-extrabold text-base sm:text-lg shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                    className="flex-1 min-w-[13.75rem] h-14 flex items-center justify-center gap-2 rounded-2xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] active:scale-[0.98] font-extrabold text-base sm:text-lg shadow-lg transition-all cursor-pointer disabled:opacity-50"
                   >
                     {isSubmitting ? (
                       <span className="flex items-center gap-2">
@@ -1576,7 +1576,7 @@ const OPTIONAL_SECTION_DAYS = [
 function OptionalBadge({ isPt }: { isPt: boolean }) {
   const { t } = useLanguage();
   return (
-    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-stone-100 text-stone-500 border border-stone-200">
+    <span className="text-[0.625rem] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-stone-100 text-stone-500 border border-stone-200">
       {t("onboardingUi.optional")}
     </span>
   );
@@ -1675,7 +1675,7 @@ function RestBlocksSection({
                     value={b.label || ""}
                     onChange={(e) => updateBlock(b.id, "label", e.target.value)}
                     placeholder={t("onboardingUi.nameOptional")}
-                    className="h-10 px-3 flex-1 min-w-[130px] rounded-xl border border-stone-300 bg-stone-50 font-medium text-stone-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                    className="h-10 px-3 flex-1 min-w-[8.125rem] rounded-xl border border-stone-300 bg-stone-50 font-medium text-stone-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
                   />
                   <button
                     type="button"
@@ -1792,7 +1792,7 @@ function TimeOffSection({
                     value={p.title || ""}
                     onChange={(e) => updatePeriod(p.id, "title", e.target.value)}
                     placeholder={t("onboardingUi.nameEGJulyVacation")}
-                    className="h-10 px-3 flex-1 min-w-[150px] rounded-xl border border-stone-300 bg-stone-50 font-medium text-stone-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                    className="h-10 px-3 flex-1 min-w-[9.375rem] rounded-xl border border-stone-300 bg-stone-50 font-medium text-stone-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
                   />
                   <button
                     type="button"
@@ -2002,7 +2002,7 @@ function Step4PlansPackages({
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-stone-900 text-base">{pkg.name}</span>
-                      <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase tracking-wider">
+                      <span className="text-[0.625rem] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase tracking-wider">
                         {freqLabel}
                       </span>
                     </div>
@@ -2021,7 +2021,7 @@ function Step4PlansPackages({
                         </>
                       )}
                       <span>•</span>
-                      <span className="bg-stone-100 px-2 py-0.5 rounded text-[11px] text-stone-600 font-bold">
+                      <span className="bg-stone-100 px-2 py-0.5 rounded text-[0.6875rem] text-stone-600 font-bold">
                         {methodLabel}
                       </span>
                     </div>

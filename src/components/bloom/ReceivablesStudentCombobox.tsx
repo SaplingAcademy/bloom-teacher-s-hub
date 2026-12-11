@@ -119,7 +119,7 @@ export function ReceivablesStudentCombobox({ students, value, onChange, isLoadin
           >
             <Check className={`size-3.5 shrink-0 ${value === student.id ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
             <span className="min-w-0 flex-1 break-words">{student.name}</span>
-            {student.status === "Inactive" && <span className="shrink-0 text-[10px] text-muted-foreground">{t("financeStudents.inactive")}</span>}
+            {student.status === "Inactive" && <span className="shrink-0 text-[0.625rem] text-muted-foreground">{t("financeStudents.inactive")}</span>}
           </Button>)}
         </div>
         {(isLoading || error || options.length === 0) && <p role={error ? "alert" : "status"} className="flex items-center justify-center gap-2 px-2 py-4 text-xs text-muted-foreground">

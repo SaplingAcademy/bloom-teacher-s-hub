@@ -297,7 +297,7 @@ export function ClassLessonPlanTable({ cls, teacherId, isPt, requestedEventId }:
           />
         </div>
         <Select value={filterStatus} onValueChange={(v: any) => setFilterStatus(v)}>
-          <SelectTrigger className="w-[190px] h-9 text-xs bg-card border-border">
+          <SelectTrigger className="w-[11.875rem] h-9 text-xs bg-card border-border">
             <div className="flex items-center gap-1.5">
               <Filter className="w-3.5 h-3.5 text-muted-foreground" />
               <SelectValue />
@@ -314,8 +314,8 @@ export function ClassLessonPlanTable({ cls, teacherId, isPt, requestedEventId }:
 
       {/* Table */}
       <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-        <div className="overflow-x-auto max-h-[650px] scrollbar-thin">
-          <table className="w-full text-left text-sm border-collapse min-w-[1000px]">
+        <div className="overflow-x-auto max-h-[40.625rem] scrollbar-thin">
+          <table className="w-full text-left text-sm border-collapse min-w-[62.5rem]">
             <thead className="sticky top-0 z-10 bg-[#163020] text-white text-xs font-bold uppercase tracking-wider border-b border-[#163020]">
               <tr>
                 <th className="py-3 px-3 w-12 text-center border-r border-white/10">#</th>
@@ -375,7 +375,7 @@ export function ClassLessonPlanTable({ cls, teacherId, isPt, requestedEventId }:
                         {(() => {
                           const original = rescheduledOriginal(plan);
                           return original ? (
-                            <p className="mt-0.5 px-1 text-[10px] text-muted-foreground">
+                            <p className="mt-0.5 px-1 text-[0.625rem] text-muted-foreground">
                               {isPt
                                 ? `Reagendada · Original: ${formatOriginalDate(original.date)} às ${original.time}`
                                 : `Rescheduled · Original: ${formatOriginalDate(original.date)} at ${original.time}`}

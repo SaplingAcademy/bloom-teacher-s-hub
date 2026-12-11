@@ -1068,7 +1068,7 @@ function CalendarPage() {
                 </button>
               </HoverCardTrigger>
               <HoverCardContent align="end" className="w-64 p-3">
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                <p className="mb-2 text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">
                   {t("calendarUi.availability")}
                 </p>
                 <table className="w-full text-xs">
@@ -1222,14 +1222,14 @@ function CalendarPage() {
                 <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("calendarUi.filtersButton")}
                 {activeFilterCount > 0 && (
-                  <span data-testid="calendar-filters-count" className="rounded-full bg-sidebar-accent-foreground px-1.5 text-[10px] font-bold leading-4 text-sidebar tabular-nums">{activeFilterCount}</span>
+                  <span data-testid="calendar-filters-count" className="rounded-full bg-sidebar-accent-foreground px-1.5 text-[0.625rem] font-bold leading-4 text-sidebar tabular-nums">{activeFilterCount}</span>
                 )}
               </button>
             </PopoverTrigger>
             <PopoverContent align="end" sideOffset={8} data-testid="calendar-filters-popover" className="w-[min(18rem,calc(100vw-2rem))] space-y-3 rounded-xl p-4">
           {/* Filter by Type */}
           <div className="w-full space-y-1.5">
-            <Label className="text-[11px] font-semibold text-muted-foreground">
+            <Label className="text-[0.6875rem] font-semibold text-muted-foreground">
               {currentTranslation.classType}
             </Label>
             <Select value={filterType} onValueChange={setFilterType}>
@@ -1246,7 +1246,7 @@ function CalendarPage() {
 
           {/* Filter by Format */}
           <div className="w-full space-y-1.5">
-            <Label className="text-[11px] font-semibold text-muted-foreground">
+            <Label className="text-[0.6875rem] font-semibold text-muted-foreground">
               {currentTranslation.classFormat}
             </Label>
             <Select value={filterFormat} onValueChange={setFilterFormat}>
@@ -1263,7 +1263,7 @@ function CalendarPage() {
 
           {/* Filter by Status */}
           <div className="w-full space-y-1.5">
-            <Label className="text-[11px] font-semibold text-muted-foreground">
+            <Label className="text-[0.6875rem] font-semibold text-muted-foreground">
               {currentTranslation.statusFilter}
             </Label>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
@@ -1317,13 +1317,13 @@ function CalendarPage() {
         </div>
         </div>
           </div>
-          <div ref={calendarScrollRef} onScroll={handleCalendarScroll} data-calendar-scroll-area="" className={viewMode === "month" ? "" : "max-h-[min(82dvh,1060px)] overflow-auto"}>
+          <div ref={calendarScrollRef} onScroll={handleCalendarScroll} data-calendar-scroll-area="" className={viewMode === "month" ? "" : "max-h-[min(82dvh,66.25rem)] overflow-auto"}>
           {/* WEEK VIEW (DEFAULT) */}
           {viewMode === "week" && (
-            <div className="min-w-[700px]">
+            <div className="min-w-[43.75rem]">
               {/* Day column headers */}
-              <div data-calendar-grid-header="" className="sticky top-0 z-30 grid grid-cols-[80px_repeat(7,1fr)] border-b border-border text-center bg-card">
-                <div className="p-3 text-[10px] uppercase font-bold text-muted-foreground border-r border-border">
+              <div data-calendar-grid-header="" className="sticky top-0 z-30 grid grid-cols-[5rem_repeat(7,1fr)] border-b border-border text-center bg-card">
+                <div className="p-3 text-[0.625rem] uppercase font-bold text-muted-foreground border-r border-border">
                   Time
                 </div>
                 {[0, 1, 2, 3, 4, 5, 6].map((idx) => {
@@ -1339,7 +1339,7 @@ function CalendarPage() {
                         isToday ? "bg-primary-soft/10 text-primary" : ""
                       }`}
                     >
-                      <span className="block text-[11px] font-bold uppercase opacity-60">
+                      <span className="block text-[0.6875rem] font-bold uppercase opacity-60">
                         {dayShort}
                       </span>
                       <span
@@ -1358,9 +1358,9 @@ function CalendarPage() {
               ) : (
               <div className="divide-y divide-border/60">
                 {gridHours.map((hour) => (
-                  <div key={hour} className="grid grid-cols-[80px_repeat(7,1fr)]" style={{ height: CALENDAR_HOUR_ROW_PX }}>
+                  <div key={hour} className="grid grid-cols-[5rem_repeat(7,1fr)]" style={{ height: CALENDAR_HOUR_ROW_PX }}>
                     {/* Hour cell */}
-                    <div className="p-2 border-r border-border text-right text-[11px] font-semibold text-muted-foreground bg-secondary/5 shrink-0 flex justify-end items-start pt-1">
+                    <div className="p-2 border-r border-border text-right text-[0.6875rem] font-semibold text-muted-foreground bg-secondary/5 shrink-0 flex justify-end items-start pt-1">
                       {hour}
                     </div>
 
@@ -1433,7 +1433,7 @@ function CalendarPage() {
                               <div className="min-w-0 font-display text-xs font-bold leading-tight truncate text-foreground">
                                 {evt.studentName}
                               </div>
-                              <div className={`min-w-0 text-[10px] font-semibold leading-tight flex items-center justify-between gap-1 opacity-80 ${singleLine ? "shrink-0" : ""}`}>
+                              <div className={`min-w-0 text-[0.625rem] font-semibold leading-tight flex items-center justify-between gap-1 opacity-80 ${singleLine ? "shrink-0" : ""}`}>
                                 <span data-calendar-event-time="" className="min-w-0 truncate">
                                   {fmtTime(evt.startTime)}–{fmtTime(evt.endTime)}
                                 </span>
@@ -1475,7 +1475,7 @@ function CalendarPage() {
                     data-date={dateStr}
                     data-hour={hour}
                     onClick={(event) => createFromCell(event, dateStr, hour)}
-                    className={`relative grid grid-cols-[100px_1fr] p-2 min-h-[54px] items-center ${unavailable ? "bg-muted/50" : ""}`}
+                    className={`relative grid grid-cols-[6.25rem_1fr] p-2 min-h-[3.375rem] items-center ${unavailable ? "bg-muted/50" : ""}`}
                   >
                     {nowMarker.date === dateStr && nowMarker.hour === hour && (
                       <CalendarNowLine fraction={nowMarker.fraction} className="left-[100px] right-0" />
@@ -1485,7 +1485,7 @@ function CalendarPage() {
                     </div>
                     <div className="flex flex-col gap-2">
                       {cellEvents.length === 0 ? (
-                        <span className="text-[11px] text-muted-foreground/40 italic ml-2">
+                        <span className="text-[0.6875rem] text-muted-foreground/40 italic ml-2">
                           {unavailable
                             ? t("auditUi.unavailable")
                             : t("auditUi.free")}
@@ -1517,7 +1517,7 @@ function CalendarPage() {
                                 </p>
                                 {evt.eventType === "custom" ? (
                                   evt.locationLink && (
-                                    <p className="text-[11px] opacity-75 flex items-center gap-1">
+                                    <p className="text-[0.6875rem] opacity-75 flex items-center gap-1">
                                       <MapPin className="h-3.5 w-3.5" />
                                       <a
                                         href={!/^https?:\/\//i.test(evt.locationLink) ? undefined : evt.locationLink}
@@ -1536,7 +1536,7 @@ function CalendarPage() {
                               <div className="mt-2 sm:mt-0 flex items-center gap-2">
                                 <Badge
                                   variant="outline"
-                                  className="text-[10px] font-bold border-current py-0.5"
+                                  className="text-[0.625rem] font-bold border-current py-0.5"
                                 >
                                   {evt.eventType === "custom" ? evt.category : formatStatus(evt.status)}
                                 </Badge>
@@ -1587,7 +1587,7 @@ function CalendarPage() {
                       <div
                         key={idx}
                         onClick={(event) => createFromCell(event, dateStr)}
-                        className={`border border-border/80 rounded-xl min-h-[85px] p-1.5 space-y-1 transition-colors flex flex-col justify-between min-w-0 overflow-hidden ${
+                        className={`border border-border/80 rounded-xl min-h-[5.3125rem] p-1.5 space-y-1 transition-colors flex flex-col justify-between min-w-0 overflow-hidden ${
                           isCurrentMonth ? "bg-secondary/5 hover:bg-secondary/10" : "bg-muted/10 opacity-50"
                         }`}
                       >
@@ -1605,14 +1605,14 @@ function CalendarPage() {
                                   setSelectedEvent(e);
                                   setNotesText(e.notes || "");
                                 }}
-                                className={`text-[9px] font-bold truncate rounded px-1 py-0.5 cursor-pointer border ${e.eventType === "custom" ? `${colorMeta ? colorMeta.calendarEventClass : "bg-lilac-soft text-foreground border-lilac/40"} border-dashed` : colorMeta?.calendarEventClass}`}
+                                className={`text-[0.5625rem] font-bold truncate rounded px-1 py-0.5 cursor-pointer border ${e.eventType === "custom" ? `${colorMeta ? colorMeta.calendarEventClass : "bg-lilac-soft text-foreground border-lilac/40"} border-dashed` : colorMeta?.calendarEventClass}`}
                               >
                                 {fmtTime(e.startTime)} {e.studentName}
                               </div>
                             );
                           })}
                           {cellEvents.length > 3 && (
-                            <div className="text-[8px] text-muted-foreground font-semibold text-center mt-0.5">
+                            <div className="text-[0.5rem] text-muted-foreground font-semibold text-center mt-0.5">
                               + {cellEvents.length - 3} {t("calendarUi.more")}
                             </div>
                           )}
@@ -1812,7 +1812,7 @@ function CalendarPage() {
                     {t("calendarUi.recordAttendance")}
                   </button>
                   {selectedEvent.attendanceRecorded && (
-                    <Badge className="bg-success text-success-foreground text-[10px] font-bold">
+                    <Badge className="bg-success text-success-foreground text-[0.625rem] font-bold">
                       {t("calendarUi.saved")}: {selectedEvent.attendanceStatus ? t(`calendarUi.attendance_${selectedEvent.attendanceStatus.toLowerCase()}`) : ""}
                     </Badge>
                   )}
@@ -1846,7 +1846,7 @@ function CalendarPage() {
                   placeholder={t(selectedEvent.classId ? "calendarUi.classNotesPlaceholder" : "calendarUi.notesPlaceholder")}
                   value={notesText}
                   onChange={(e) => setNotesText(e.target.value)}
-                  className="rounded-xl text-xs min-h-[70px]"
+                  className="rounded-xl text-xs min-h-[4.375rem]"
                 />
                 <button
                   onClick={handleUpdateNotes}

@@ -62,7 +62,7 @@ export function SchedulingConflictDialog({
             <p className="font-semibold text-stone-900 dark:text-stone-100">
               {t("calendar.conflictDayNotice").replace("{date}", dateFormatted).replace("{type}", blockType).replace("{title}", blockTitle)}
             </p>
-            <p className="text-muted-foreground text-[11px]">
+            <p className="text-muted-foreground text-[0.6875rem]">
               {t("calendar.conflictPeriod").replace("{period}", rangeFormatted)}
             </p>
           </div>

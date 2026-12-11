@@ -291,7 +291,7 @@ export function GenerateClassLessonPlanModal({
           <div className="space-y-2">
             <Label htmlFor="class-start-date" className="text-xs font-semibold text-foreground flex items-center justify-between">
               <span>{t("students.modalStepStartDate")}</span>
-              <span className="text-muted-foreground font-normal text-[11px]">
+              <span className="text-muted-foreground font-normal text-[0.6875rem]">
                 {t("students.modalFirstLessonDate")}
               </span>
             </Label>
@@ -377,7 +377,7 @@ export function GenerateClassLessonPlanModal({
               ))}
             </div>
 
-            <div className="flex items-start gap-2 text-[11px] text-muted-foreground">
+            <div className="flex items-start gap-2 text-[0.6875rem] text-muted-foreground">
               <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
                 {t("lessonPlanGeneration.advisory")}
@@ -385,7 +385,7 @@ export function GenerateClassLessonPlanModal({
             </div>
 
             {(advisoryWarnings.length > 0 || conflictWarnings.length > 0) && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] space-y-1.5">
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[0.6875rem] space-y-1.5">
                 <div className="flex items-center gap-2 font-semibold text-amber-700 dark:text-amber-400">
                   <AlertCircle className="w-3.5 h-3.5" />
                   <span>{t("lessonPlanGeneration.warnings")}</span>

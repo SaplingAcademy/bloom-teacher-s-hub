@@ -231,7 +231,7 @@ export function PlacementBankDialog({
                 <div className="min-h-0 overflow-y-auto px-3 py-3 sm:px-5" data-testid="placement-bank-list">
                   {current.isPending ? (
                     <div role="status" aria-busy="true" className="space-y-2">
-                      {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[68px] w-full rounded-xl" />)}
+                      {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[4.25rem] w-full rounded-xl" />)}
                     </div>
                   ) : current.isError ? (
                     <div role="alert" className="space-y-3 p-8 text-center">
@@ -258,19 +258,19 @@ export function PlacementBankDialog({
                             <div className="flex items-start gap-2 p-2.5 sm:p-3">
                               <button type="button" role="checkbox" aria-checked={isSelected} aria-disabled={!selectable || undefined}
                                 onClick={() => toggle(item)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
-                                <span aria-hidden="true" className={cn("mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] border transition-colors",
+                                <span aria-hidden="true" className={cn("mt-0.5 grid h-[1.125rem] w-[1.125rem] shrink-0 place-items-center rounded-[5px] border transition-colors",
                                   isSelected ? "border-primary bg-primary text-primary-foreground" : selectable ? "border-input bg-background" : "border-border bg-muted")}>
                                   {(isSelected || isAdded) && <Check className={cn("h-3 w-3", isAdded && !isSelected && "text-muted-foreground")} strokeWidth={3} />}
                                 </span>
                                 <span className="min-w-0 flex-1">
                                   <span className="line-clamp-2 break-words text-sm text-foreground">{String(item.prompt?.text ?? "")}</span>
-                                  <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
-                                    <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-bold">{item.level}</Badge>
+                                  <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.6875rem] text-muted-foreground">
+                                    <Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-bold">{item.level}</Badge>
                                     <span>{t(`placement.item.types.${item.item_type}`)}</span>
                                     <span aria-hidden="true">·</span>
                                     <span className="truncate">{item.topic}</span>
-                                    {isAdded && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{t("placement.bank.alreadyAdded")}</Badge>}
-                                    {item.status !== "published" && <Badge variant="outline" className="h-5 px-1.5 text-[10px]">{t(`placement.status.${item.status}`)}</Badge>}
+                                    {isAdded && <Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem]">{t("placement.bank.alreadyAdded")}</Badge>}
+                                    {item.status !== "published" && <Badge variant="outline" className="h-5 px-1.5 text-[0.625rem]">{t(`placement.status.${item.status}`)}</Badge>}
                                   </span>
                                 </span>
                               </button>
@@ -366,15 +366,15 @@ function BankPreview({ item }: { item: BankItem }) {
   return (
     <div className="space-y-3 text-sm" data-bank-preview={item.id}>
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
           {item.topic}{item.subskill ? ` · ${item.subskill}` : ""}
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-bold">{item.level}</Badge>
+          <Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-bold">{item.level}</Badge>
           <span>{t(`placement.item.types.${item.item_type}`)}</span>
           <span aria-hidden="true">·</span>
           <span>{t("placement.bank.pointsShort").replace("{n}", String(Number(item.points)))}</span>
-          {item.is_screening && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{t("placement.editor.screening")}</Badge>}
+          {item.is_screening && <Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem]">{t("placement.editor.screening")}</Badge>}
           {manual && <span>· {t("placement.editor.manual")}</span>}
         </div>
       </div>
@@ -403,7 +403,7 @@ function BankPreview({ item }: { item: BankItem }) {
       )}
       {item.item_type === "translation_drill" && typeof key.reference === "string" && (
         <p className="rounded-lg border border-primary/30 bg-primary/[0.06] px-3 py-2 text-sm">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("placement.item.reference")}</span>
+          <span className="block text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">{t("placement.item.reference")}</span>
           <span lang="en" className="font-medium text-foreground">{key.reference}</span>
         </p>
       )}

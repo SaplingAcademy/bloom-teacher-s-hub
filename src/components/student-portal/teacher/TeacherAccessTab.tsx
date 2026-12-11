@@ -157,7 +157,7 @@ function AccessRow({
             aria-label={`${t("studentPortal.teacher.access.email")} — ${name}`}
             className="rounded-xl"
           />
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 text-[0.6875rem] text-muted-foreground">
             {t("studentPortal.teacher.access.emailHint")}
           </p>
         </div>

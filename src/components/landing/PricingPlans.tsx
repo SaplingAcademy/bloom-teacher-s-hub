@@ -14,7 +14,7 @@ import { planSignupSearch } from "@/lib/billing/plan-choice";
 
 const PRO_ITEMS = [0, 1, 2, 3, 4, 5, 6];
 const ctaBase =
-  "mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold transition-[transform,background-color] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2";
+  "mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[0.9375rem] font-semibold transition-[transform,background-color] duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2";
 
 function formatCents(cents: number, locale: string) {
   return new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }).format(cents / 100);
@@ -33,8 +33,8 @@ export function ProPlanCard() {
   return (
     <div className="flex h-full flex-col rounded-[1.75rem] border border-border bg-card p-8 text-foreground sm:p-10">
       <h3 className="font-display text-2xl font-bold">{t("landing.pricing.pro.name")}</h3>
-      <p className="mt-2 text-[15px] text-foreground/65">{t("landing.pricing.pro.tagline")}</p>
-      <p className="mt-3 text-[15px] font-semibold text-foreground">
+      <p className="mt-2 text-[0.9375rem] text-foreground/65">{t("landing.pricing.pro.tagline")}</p>
+      <p className="mt-3 text-[0.9375rem] font-semibold text-foreground">
         {t("landing.pricing.pro.limit")}
       </p>
 
@@ -47,14 +47,14 @@ export function ProPlanCard() {
           {t("landing.pricing.pro.perMonth")}
         </span>
       </p>
-      <p className="mt-1 text-[15px] text-foreground/70">{t("landing.pricing.pro.inCard")}</p>
+      <p className="mt-1 text-[0.9375rem] text-foreground/70">{t("landing.pricing.pro.inCard")}</p>
       <p className="mt-1 text-sm text-foreground/55">
         {t("landing.pricing.pro.trialNote").replace("{days}", days)}
       </p>
 
       <ul className="mt-8 flex-1 space-y-3.5">
         {PRO_ITEMS.map((i) => (
-          <li key={i} className="flex gap-3 text-[15px] leading-snug">
+          <li key={i} className="flex gap-3 text-[0.9375rem] leading-snug">
             <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <span className="text-foreground/80">{t(`landing.pricing.pro.items.${i}`)}</span>
           </li>
@@ -84,13 +84,13 @@ export function SchoolsPlanCard() {
         <h3 className="font-display text-2xl font-bold">{t("landing.pricing.schools.name")}</h3>
         <BloomMark className="h-7 w-7 text-sidebar-primary" />
       </div>
-      <p className="mt-2 text-[15px] text-sidebar-foreground/70">
+      <p className="mt-2 text-[0.9375rem] text-sidebar-foreground/70">
         {t("landing.pricing.schools.tagline")}
       </p>
       <p className="mt-8 font-display text-4xl font-bold tracking-tight text-sidebar-foreground">
         {t("landing.pricing.schools.price")}
       </p>
-      <div className="mt-6 flex-1 space-y-3 text-[15px] leading-relaxed">
+      <div className="mt-6 flex-1 space-y-3 text-[0.9375rem] leading-relaxed">
         <p className="text-sidebar-foreground/85">{t("landing.pricing.schools.description")}</p>
         <p className="text-sidebar-foreground/65">{t("landing.pricing.schools.contact")}</p>
       </div>

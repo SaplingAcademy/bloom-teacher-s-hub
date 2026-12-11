@@ -69,7 +69,7 @@ export function LibraryItemDialog({ itemId, onClose }: { itemId: string; onClose
               </p>
             )}
             {item.data.content_type === "text" && item.data.body_text && (
-              <article className="whitespace-pre-wrap rounded-2xl bg-[#FAF6F0] p-4 text-[15px] leading-relaxed">
+              <article className="whitespace-pre-wrap rounded-2xl bg-[#FAF6F0] p-4 text-[0.9375rem] leading-relaxed">
                 {item.data.body_text}
               </article>
             )}

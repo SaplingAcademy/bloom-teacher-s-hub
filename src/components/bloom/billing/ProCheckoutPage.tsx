@@ -60,7 +60,7 @@ const STATUS_PILL: Record<SubscriptionViewKind, string> = {
 };
 
 const PILL_CTA =
-  "flex h-11 w-full items-center justify-center rounded-full bg-[#2f5a43] px-5 text-[15px] font-semibold text-white transition-colors hover:bg-[#264b37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f5a43] disabled:cursor-not-allowed disabled:opacity-70";
+  "flex h-11 w-full items-center justify-center rounded-full bg-[#2f5a43] px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-[#264b37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f5a43] disabled:cursor-not-allowed disabled:opacity-70";
 
 /**
  * Bloom Pro subscription page ("Bloom Signature" layout: artwork strip, plan panel, conditions).
@@ -188,22 +188,22 @@ export function ProCheckoutPage(
   const subscriptionPanel = subscription && (
     <div data-testid="subscription-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[13px] font-semibold text-[#3f6b52]">
+        <p className="text-[0.8125rem] font-semibold text-[#3f6b52]">
           {t("billingSignature.yourSubscription")}
         </p>
         <span
           data-testid="subscription-status"
           data-kind={kind}
-          className={cn("rounded-full px-2.5 py-0.5 text-[12px] font-semibold", STATUS_PILL[kind])}
+          className={cn("rounded-full px-2.5 py-0.5 text-[0.75rem] font-semibold", STATUS_PILL[kind])}
         >
           {t(subscriptionStatusKey(subscription))}
         </span>
       </div>
-      <p className="mt-3 text-[15px] leading-snug text-[#233229]">
+      <p className="mt-3 text-[0.9375rem] leading-snug text-[#233229]">
         {accessDate(subscriptionLineKey(subscription))}
       </p>
       {kind === "pending" && (
-        <p className="mt-2 text-[13.5px] leading-snug text-[#5b6a60]">
+        <p className="mt-2 text-[0.8438rem] leading-snug text-[#5b6a60]">
           {t("billingSignature.pendingHint")}
         </p>
       )}
@@ -213,7 +213,7 @@ export function ProCheckoutPage(
             <button
               type="button"
               disabled={cancelling}
-              className="mt-4 inline-flex h-10 items-center justify-center rounded-full border border-[#c9d3cb] bg-white px-5 text-[14px] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70"
+              className="mt-4 inline-flex h-10 items-center justify-center rounded-full border border-[#c9d3cb] bg-white px-5 text-[0.875rem] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70"
             >
               {cancelling ? (
                 <>
@@ -251,7 +251,7 @@ export function ProCheckoutPage(
   const planPanel = checkout && (
     <div data-testid="plan-panel">
       {trialDays > 0 && (
-        <p className="text-[13px] font-semibold text-[#3f6b52]">
+        <p className="text-[0.8125rem] font-semibold text-[#3f6b52]">
           {fill(t("billingCheckout.trial.badge"))}
         </p>
       )}
@@ -259,37 +259,37 @@ export function ProCheckoutPage(
         // Trial first: today's total is R$ 0,00; the struck price is only what is NOT charged today
         // (no permanent discount) and the monthly price after the trial stays on one line.
         <>
-          <p className="mt-3 text-[18px] font-medium text-[#8c9890] tabular-nums" data-testid="price-not-charged">
+          <p className="mt-3 text-[1.125rem] font-medium text-[#8c9890] tabular-nums" data-testid="price-not-charged">
             <span className="sr-only">{t("billingSignature.notChargedToday")} </span>
             <del className="decoration-[#8c9890] decoration-[1.5px]">{price}</del>
           </p>
           <dl className="mt-3">
-            <dt className="text-[16px] font-semibold text-[#233229]">{t("billingSignature.dueToday")}</dt>
+            <dt className="text-[1rem] font-semibold text-[#233229]">{t("billingSignature.dueToday")}</dt>
             <dd
-              className="mt-1 font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-[#163020]"
+              className="mt-1 font-display text-[2.5rem] font-bold leading-none tracking-tight tabular-nums text-[#163020]"
               data-testid="price-due-today"
             >
               {formatPriceCents(0, locale)}
             </dd>
-            <dt className="mt-4 text-[13px] text-[#5b6a60]">{t("billingSignature.afterTrial")}</dt>
-            <dd className="whitespace-nowrap text-[14px] font-medium tabular-nums text-[#233229]" data-testid="price-after-trial">
+            <dt className="mt-4 text-[0.8125rem] text-[#5b6a60]">{t("billingSignature.afterTrial")}</dt>
+            <dd className="whitespace-nowrap text-[0.875rem] font-medium tabular-nums text-[#233229]" data-testid="price-after-trial">
               {price}
               {t("billingCheckout.perMonth")}
             </dd>
           </dl>
-          <p className="mt-4 text-[13px] leading-snug text-[#5b6a60]">
+          <p className="mt-4 text-[0.8125rem] leading-snug text-[#5b6a60]">
             {fill(t("billingCheckout.trial.cardRequired"))} {fill(t("billingCheckout.trial.cancel"))}
           </p>
         </>
       ) : (
         <>
           <p className="flex items-baseline gap-1.5">
-            <span className="font-display text-[34px] font-bold leading-none tracking-tight tabular-nums">
+            <span className="font-display text-[2.125rem] font-bold leading-none tracking-tight tabular-nums">
               {price}
             </span>
-            <span className="text-[14px] text-[#5b6a60]">{t("billingSignature.perMonthLong")}</span>
+            <span className="text-[0.875rem] text-[#5b6a60]">{t("billingSignature.perMonthLong")}</span>
           </p>
-          <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
+          <p className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
             {t("billingCheckout.cardHint")}
           </p>
         </>
@@ -312,7 +312,7 @@ export function ProCheckoutPage(
           t("billingCheckout.subscribe").replace("{method}", t("billingCheckout.card"))
         )}
       </button>
-      <p className="mt-3 text-center text-[12.5px] leading-snug text-[#5b6a60]">
+      <p className="mt-3 text-center text-[0.7812rem] leading-snug text-[#5b6a60]">
         {t(trialDays > 0 ? "billingCheckout.trial.secure" : "billingCheckout.secure")}
       </p>
     </div>
@@ -324,7 +324,7 @@ export function ProCheckoutPage(
     planPanel ||
     subscriptionPanel ||
     (unavailableMessage && (
-      <p className="text-[15px] leading-snug text-[#233229]">{unavailableMessage}</p>
+      <p className="text-[0.9375rem] leading-snug text-[#233229]">{unavailableMessage}</p>
     ));
   const right = checkout ? (
     trialDays > 0 ? (
@@ -337,8 +337,8 @@ export function ProCheckoutPage(
     )
   ) : subscription ? (
     <div>
-      <p className="text-[14px] font-semibold">{t("billingSignature.details")}</p>
-      <dl className="mt-4 space-y-3 text-[15px] text-[#3b4a40]">
+      <p className="text-[0.875rem] font-semibold">{t("billingSignature.details")}</p>
+      <dl className="mt-4 space-y-3 text-[0.9375rem] text-[#3b4a40]">
         <div className="flex justify-between gap-4 border-b border-[#e3e8e2] pb-3">
           <dt className="text-[#5b6a60]">{t("billingSignature.method")}</dt>
           <dd>
@@ -351,7 +351,7 @@ export function ProCheckoutPage(
         </div>
       </dl>
       {(kind === "expired" || (kind === "cancelled" && !subscription.hasAccess)) && (
-        <p className="mt-4 text-[14px] leading-snug text-[#5b6a60]">
+        <p className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
           {t("billingSignature.renew")}
         </p>
       )}
@@ -359,8 +359,8 @@ export function ProCheckoutPage(
   ) : null;
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] font-sans text-[#233229]">
-      <div className="grid overflow-hidden rounded-3xl bg-[#fafbf8] ring-1 ring-[#e3e8e2] lg:min-h-[calc(100dvh-11rem)] lg:grid-cols-[140px_1fr]">
+    <div className="mx-auto w-full max-w-[73.75rem] font-sans text-[#233229]">
+      <div className="grid overflow-hidden rounded-3xl bg-[#fafbf8] ring-1 ring-[#e3e8e2] lg:min-h-[calc(100dvh-11rem)] lg:grid-cols-[8.75rem_1fr]">
         <div className="h-16 overflow-hidden sm:h-20 lg:h-auto">
           <img
             src={BLOOM_PRO_ART}
@@ -372,26 +372,26 @@ export function ProCheckoutPage(
           />
         </div>
 
-        <section className="w-full max-w-[1040px] px-5 py-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:py-12">
+        <section className="w-full max-w-[65rem] px-5 py-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:py-12">
           {!isolatedShell && (
             <div
               data-testid="signature-brand"
-              className="mb-7 flex items-center gap-2 font-display text-[15px] font-bold"
+              className="mb-7 flex items-center gap-2 font-display text-[0.9375rem] font-bold"
             >
               <BloomMark className="h-6 w-6 text-[#3f6b52]" />
               Bloom
             </div>
           )}
-          <h1 className="font-display text-[36px] font-bold leading-[1.05] tracking-[-0.025em] sm:text-[44px]">
+          <h1 className="font-display text-[2.25rem] font-bold leading-[1.05] tracking-[-0.025em] sm:text-[2.75rem]">
             {t("billingCheckout.title")}
           </h1>
-          <p className="mt-2 text-[16px] text-[#5b6a60]">{t("billingCheckout.subtitle")}</p>
+          <p className="mt-2 text-[1rem] text-[#5b6a60]">{t("billingCheckout.subtitle")}</p>
 
           {/* only after a trial/subscription ended; new accounts get no notice above the plan */}
           {blocked && subscription && (
             <p
               role="status"
-              className="mt-5 max-w-[640px] rounded-xl bg-[#eef2ec] px-4 py-3 text-[14.5px] leading-snug"
+              className="mt-5 max-w-[40rem] rounded-xl bg-[#eef2ec] px-4 py-3 text-[0.9062rem] leading-snug"
             >
               {t("billingCheckout.required")}
             </p>
@@ -410,11 +410,11 @@ export function ProCheckoutPage(
           )}
 
           {left && (
-            <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,400px)_1fr] lg:gap-14">
+            <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,25rem)_1fr] lg:gap-14">
               <div className="rounded-2xl bg-[#eef2ec] p-6 sm:p-7">{left}</div>
               <div>
                 {right}
-                <p className={cn("text-[12px] text-[#8c9890]", right ? "mt-8" : "lg:mt-2")}>
+                <p className={cn("text-[0.75rem] text-[#8c9890]", right ? "mt-8" : "lg:mt-2")}>
                   {t("billingSignature.poweredBy")}
                   <span aria-hidden> · </span>
                   <a
@@ -458,8 +458,8 @@ export function ProCheckoutPage(
 function TrialConditions({ title, lines }: { title: string; lines: string[] }) {
   return (
     <div>
-      <p className="text-[14px] font-semibold">{title}</p>
-      <ul className="mt-5 space-y-4 text-[15px] leading-relaxed text-[#3b4a40]">
+      <p className="text-[0.875rem] font-semibold">{title}</p>
+      <ul className="mt-5 space-y-4 text-[0.9375rem] leading-relaxed text-[#3b4a40]">
         {lines.map((line) => (
           <li key={line} className="flex gap-3">
             <Check

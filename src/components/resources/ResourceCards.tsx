@@ -37,13 +37,13 @@ export function QuickActionCard({
   );
   const content = (
     <>
-      <ResourceArt art={art} className={cn("h-[92px] w-full sm:h-[132px]", locked && "opacity-60 saturate-[.35]")} />
+      <ResourceArt art={art} className={cn("h-[5.75rem] w-full sm:h-[8.25rem]", locked && "opacity-60 saturate-[.35]")} />
       {badge && <span className="absolute right-3 top-3 z-[2] flex flex-wrap justify-end gap-1">{badge}</span>}
       {/* The shortcut sits at the bottom (mt-auto) so cards in a row stay even when a title wraps. */}
-      <span className="flex flex-1 flex-col gap-1 px-[13px] py-3 sm:gap-2 sm:px-[18px] sm:pb-4 sm:pt-[14px]">
+      <span className="flex flex-1 flex-col gap-1 px-[0.8125rem] py-3 sm:gap-2 sm:px-[1.125rem] sm:pb-4 sm:pt-[0.875rem]">
         <span className={cn("font-display text-sm font-bold leading-tight tracking-[-0.01em] sm:text-base", locked && "opacity-60")}>{title}</span>
-        {description && <span className={cn("text-xs leading-snug text-muted-foreground sm:text-[13px]", locked && "opacity-60")}>{description}</span>}
-        {!locked && <span className="mt-auto hidden text-[13px] font-semibold text-primary sm:block">{cta} →</span>}
+        {description && <span className={cn("text-xs leading-snug text-muted-foreground sm:text-[0.8125rem]", locked && "opacity-60")}>{description}</span>}
+        {!locked && <span className="mt-auto hidden text-[0.8125rem] font-semibold text-primary sm:block">{cta} →</span>}
       </span>
     </>
   );
@@ -70,10 +70,10 @@ export function AdminResourceCard({
   return (
     <button type="button" onClick={onClick} disabled={disabled} data-testid={testId} data-admin-resource={art}
       className={cn("group flex min-w-0 items-center gap-3.5 rounded-[18px] border border-border/80 bg-card py-2.5 pl-2.5 pr-3.5 text-left cursor-pointer disabled:cursor-wait", lift)}>
-      <ResourceArt art={art} className="h-[76px] w-[108px] flex-none rounded-[13px] sm:h-[86px] sm:w-[124px]" />
+      <ResourceArt art={art} className="h-[4.75rem] w-[6.75rem] flex-none rounded-[13px] sm:h-[5.375rem] sm:w-[7.75rem]" />
       <span className="min-w-0">
-        <span className="block font-display text-[15px] font-bold leading-tight tracking-[-0.01em] text-foreground">{title}</span>
-        <span className="mt-0.5 block text-[12.5px] text-muted-foreground">{subtitle}</span>
+        <span className="block font-display text-[0.9375rem] font-bold leading-tight tracking-[-0.01em] text-foreground">{title}</span>
+        <span className="mt-0.5 block text-[0.7812rem] text-muted-foreground">{subtitle}</span>
       </span>
       <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
     </button>

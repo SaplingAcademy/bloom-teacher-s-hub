@@ -520,7 +520,7 @@ export function CentralAvailabilityModal({
               <Clock className="w-3.5 h-3.5" />
               <span>{t("calendar.workingHours")}</span>
               {selectedWeekdays.size > 0 && (
-                <Badge variant="outline" className="text-[10px] bg-white/10 text-white border-white/20 px-1.5 py-0">
+                <Badge variant="outline" className="text-[0.625rem] bg-white/10 text-white border-white/20 px-1.5 py-0">
                   {selectedWeekdays.size}
                 </Badge>
               )}
@@ -538,7 +538,7 @@ export function CentralAvailabilityModal({
               <Clock className="w-3.5 h-3.5" />
               <span>{t("calendar.restBlocks")}</span>
               {restBlocksList.length > 0 && (
-                <Badge variant="outline" className="text-[10px] bg-white/10 text-white border-white/20 px-1.5 py-0">
+                <Badge variant="outline" className="text-[0.625rem] bg-white/10 text-white border-white/20 px-1.5 py-0">
                   {restBlocksList.length}
                 </Badge>
               )}
@@ -556,7 +556,7 @@ export function CentralAvailabilityModal({
               <CalendarOff className="w-3.5 h-3.5" />
               <span>{t("calendar.daysOff")}</span>
               {timeOffList.length > 0 && (
-                <Badge variant="outline" className="text-[10px] bg-white/10 text-white border-white/20 px-1.5 py-0">
+                <Badge variant="outline" className="text-[0.625rem] bg-white/10 text-white border-white/20 px-1.5 py-0">
                   {timeOffList.length}
                 </Badge>
               )}
@@ -952,7 +952,7 @@ export function CentralAvailabilityModal({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-7 text-center text-[11px] font-bold text-muted-foreground py-1">
+                <div className="grid grid-cols-7 text-center text-[0.6875rem] font-bold text-muted-foreground py-1">
                   {WEEKDAYS_MAP.slice().sort((a, b) => ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].indexOf(a.key) - ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].indexOf(b.key)).map((weekday) => <span key={weekday.key}>{formatWeekday(weekday.key, true)}</span>)}
                 </div>
 

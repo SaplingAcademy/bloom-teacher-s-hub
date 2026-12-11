@@ -628,10 +628,10 @@ function LeadsPage() {
           {KANBAN_COLUMNS.map((stage) => {
             const stageLeads = filteredLeads.filter((l) => l.stage === stage.id);
             return (
-              <div key={stage.id} className="bg-card/50 border border-border rounded-xl p-3 flex flex-col min-w-0 min-h-[400px]">
+              <div key={stage.id} className="bg-card/50 border border-border rounded-xl p-3 flex flex-col min-w-0 min-h-[25rem]">
                 <div className="flex items-center justify-between pb-3 mb-2 border-b border-border">
                   <span className="font-semibold text-xs text-card-foreground flex items-center gap-1.5">
-                    <Badge variant="outline" className={`${stage.color} border font-medium text-[11px]`}>
+                    <Badge variant="outline" className={`${stage.color} border font-medium text-[0.6875rem]`}>
                       {t(stage.labelKey)}
                     </Badge>
                   </span>
@@ -672,12 +672,12 @@ function LeadsPage() {
                           <div className="flex items-center gap-1.5 flex-wrap pt-1">
                             <PendingContactBadge lead={lead} now={now} />
                             {pedagogyLabel(lead) && (
-                              <Badge variant="outline" className="text-[10px] bg-muted/50 border-none">
+                              <Badge variant="outline" className="text-[0.625rem] bg-muted/50 border-none">
                                 {pedagogyLabel(lead)}
                               </Badge>
                             )}
                             {lead.source && (
-                              <Badge variant="outline" className="text-[10px] capitalize bg-muted/40">
+                              <Badge variant="outline" className="text-[0.625rem] capitalize bg-muted/40">
                                 {lead.source}
                               </Badge>
                             )}
@@ -688,7 +688,7 @@ function LeadsPage() {
                           <Button
                             size="sm"
                             variant="secondary"
-                            className="w-full h-7 text-[11px] mt-2 gap-1"
+                            className="w-full h-7 text-[0.6875rem] mt-2 gap-1"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleRegisterInteraction(lead);

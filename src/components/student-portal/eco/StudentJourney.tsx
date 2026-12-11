@@ -144,7 +144,7 @@ export function StudentJourney() {
               <span
                 aria-hidden
                 className={cn(
-                  "absolute -left-[31px] top-5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#FAF6F0] text-[10px] font-bold sm:-left-[39px]",
+                  "absolute -left-[31px] top-5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#FAF6F0] text-[0.625rem] font-bold sm:-left-[39px]",
                   l.state === "held"
                     ? "bg-[#2F6B4F] text-white"
                     : l.state === "upcoming"

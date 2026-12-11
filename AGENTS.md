@@ -136,3 +136,6 @@
 
 ## Load testing
 - Load/concurrency tests live only in `tests/load/` and run against a disposable local stack (Docker Postgres with the migration chain, GoTrue, PostgREST, Storage, a Node gateway, the real Bloom server modules and the AbacatePay mock `abacatepay-sim.mjs`); the driver refuses non-local targets and the backend blocks every real AbacatePay host. Never point them at production, never use real keys or payments, and report mock results as simulation, not proof of charging. Results and the real/simulated split: `docs/load-test-100.md`. Keep GoTrue's DB pool capped (`GOTRUE_DB_MAX_POOL_SIZE`), otherwise Postgres connections, not Bloom code, fail first.
+
+## Large monitors
+- Large-screen scaling is centralized: from 1600px the root font-size grows gently in `src/styles.css` (`clamp(100%, …, 118.75%)`, width term capped by `200vh` so ultrawides do not blow up; nothing changes below 1600px), `APP_CONTAINER` (`AppTopNav.tsx`) widens in tiers (90 → 100/112/124rem at 1800/2400/3000px), landing bands grow to 82rem from 2400px, and card grids add a column from 1800px. Arbitrary sizes use rem (`text-[0.8125rem]`, not `text-[13px]`) so they follow the root; px only for hairlines/borders/radii/offsets. Never remove max-widths or stretch reading text to full width.

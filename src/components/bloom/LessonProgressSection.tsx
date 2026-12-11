@@ -74,14 +74,14 @@ export function LessonProgressSection({ teacherId, eventId, lessonDate, cancelle
       <p role="alert" className="text-xs text-destructive">{error}</p>
       <Button type="button" variant="outline" size="sm" onClick={() => setRetry((n) => n + 1)}>{t("progress.errors.retry")}</Button>
     </div>}
-    {!cancelled && !loading && !error && classId && participants.length > 0 && <p className="text-[11px] text-muted-foreground">{t("progress.classHint")}</p>}
+    {!cancelled && !loading && !error && classId && participants.length > 0 && <p className="text-[0.6875rem] text-muted-foreground">{t("progress.classHint")}</p>}
     {!cancelled && !loading && !error && classId && participants.length === 0 && <p className="text-xs text-muted-foreground">{t("progress.noMembers")}</p>}
     {!cancelled && !loading && !error && participants.map((person) => {
       const record = records.find((r) => r.student_id === person.student_id);
       return <div key={person.student_id} className="flex flex-col gap-2 py-1 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2">
           {classId && <span className="min-w-0 break-words text-xs font-semibold text-foreground">{person.student_name || t("calendarUi.classAttendanceUnnamed")}</span>}
-          <span className={record ? "inline-flex items-center gap-1 text-[11px] font-semibold text-success" : "text-[11px] text-muted-foreground"}>
+          <span className={record ? "inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-success" : "text-[0.6875rem] text-muted-foreground"}>
             {record && <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}{record ? t("progress.recorded") : t("progress.notRecorded")}
           </span>
         </div>

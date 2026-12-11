@@ -61,7 +61,7 @@ export function StudentHome() {
             <dl className="mt-6 grid max-w-md grid-cols-3 gap-3">
               {(["assigned", "completed", "pending"] as const).map((key) => (
                 <div key={key} className="rounded-2xl bg-white/10 px-3 py-2.5">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#F4EBE1]/70">
+                  <dt className="text-[0.6875rem] font-semibold uppercase tracking-wide text-[#F4EBE1]/70">
                     {t(`studentPortal.home.${key}`)}
                   </dt>
                   <dd className="font-outfit text-2xl font-bold">{progress.data[key]}</dd>

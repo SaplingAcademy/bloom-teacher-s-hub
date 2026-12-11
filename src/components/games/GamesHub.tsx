@@ -209,7 +209,7 @@ export function GamesHub() {
         </div>
 
         {games.isPending ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-36 rounded-2xl" />
             ))}
@@ -231,7 +231,7 @@ export function GamesHub() {
             {games.data.length ? g("emptyFiltered") : g("empty")}
           </p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
             {visible.map((game) => {
               const meta = KIND_META[game.kind];
               const Icon = meta.icon;
