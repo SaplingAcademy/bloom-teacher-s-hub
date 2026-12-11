@@ -62,8 +62,9 @@ describe("/assinatura — Bloom Signature with real data", () => {
     expect(after.className).toContain("whitespace-nowrap");
     const panel = b.querySelector("[data-testid=plan-panel]")!.textContent!;
     expect(panel).toContain("billingCheckout.trial.badge");
-    expect(panel).toContain("billingCheckout.trial.cardRequired");
-    expect(panel).toContain("billingCheckout.trial.cancel");
+    // The card/cancellation notice was removed from the price card (it stays in the Terms of Use).
+    expect(panel).not.toContain("billingCheckout.trial.cardRequired");
+    expect(panel).not.toContain("billingCheckout.trial.cancel");
     expect(panel.indexOf("billingSignature.dueToday")).toBeLessThan(panel.indexOf("billingSignature.afterTrial"));
     const cta = [...b.querySelectorAll("button")].find((x) => x.textContent === "billingCheckout.trial.start")!;
     await act(async () => cta.click());
