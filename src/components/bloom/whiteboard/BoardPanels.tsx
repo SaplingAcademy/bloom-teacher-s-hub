@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowUpRight, Circle, CircleHelp, Diamond, Dices, Eraser, Hand, Highlighter, ImagePlus, LayoutTemplate, Maximize2, Minimize2,
   Minus, MousePointer2, PartyPopper, Pencil, Plus, Presentation, Redo2, Scan, Shapes, Smile, Sparkle, Spline, Square, StickyNote,
@@ -30,9 +30,11 @@ const SHAPES: { kind: ShapeKind; icon: ReactNode }[] = [
 ];
 
 /** Left vertical toolbar (select, hand, ink, shapes, lines, text, notes, images, stickers, laser). */
-export function ToolBar({ tool, setTool, options, setOptions, readOnly, onImage, onSticker, notesEnabled }: {
+export function ToolBar({ tool, setTool, options, setOptions, readOnly, onImage, onSticker, notesEnabled, compact = false }: {
   tool: Tool; setTool: (tool: Tool) => void; options: ToolOptions; setOptions: (next: ToolOptions) => void; readOnly: boolean;
   onImage: () => void; onSticker: (emoji: string) => void; notesEnabled: boolean;
+  /** Phone in landscape: the column sits between the top bar and the bottom edge and scrolls with the finger. */
+  compact?: boolean;
 }) {
   const { t } = useLanguage();
   const sep = <div className="mx-auto my-1 h-px w-6 bg-black/[0.07]" />;
@@ -41,8 +43,11 @@ export function ToolBar({ tool, setTool, options, setOptions, readOnly, onImage,
   );
   const showInk = tool === "pen" || tool === "highlighter" || tool === "line" || tool === "arrow" || tool === "shape" || tool === "text" || tool === "connector";
   return (
-    <div className="pointer-events-none absolute left-3 top-1/2 z-30 flex -translate-y-1/2 items-start gap-2">
-      <div className={cn(panel, "flex flex-col p-1.5")} role="toolbar" aria-orientation="vertical" aria-label={t("whiteboard.toolbar")}>
+    // Always below the top bar: centred on large boards, scrollable when the board is short.
+    <div className={cn("pointer-events-none absolute z-30 flex gap-2",
+      compact ? "bottom-2 left-2 top-[3.5rem] items-start" : "bottom-3 left-3 top-[4.75rem] items-center")}>
+      <div className={cn(panel, "flex max-h-full flex-col touch-pan-y overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none]")}
+        role="toolbar" aria-orientation="vertical" aria-label={t("whiteboard.toolbar")} data-testid="whiteboard-toolbar">
         {toolBtn("select", <MousePointer2 />, "V")}
         {toolBtn("hand", <Hand />, "H")}
         {sep}
@@ -71,9 +76,10 @@ export function ToolBar({ tool, setTool, options, setOptions, readOnly, onImage,
         </>}
         <button type="button" aria-label={t("whiteboard.tools.laser")} title={`${t("whiteboard.tools.laser")} (K)`} aria-pressed={tool === "laser"} onClick={() => setTool("laser")}
           className={cn(iconBtn, tool === "laser" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "")}><Sparkle /></button>
+        {compact && <>{sep}<HelpButton inline /></>}
       </div>
       {!readOnly && showInk && (
-        <div className={cn(panel, "flex flex-col gap-2 p-2")} aria-label={t("whiteboard.style")}>
+        <div className={cn(panel, "flex flex-col gap-2 p-2", "max-h-full touch-pan-y overflow-y-auto overscroll-contain")} aria-label={t("whiteboard.style")}>
           {tool === "shape" && <div className="grid grid-cols-2 gap-1">{SHAPES.map(({ kind, icon }) => (
             <IconButton key={kind} label={t(`whiteboard.shapes.${kind}`)} active={options.shape === kind} onClick={() => setOptions({ ...options, shape: kind })}>{icon}</IconButton>
           ))}</div>}
@@ -124,19 +130,24 @@ function TemplatePreview({ id }: { id: TemplateId }) {
 }
 
 /** Top-right bar: templates, lesson dynamics, celebration, background, fullscreen and presentation. */
-export function TopActions({ readOnly, onTemplate, onWidget, onConfetti, background, setBackground, fullscreen, onFullscreen, onPresent }: {
+export function TopActions({ readOnly, onTemplate, onWidget, onConfetti, background, setBackground, fullscreen, onFullscreen, onPresent, compact = false }: {
   readOnly: boolean; onTemplate: (id: TemplateId) => void; onWidget: (kind: WidgetKind) => void; onConfetti: () => void;
   background: "dots" | "grid" | "plain"; setBackground: (bg: "dots" | "grid" | "plain") => void; fullscreen: boolean; onFullscreen: () => void; onPresent: () => void;
+  /** Icon-only buttons (labels stay as accessible names and tooltips). */
+  compact?: boolean;
 }) {
   const { t } = useLanguage();
   const widgets: { kind: WidgetKind; icon: ReactNode }[] = [
     { kind: "timer", icon: <Timer /> }, { kind: "dice", icon: <Dices /> }, { kind: "picker", icon: <UserRound /> }, { kind: "score", icon: <Trophy /> },
   ];
+  // Choosing a template or an activity closes its menu, so it never covers the board afterwards.
+  const [menu, setMenu] = useState<"templates" | "dynamics" | null>(null);
+  const menuProps = (id: "templates" | "dynamics") => ({ open: menu === id, onOpenChange: (open: boolean) => setMenu(open ? id : null) });
   const item = "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-[#1f2a24] hover:bg-[#eef3ef] [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-[#5b6b62]";
   return (
-    <div className={cn(panel, "flex items-center gap-0.5 p-1.5")}>
+    <div className={cn(panel, "flex shrink-0 items-center gap-0.5", compact ? "p-1" : "p-1.5")}>
       <Popover>
-        <PopoverTrigger asChild><button type="button" className={labelBtn}><Grid3x3 />{t("whiteboard.background")}</button></PopoverTrigger>
+        <PopoverTrigger asChild><button type="button" className={cn(labelBtn, compact && "w-9 justify-center px-0")} aria-label={t("whiteboard.background")} title={t("whiteboard.background")}><Grid3x3 />{!compact && t("whiteboard.background")}</button></PopoverTrigger>
         <PopoverContent align="end" className="w-48 rounded-2xl p-1.5">
           {(["dots", "grid", "plain"] as const).map((bg) => (
             <button key={bg} type="button" aria-pressed={background === bg} onClick={() => setBackground(bg)} className={cn(item, background === bg && "bg-[#eef3ef] font-semibold")}>
@@ -145,14 +156,14 @@ export function TopActions({ readOnly, onTemplate, onWidget, onConfetti, backgro
           ))}
         </PopoverContent>
       </Popover>
-      {!readOnly && <Popover>
-        <PopoverTrigger asChild><button type="button" className={labelBtn}><LayoutTemplate />{t("whiteboard.templates")}</button></PopoverTrigger>
+      {!readOnly && <Popover {...menuProps("templates")}>
+        <PopoverTrigger asChild><button type="button" className={cn(labelBtn, compact && "w-9 justify-center px-0")} aria-label={t("whiteboard.templates")} title={t("whiteboard.templates")}><LayoutTemplate />{!compact && t("whiteboard.templates")}</button></PopoverTrigger>
         <PopoverContent align="end" className="w-[22rem] rounded-2xl p-3">
           <p className="mb-1 text-sm font-medium text-[#1f2a24]">{t("whiteboard.insertTemplate")}</p>
           <p className="mb-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-[#5b6b62]">{t("whiteboard.organizeIdeas")}</p>
-          <div className="grid max-h-[min(26rem,60vh)] grid-cols-2 gap-2 overflow-y-auto pr-1">
+          <div className="grid max-h-[min(26rem,calc(var(--radix-popover-content-available-height,60vh)-5rem))] grid-cols-2 gap-2 overflow-y-auto pr-1">
             {TEMPLATE_IDS.map((id) => (
-              <button key={id} type="button" onClick={() => onTemplate(id)} data-template={id}
+              <button key={id} type="button" onClick={() => { setMenu(null); onTemplate(id); }} data-template={id}
                 className="group flex flex-col overflow-hidden rounded-xl border border-black/[0.08] bg-white text-left transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary">
                 <span className="h-[4.5rem] border-b border-black/[0.05] bg-[radial-gradient(#d6ddd8_1px,transparent_1px)] [background-size:10px_10px] p-1.5"><TemplatePreview id={id} /></span>
                 <span className="px-2.5 py-2 text-sm font-medium text-[#1f2a24]">{t(`whiteboard.templateNames.${id}`)}</span>
@@ -161,37 +172,38 @@ export function TopActions({ readOnly, onTemplate, onWidget, onConfetti, backgro
           </div>
         </PopoverContent>
       </Popover>}
-      <Popover>
-        <PopoverTrigger asChild><button type="button" className={labelBtn}><Dices />{t("whiteboard.dynamics")}</button></PopoverTrigger>
-        <PopoverContent align="end" className="w-60 rounded-2xl p-1.5">
+      <Popover {...menuProps("dynamics")}>
+        <PopoverTrigger asChild><button type="button" className={cn(labelBtn, compact && "w-9 justify-center px-0")} aria-label={t("whiteboard.dynamics")} title={t("whiteboard.dynamics")}><Dices />{!compact && t("whiteboard.dynamics")}</button></PopoverTrigger>
+        <PopoverContent align="end" className="max-h-[var(--radix-popover-content-available-height,80vh)] w-60 overflow-y-auto rounded-2xl p-1.5">
           <p className="px-3 pb-1 pt-2 text-xs font-medium text-[#5b6b62]">{t("whiteboard.lessonDynamics")}</p>
           {!readOnly && widgets.map(({ kind, icon }) => (
-            <button key={kind} type="button" className={item} onClick={() => onWidget(kind)} data-widget-option={kind}>{icon}{t(`whiteboard.widgets.${kind}`)}</button>
+            <button key={kind} type="button" className={item} onClick={() => { setMenu(null); onWidget(kind); }} data-widget-option={kind}>{icon}{t(`whiteboard.widgets.${kind}`)}</button>
           ))}
-          <button type="button" className={item} onClick={onConfetti}><PartyPopper />{t("whiteboard.confetti")}</button>
+          <button type="button" className={item} onClick={() => { setMenu(null); onConfetti(); }}><PartyPopper />{t("whiteboard.confetti")}</button>
         </PopoverContent>
       </Popover>
       <IconButton label={t("whiteboard.confetti")} onClick={onConfetti}><PartyPopper /></IconButton>
       <IconButton label={t(fullscreen ? "whiteboard.exitFullscreen" : "whiteboard.fullscreen")} onClick={onFullscreen}>{fullscreen ? <Minimize2 /> : <Maximize2 />}</IconButton>
-      <button type="button" onClick={onPresent} className="ml-1 inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 [&_svg]:h-4 [&_svg]:w-4">
-        <Presentation />{t("whiteboard.present")}
+      <button type="button" onClick={onPresent} aria-label={t("whiteboard.present")} title={t("whiteboard.present")}
+        className={cn("ml-1 inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 [&_svg]:h-4 [&_svg]:w-4", compact ? "w-9 justify-center" : "px-3.5")}>
+        <Presentation />{!compact && t("whiteboard.present")}
       </button>
     </div>
   );
 }
 
-export function ZoomBar({ scale, onZoom, onReset, onFit, canUndo, canRedo, onUndo, onRedo, readOnly }: {
+export function ZoomBar({ scale, onZoom, onReset, onFit, canUndo, canRedo, onUndo, onRedo, readOnly, compact = false }: {
   scale: number; onZoom: (dir: 1 | -1) => void; onReset: () => void; onFit: () => void;
-  canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; readOnly: boolean;
+  canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; readOnly: boolean; compact?: boolean;
 }) {
   const { t } = useLanguage();
   return (
-    <div className="pointer-events-none absolute bottom-3 right-3 z-30 flex items-center gap-2">
-      {!readOnly && <div className={cn(panel, "flex items-center p-1.5")}>
+    <div className={cn("pointer-events-none absolute z-30 flex items-center", compact ? "bottom-2 right-2 gap-1.5" : "bottom-3 right-3 gap-2")}>
+      {!readOnly && <div className={cn(panel, "flex items-center", compact ? "p-1" : "p-1.5")}>
         <IconButton label={t("whiteboard.undo")} shortcut="Ctrl+Z" disabled={!canUndo} onClick={onUndo}><Undo2 /></IconButton>
         <IconButton label={t("whiteboard.redo")} shortcut="Ctrl+Shift+Z" disabled={!canRedo} onClick={onRedo}><Redo2 /></IconButton>
       </div>}
-      <div className={cn(panel, "flex items-center p-1.5")}>
+      <div className={cn(panel, "flex items-center", compact ? "p-1" : "p-1.5")}>
         <IconButton label={t("whiteboard.zoomOut")} shortcut="−" onClick={() => onZoom(-1)}><Minus /></IconButton>
         <button type="button" onClick={onReset} title={t("whiteboard.zoomReset")} aria-label={`${t("whiteboard.zoomReset")} (${zoomLabel(scale)})`}
           data-testid="board-zoom" className="h-9 min-w-[3.75rem] rounded-xl px-2 text-sm font-medium tabular-nums text-[#3b4a42] hover:bg-[#eef3ef]">{zoomLabel(scale)}</button>
@@ -202,7 +214,7 @@ export function ZoomBar({ scale, onZoom, onReset, onFit, canUndo, canRedo, onUnd
   );
 }
 
-export function HelpButton() {
+export function HelpButton({ inline = false }: { inline?: boolean } = {}) {
   const { t } = useLanguage();
   const rows: [string, string][] = [
     ["V", t("whiteboard.tools.select")], ["H / " + t("whiteboard.keys.space"), t("whiteboard.tools.hand")], ["P", t("whiteboard.tools.pen")],
@@ -210,10 +222,10 @@ export function HelpButton() {
     ["Ctrl + " + t("whiteboard.keys.wheel"), t("whiteboard.keys.zoom")], ["Ctrl+Z", t("whiteboard.undo")], ["Del", t("whiteboard.delete")], ["Ctrl+D", t("whiteboard.duplicate")],
   ];
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-30">
+    <div className={inline ? "contents" : "pointer-events-none absolute bottom-3 left-3 z-30"}>
       <Popover>
-        <PopoverTrigger asChild><button type="button" aria-label={t("whiteboard.help")} title={t("whiteboard.help")} className={cn(panel, iconBtn, "h-11 w-11")}><CircleHelp /></button></PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-72 rounded-2xl p-3">
+        <PopoverTrigger asChild><button type="button" aria-label={t("whiteboard.help")} title={t("whiteboard.help")} className={inline ? iconBtn : cn(panel, iconBtn, "h-11 w-11")}><CircleHelp /></button></PopoverTrigger>
+        <PopoverContent side={inline ? "right" : "top"} align={inline ? "end" : "start"} className="max-h-[min(24rem,var(--radix-popover-content-available-height,80vh))] w-72 overflow-y-auto rounded-2xl p-3">
           <p className="mb-2 text-sm font-semibold">{t("whiteboard.shortcuts")}</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
             {rows.map(([key, label]) => <div key={key + label} className="contents"><dt><kbd className="rounded-md border border-black/10 bg-[#f6f8f7] px-1.5 py-0.5 text-xs">{key}</kbd></dt><dd className="text-[#3b4a42]">{label}</dd></div>)}

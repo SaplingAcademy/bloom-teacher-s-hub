@@ -36,6 +36,8 @@ interface NotesCanvasProps {
   connecting?: boolean;
   /** Zoom of the surrounding whiteboard (1 = no zoom): pointer travel is divided by it. */
   scale?: number;
+  /** Inside the whiteboard a finger drags a note too (the page does not scroll there); a second finger cancels it (pinch). */
+  allowTouch?: boolean;
 }
 
 /**
@@ -43,7 +45,7 @@ interface NotesCanvasProps {
  * moves; one position command (snapped to the grid, inside the board) is sent on release and shown
  * at once. Failed saves are rolled back by the notes hook, so the note returns to its saved place.
  */
-export function NotesCanvas({ notes, pending, readOnly = false, execute, label, renderNote, connections = [], connecting = false, scale = 1 }: NotesCanvasProps) {
+export function NotesCanvas({ notes, pending, readOnly = false, execute, label, renderNote, connections = [], connecting = false, scale = 1, allowTouch = false }: NotesCanvasProps) {
   const boardRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
   const [heights, setHeights] = useState<Record<string, number>>({});
@@ -141,7 +143,7 @@ export function NotesCanvas({ notes, pending, readOnly = false, execute, label, 
   const onPointerDown = (note: WorkspaceNote, event: ReactPointerEvent<HTMLDivElement>) => {
     suppressClick.current = false;
     // Mouse/pen only, primary button, never from the note's own controls, locked notes stay put.
-    if (event.pointerType === "touch" || event.button !== 0 || note.pinned || readOnly || pending || connecting || dragRef.current) return;
+    if ((event.pointerType === "touch" && !allowTouch) || event.button !== 0 || note.pinned || readOnly || pending || connecting || dragRef.current) return;
     if ((event.target as HTMLElement).closest("[data-no-drag]")) return;
     const origin = placed[note.id];
     if (!origin) return;
@@ -150,13 +152,17 @@ export function NotesCanvas({ notes, pending, readOnly = false, execute, label, 
     // Track the pointer anywhere on the page, so fast moves that leave the note still drag it.
     const up = (e: PointerEvent) => void finish(e, false);
     const cancel = (e: PointerEvent) => void finish(e, true);
+    // Another finger landing means a pinch: the note goes back to where it was.
+    const second = (e: PointerEvent) => { const current = dragRef.current; if (current && e.pointerId !== current.pointerId) { detach.current?.(); update(null); } };
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
+    window.addEventListener("pointerdown", second, true);
     detach.current = () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointerdown", second, true);
       document.body.style.userSelect = "";
       detach.current = null;
     };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { BringToFront, Lock, LockOpen, MoreHorizontal, Pencil, Plus, SendToBack, Spline, StickyNote, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { NoteImages } from "./NoteImages";
 import { noteSurface } from "./note-appearance";
 import { NotesCanvas } from "./NotesCanvas";
 import { NOTES_WORLD_WIDTH, Whiteboard } from "../whiteboard/Whiteboard";
+import { LANDSCAPE_PHONE_QUERY, useLandscapePhone } from "@/hooks/use-landscape-phone";
 import { BOARD_GRID_STEP, BOARD_NOTE_WIDTH } from "@/lib/workspace-notes-layout";
 import type { Point } from "@/lib/whiteboard/types";
 
@@ -29,8 +30,11 @@ const BOARD_GRID: CSSProperties = {
   backgroundSize: "24px 24px",
 };
 
-/** Free positioning starts at the md breakpoint; narrower screens keep the stacked grid without drag. */
-const FREE_BOARD_QUERY = "(min-width: 768px)";
+/**
+ * The whiteboard starts at the md breakpoint and on phones held sideways (see LANDSCAPE_PHONE_QUERY);
+ * phones in portrait keep the stacked grid without drag.
+ */
+const FREE_BOARD_QUERY = `(min-width: 768px), ${LANDSCAPE_PHONE_QUERY}`;
 function subscribeFreeBoard(onChange: () => void) {
   if (typeof window === "undefined" || !window.matchMedia) return () => {};
   const media = window.matchMedia(FREE_BOARD_QUERY);
@@ -97,6 +101,7 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
     setEditor({ id: note.id, isNew: false, draft: { title: note.title ?? "", content: note.content, color: note.color } });
   };
   const freeBoard = useSyncExternalStore(subscribeFreeBoard, isFreeBoard, () => false);
+  const landscapePhone = useLandscapePhone();
   const allNotes = notes ?? [];
   // Same connection logic on the personal board and on project boards, each with its own list.
   // Archived (read-only) boards still show the arrows, without any connection control.
@@ -217,26 +222,22 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
 
   // ≥768px: the interactive whiteboard. Post-its stay workspace notes (same editor, menus, images,
   // links and saved positions), drawn by NotesCanvas inside the whiteboard's zoomable world.
-  if (freeBoard) {
-    return (
-      <section className="space-y-3" aria-label={heading}>
+  // Rotating a phone switches between the whiteboard and the stacked grid; the dialogs keep the same
+  // place in the tree, so an open note editor (and its unsaved text) survives the rotation.
+  return (
+    <section className={freeBoard ? "space-y-3" : "space-y-5"} aria-label={heading}>
+      {freeBoard ? <Fragment key="board">
         {readOnly && <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" data-testid="board-read-only">{t("workspace.project.pages.readOnly")}</p>}
         {errorAlert}
-        <Whiteboard projectId={projectId} readOnly={readOnly} title={heading} notesEnabled={!readOnly && Boolean(notes)}
+        <Whiteboard projectId={projectId} readOnly={readOnly} title={heading} compact={landscapePhone} notesEnabled={!readOnly && Boolean(notes)}
           onCreateNote={readOnly || !notes ? undefined : (at) => startCreate(at)}
           onConnectNotes={connectionsOn ? (from, to) => void connectNotes(from, to) : undefined}
           banner={connectBanner || undefined}
           renderNotes={({ scale, tool }) => isLoading || !notes ? null : (
             <NotesCanvas notes={allNotes} pending={pending} readOnly={readOnly} execute={execute} label={t("workspace.mural.boardLabel")} renderNote={renderNote}
-              connections={connections} connecting={connecting || tool === "connector"} scale={scale} />
+              connections={connections} connecting={connecting || tool === "connector"} scale={scale} allowTouch />
           )} />
-        {dialogs}
-      </section>
-    );
-  }
-
-  return (
-    <section className="space-y-5" aria-label={heading}>
+      </Fragment> : <Fragment key="grid">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-lg font-semibold tracking-normal">{heading}</h2>
         {!readOnly && <Button onClick={() => startCreate()} disabled={pending || !notes}><Plus aria-hidden />{t("workspace.mural.newNote")}</Button>}
@@ -262,6 +263,7 @@ export function NotesBoard({ projectId = null, readOnly = false, isProjectOwner 
         </div>
       ))}
       </div>
+</Fragment>}
       {dialogs}
     </section>
   );

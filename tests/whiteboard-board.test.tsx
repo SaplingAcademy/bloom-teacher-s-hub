@@ -51,6 +51,21 @@ describe("Whiteboard", () => {
     expect(document.querySelector('[data-testid="board-zoom"]')!.textContent).toBe("100%");
   });
 
+  it("compact (phone in landscape) keeps every tool and action, icon-only with labels", async () => {
+    await render({ compact: true });
+    expect(document.querySelector("[data-compact]")).not.toBeNull();
+    for (const tool of ["select", "hand", "pen", "highlighter", "eraser", "shape", "arrow", "line", "connector", "text", "image", "laser"])
+      expect(byLabel(`whiteboard.tools.${tool}`), tool).not.toBeNull();
+    for (const label of ["whiteboard.templates", "whiteboard.dynamics", "whiteboard.present", "whiteboard.zoomIn", "whiteboard.undo"])
+      expect(document.querySelector(`[aria-label="${label}"]`), label).not.toBeNull();
+    expect(document.querySelector('[data-testid="whiteboard-toolbar"]')!.className).toContain("overflow-y-auto");
+    // Widgets and templates still insert from the compact menus.
+    await click(document.querySelector('[data-widget-option="timer"]'));
+    await click(document.querySelector('[data-template="mindmap"]'));
+    expect(m.elements.some((el) => el.kind === "widget")).toBe(true);
+    expect(m.elements.length).toBeGreaterThan(1);
+  });
+
   it("zooms in, out and back to 100%", async () => {
     await render();
     const zoom = () => document.querySelector('[data-testid="board-zoom"]')!.textContent;

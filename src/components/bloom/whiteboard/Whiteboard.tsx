@@ -12,7 +12,7 @@ import { emptyHistory, record, redo, undo, type History } from "@/lib/whiteboard
 import { buildTemplate, type TemplateId, type TemplateLabels } from "@/lib/whiteboard/templates";
 import type { BoardElement, Box, ElementChange, LineData, Point, ShapeData, Tool, WidgetKind } from "@/lib/whiteboard/types";
 import { FILL_COLORS, INK_COLORS } from "@/lib/whiteboard/types";
-import { fitBox, stepZoom, toScreen, toWorld, zoomAt, type Viewport } from "@/lib/whiteboard/viewport";
+import { clampZoom, fitBox, stepZoom, toScreen, toWorld, zoomAt, type Viewport } from "@/lib/whiteboard/viewport";
 import { WIDGET_SIZE, newWidgetState } from "@/lib/whiteboard/widgets";
 import { BoardWidget, ConfettiBurst } from "./BoardWidgets";
 import { HelpButton, IconButton, TopActions, ToolBar, ZoomBar, panel, type ToolOptions } from "./BoardPanels";
@@ -21,6 +21,9 @@ import { HelpButton, IconButton, TopActions, ToolBar, ZoomBar, panel, type ToolO
 export const NOTES_WORLD_WIDTH = 2880;
 const LASER_LIFE_MS = 2200;
 const DRAG_THRESHOLD = 3;
+/** A finger wobbles more than a mouse: below this travel a touch stays a tap (select), never a move. */
+const TOUCH_DRAG_THRESHOLD = 8;
+const DOUBLE_TAP_MS = 350;
 
 type Gesture =
   | { type: "pan"; start: Point; view: Viewport }
@@ -30,7 +33,9 @@ type Gesture =
   | { type: "create"; start: Point; current: Point }
   | { type: "connect"; from: { kind: "note" | "element"; id: string }; current: Point }
   | { type: "move"; origin: BoardElement; start: Point; moved: boolean }
-  | { type: "resize"; origin: BoardElement; start: Point };
+  | { type: "resize"; origin: BoardElement; start: Point }
+  /** Two fingers: zoom around their midpoint and pan with it (any tool; cancels a stroke in progress). */
+  | { type: "pinch"; dist: number; mid: Point; view: Viewport };
 
 interface Editing { element: BoardElement; isNew: boolean }
 
@@ -46,6 +51,8 @@ export interface WhiteboardProps {
   onConnectNotes?: (from: string, to: string) => void;
   /** Extra status line (e.g. note connect mode). */
   banner?: ReactNode;
+  /** Phone in landscape: icon-only bars, scrollable tool column, board fitted to the visible height. */
+  compact?: boolean;
 }
 
 const arrowHead = (d: { x1: number; y1: number; x2: number; y2: number }, size: number, atStart = false) => {
@@ -74,7 +81,7 @@ function ShapeView({ data }: { data: ShapeData }) {
   );
 }
 
-export function Whiteboard({ projectId = null, readOnly = false, title, renderNotes, notesEnabled = true, onCreateNote, onConnectNotes, banner }: WhiteboardProps) {
+export function Whiteboard({ projectId = null, readOnly = false, title, renderNotes, notesEnabled = true, onCreateNote, onConnectNotes, banner, compact = false }: WhiteboardProps) {
   const { t } = useLanguage();
   const board = useBoardElements(projectId, { readOnly });
   const outerRef = useRef<HTMLDivElement>(null);
@@ -96,6 +103,11 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
   const laserTrail = useRef<{ x: number; y: number; t: number; gap?: boolean }[]>([]);
   const laserFrame = useRef(0);
   const hovered = useRef(false);
+  /** Fingers currently on the board (screen points), for pinch zoom. */
+  const touches = useRef(new Map<number, Point>());
+  const lastTap = useRef<{ id: string; at: number } | null>(null);
+  const nativeFullscreen = useRef(false);
+  const [fitHeight, setFitHeight] = useState<number | null>(null);
   const fitted = useRef(false);
   const viewRefState = useRef(view);
   viewRefState.current = view;
@@ -189,19 +201,56 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
   }, []);
 
   // ---------- fullscreen
+  // The whole document goes fullscreen and the board covers it (fixed): dialogs, menus and toasts are
+  // portaled to <body>, so they stay visible. Without the Fullscreen API (iPhone) the board still covers
+  // the screen. The browser's own exit (Esc, back gesture) leaves the mode too.
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === outerRef.current);
+    const onChange = () => {
+      if (document.fullscreenElement) return;
+      if (nativeFullscreen.current) { nativeFullscreen.current = false; setFullscreen(false); }
+    };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen?.();
-    else void outerRef.current?.requestFullscreen?.().catch(() => setFullscreen((f) => !f));
+  useEffect(() => {
+    if (!fullscreen) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => { root.style.overflow = previous; };
+  }, [fullscreen]);
+  const enterFullscreen = () => {
+    setFullscreen(true);
+    const request = document.documentElement.requestFullscreen?.bind(document.documentElement);
+    if (!request || document.fullscreenElement) return;
+    try {
+      void Promise.resolve(request({ navigationUI: "hide" })).then(() => { nativeFullscreen.current = true; }, () => {});
+    } catch { /* CSS fullscreen only */ }
   };
+  const exitFullscreen = () => {
+    setFullscreen(false);
+    if (document.fullscreenElement) { nativeFullscreen.current = false; void document.exitFullscreen?.().catch(() => {}); }
+  };
+  const toggleFullscreen = () => (fullscreen ? exitFullscreen() : enterFullscreen());
   const present = () => {
-    if (!document.fullscreenElement) void outerRef.current?.requestFullscreen?.().catch(() => setFullscreen(true));
+    if (!fullscreen) enterFullscreen();
     setTool("laser");
   };
+
+  // ---------- phone in landscape: fit the board to the visible part of the scrolling page and bring it
+  // into view on rotation (the page header stays reachable by scrolling above the board).
+  useLayoutEffect(() => {
+    if (!compact) { setFitHeight(null); return; }
+    const node = outerRef.current;
+    if (!node) return;
+    const area = (node.closest("main") as HTMLElement | null) ?? null;
+    // Leaves room for the app menu tab that hangs below the top bar (scroll-margin-top below).
+    const measure = () => setFitHeight(Math.max(240, Math.floor((area?.clientHeight ?? window.innerHeight) - 36)));
+    measure();
+    const frame = requestAnimationFrame(() => node.scrollIntoView?.({ block: "start", behavior: "auto" }));
+    window.addEventListener("resize", measure);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", measure); };
+  }, [compact]);
 
   // ---------- laser: temporary trail that fades out by itself (never saved)
   const drawLaser = useCallback(() => {
@@ -240,8 +289,8 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
   useEffect(() => () => cancelAnimationFrame(laserFrame.current), []);
 
   // ---------- pointer gestures
-  const elementAt = (world: Point, exceptLines = false) =>
-    topHit(exceptLines ? displayed.filter((el) => el.kind !== "line") : displayed, world, 6 / view.scale);
+  const elementAt = (world: Point, exceptLines = false, touch = false) =>
+    topHit(exceptLines ? displayed.filter((el) => el.kind !== "line") : displayed, world, (touch ? 12 : 6) / view.scale);
   const noteIdAt = (clientX: number, clientY: number): string | null => {
     const node = document.elementFromPoint?.(clientX, clientY) as HTMLElement | null;
     return node?.closest<HTMLElement>("[data-board-note]")?.dataset.boardNote ?? null;
@@ -249,9 +298,35 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
 
   const startEditing = (element: BoardElement, isNew: boolean) => { setEditing({ element, isNew }); setSelected(element.id); };
 
+  const startPinch = () => {
+    const [a, b] = [...touches.current.values()];
+    // Whatever one finger had started (stroke, shape, move, connector…) is dropped, never saved.
+    gesture.current = { type: "pinch", dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, view: viewRefState.current };
+    setLive({});
+  };
+
+  // Fingers are tracked in the capture phase, so a pinch also starts over widgets and post-its (whose
+  // own handlers stop the event); the second finger never presses a widget button.
+  const onTouchDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || editing) return;
+    touches.current.set(event.pointerId, screenPoint(event));
+    if (touches.current.size < 2) return;
+    event.stopPropagation();
+    viewRef.current?.setPointerCapture?.(event.pointerId);
+    startPinch();
+  };
+  const pinchEnded = useRef(false);
+  const onTouchEndCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    touches.current.delete(event.pointerId);
+    if (gesture.current?.type === "pinch") { pinchEnded.current = true; if (touches.current.size < 2) gesture.current = null; }
+  };
+
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (target.closest("[data-widget-control]") || editing) return;
+    pinchEnded.current = false;
+    if (editing || gesture.current?.type === "pinch") return;
+    if (target.closest("[data-widget-control]")) return;
     const screen = screenPoint(event);
     const world = toWorld(view, screen);
     const capture = () => viewRef.current?.setPointerCapture?.(event.pointerId);
@@ -269,7 +344,9 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
         capture();
         return;
       }
-      const hit = elementAt(world);
+      // Widgets are real DOM targets (above post-its): the one under the pointer wins over geometry.
+      const domId = target.closest<HTMLElement>("[data-element]")?.dataset.element;
+      const hit = (domId && displayed.find((el) => el.id === domId)) || elementAt(world, false, event.pointerType === "touch");
       if (hit) {
         setSelected(hit.id);
         if (editable) { gesture.current = { type: "move", origin: hit, start: world, moved: false }; capture(); }
@@ -307,11 +384,21 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch" && touches.current.has(event.pointerId)) touches.current.set(event.pointerId, screenPoint(event));
     const g = gesture.current;
     if (!g) return;
     const screen = screenPoint(event);
     const world = toWorld(view, screen);
     switch (g.type) {
+      case "pinch": {
+        const [a, b] = [...touches.current.values()];
+        if (!a || !b) return;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const scale = clampZoom(g.view.scale * Math.hypot(b.x - a.x, b.y - a.y) / g.dist);
+        const anchor = toWorld(g.view, g.mid);
+        setView({ scale, x: mid.x - anchor.x * scale, y: mid.y - anchor.y * scale });
+        break;
+      }
       case "pan": setView({ ...g.view, x: g.view.x + screen.x - g.start.x, y: g.view.y + screen.y - g.start.y }); break;
       case "laser": pushLaser(screen); break;
       case "draw": {
@@ -339,7 +426,7 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
       }
       case "move": {
         const dx = world.x - g.start.x, dy = world.y - g.start.y;
-        if (!g.moved && Math.hypot(dx * view.scale, dy * view.scale) < DRAG_THRESHOLD) return;
+        if (!g.moved && Math.hypot(dx * view.scale, dy * view.scale) < (event.pointerType === "touch" ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD)) return;
         g.moved = true;
         setLive({ override: translate(g.origin, dx, dy) });
         break;
@@ -373,6 +460,9 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    // A pinch ends when a finger lifts (onTouchEndCapture); the finger left on the board does nothing
+    // until it lifts too.
+    if (pinchEnded.current) { pinchEnded.current = false; return; }
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
@@ -407,7 +497,15 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
         if ((g.from.kind === "note" && hit) || (g.from.kind === "element" && noteId)) toast.info(t("whiteboard.connectMixed"), { id: "whiteboard-feedback" });
         break;
       }
-      case "move": if (g.moved && live.override) commit([{ id: g.origin.id, before: g.origin, after: live.override }]); break;
+      case "move": {
+        if (g.moved && live.override) { commit([{ id: g.origin.id, before: g.origin, after: live.override }]); break; }
+        // Touch has no reliable dblclick: a second tap on the same text/shape edits it.
+        if (event.pointerType !== "touch" || !editable || (g.origin.kind !== "text" && g.origin.kind !== "shape")) break;
+        const now = Date.now();
+        if (lastTap.current?.id === g.origin.id && now - lastTap.current.at < DOUBLE_TAP_MS) { lastTap.current = null; startEditing(g.origin, false); }
+        else lastTap.current = { id: g.origin.id, at: now };
+        break;
+      }
       case "resize": if (live.override) commit([{ id: g.origin.id, before: g.origin, after: live.override }]); break;
     }
   };
@@ -548,9 +646,11 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
   return (
     <div ref={outerRef} data-testid="whiteboard" aria-label={title} role="region"
       className={cn("relative w-full select-none overflow-clip bg-[#f8f9f8] text-[#1f2a24]",
-        fullscreen ? "fixed inset-0 z-50 h-dvh rounded-none" : "h-[calc(100dvh-12.5rem)] min-h-[34rem] rounded-2xl border border-border/60")}
+        fullscreen ? "fixed inset-0 z-50 h-dvh rounded-none" : compact ? "scroll-mt-7 rounded-xl border border-border/60" : "h-[calc(100dvh-12.5rem)] min-h-[34rem] rounded-2xl border border-border/60")}
+      style={!fullscreen && compact ? { height: fitHeight ?? 320 } : undefined} data-compact={compact || undefined}
       onPointerEnter={() => { hovered.current = true; }} onPointerLeave={() => { hovered.current = false; }}>
-      <div ref={viewRef} data-testid="whiteboard-viewport" className="absolute inset-0 touch-none overflow-clip outline-none" style={{ ...backgroundStyle, cursor }}
+      <div ref={viewRef} data-testid="whiteboard-viewport" className="absolute inset-0 touch-none overflow-clip outline-none [-webkit-touch-callout:none] [&_*]:touch-none [&_textarea]:touch-auto" style={{ ...backgroundStyle, cursor }}
+        onPointerDownCapture={onTouchDownCapture} onPointerUpCapture={onTouchEndCapture} onPointerCancelCapture={onTouchEndCapture}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onDoubleClick={onDoubleClick}>
         <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
           {boxed.map((el) => {
@@ -599,14 +699,14 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
         <div className="pointer-events-none absolute z-20 rounded-md border-2 border-primary/70" data-testid="whiteboard-selection"
           style={{ left: selScreen.a.x - 4, top: selScreen.a.y - 4, width: selScreen.b.x - selScreen.a.x + 8, height: selScreen.b.y - selScreen.a.y + 8 }}>
           {editable && selectedEl && selectedEl.kind !== "stroke" && selectedEl.kind !== "line" && (
-            <span data-resize-handle className="pointer-events-auto absolute -bottom-2 -right-2 h-3.5 w-3.5 cursor-nwse-resize rounded-sm border-2 border-primary bg-white"
+            <span data-resize-handle className="pointer-events-auto absolute -bottom-2 -right-2 h-3.5 w-3.5 cursor-nwse-resize rounded-sm border-2 border-primary bg-white before:absolute before:-inset-3 before:content-['']"
               onPointerDown={(event) => { event.stopPropagation(); gesture.current = { type: "resize", origin: selectedEl, start: toWorld(view, screenPoint(event)) }; viewRef.current?.setPointerCapture?.(event.pointerId); }} />
           )}
         </div>
       )}
       {selScreen && selectedEl && editable && !editing && !gesture.current && (
         <div className={cn(panel, "absolute z-30 flex items-center gap-0.5 p-1")} data-testid="whiteboard-selection-bar"
-          style={{ left: Math.max(8, Math.min((selScreen.a.x + selScreen.b.x) / 2 - 150, (viewRef.current?.clientWidth ?? 800) - 308)), top: Math.max(64, selScreen.a.y - 56) }}>
+          style={{ left: Math.max(8, Math.min((selScreen.a.x + selScreen.b.x) / 2 - 150, (viewRef.current?.clientWidth ?? 800) - 308)), top: Math.max(compact ? 52 : 64, selScreen.a.y - 56) }}>
           {selectedEl.kind !== "image" && selectedEl.kind !== "widget" && (selectedEl.kind === "shape" ? FILL_COLORS.slice(0, 6) : INK_COLORS.slice(0, 6)).map((color) => (
             <button key={color} type="button" aria-label={color} onClick={() => recolor(color)} className="mx-0.5 h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: color }} />
           ))}
@@ -637,11 +737,13 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
       <canvas ref={laserRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-30 h-full w-full" />
       <ConfettiBurst trigger={confetti} />
 
-      {/* Top bars */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-start justify-between gap-3">
-        <div className={cn(panel, "flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1.5")}>
+      {/* Floating panels, kept clear of the notch and system bars (safe areas; 0 on desktop). */}
+      <div className="pointer-events-none absolute inset-0 z-30 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
+      <div className="relative h-full w-full">
+      <div className={cn("pointer-events-none absolute z-30 flex items-start justify-between", compact ? "inset-x-2 top-2 gap-2" : "inset-x-3 top-3 gap-3")}>
+        <div className={cn(panel, "flex min-w-0 items-center gap-2 py-1.5 pr-1.5", compact ? "pl-2.5" : "pl-3")}>
           <StickyNote className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-          <h2 className="truncate font-display text-base font-semibold tracking-normal">{title}</h2>
+          <h2 className={cn("truncate font-display font-semibold tracking-normal", compact ? "max-w-[9rem] text-sm" : "text-base")}>{title}</h2>
           <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs", board.saveState === "error" || board.error ? "bg-rose-50 text-rose-700" : board.saveState === "local" ? "bg-amber-50 text-amber-800" : "bg-[#eef3ef] text-[#5b6b62]")}
             role="status" title={board.saveState === "local" ? t("whiteboard.localHint") : undefined}>
             {board.saveState === "saving" && <Loader2 className="mr-1 inline h-3 w-3 animate-spin" aria-hidden />}{saveLabel}
@@ -649,21 +751,24 @@ export function Whiteboard({ projectId = null, readOnly = false, title, renderNo
           {board.error && <button type="button" className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-[#eef3ef]" onClick={() => void board.refetch()}>{t("whiteboard.retry")}</button>}
           {notesEnabled && !readOnly && onCreateNote && (
             <button type="button" onClick={() => { const c = center(); onCreateNote({ x: c.x - 144, y: c.y - 80 }); }}
-              className="ml-1 inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[#fde68a] px-2.5 text-sm font-semibold text-[#5a4a10] hover:bg-[#fcd34d]">
-              <Plus className="h-4 w-4" aria-hidden />{t("workspace.mural.newNote")}
+              aria-label={t("workspace.mural.newNote")} title={t("workspace.mural.newNote")}
+              className={cn("ml-1 inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#fde68a] text-sm font-semibold text-[#5a4a10] hover:bg-[#fcd34d]", compact ? "h-9 w-9 justify-center" : "h-8 px-2.5")}>
+              <Plus className="h-4 w-4" aria-hidden />{!compact && t("workspace.mural.newNote")}
             </button>
           )}
         </div>
         <TopActions readOnly={!editable} onTemplate={insertTemplate} onWidget={insertWidget} onConfetti={() => setConfetti((n) => n + 1)}
-          background={background} setBackground={setBackground} fullscreen={fullscreen} onFullscreen={toggleFullscreen} onPresent={present} />
+          background={background} setBackground={setBackground} fullscreen={fullscreen} onFullscreen={toggleFullscreen} onPresent={present} compact={compact} />
       </div>
       {banner && <div className="pointer-events-auto absolute left-1/2 top-[4.25rem] z-30 w-[min(40rem,calc(100%-2rem))] -translate-x-1/2">{banner}</div>}
 
       <ToolBar tool={tool} setTool={setTool} options={options} setOptions={setOptions} readOnly={!editable} notesEnabled={notesEnabled && Boolean(onCreateNote)}
-        onImage={() => fileRef.current?.click()} onSticker={insertSticker} />
+        onImage={() => fileRef.current?.click()} onSticker={insertSticker} compact={compact} />
       <ZoomBar scale={view.scale} onZoom={zoomBy} onReset={resetZoom} onFit={fit} canUndo={history.past.length > 0} canRedo={history.future.length > 0}
-        onUndo={doUndo} onRedo={doRedo} readOnly={!editable} />
-      <HelpButton />
+        onUndo={doUndo} onRedo={doRedo} readOnly={!editable} compact={compact} />
+      {!compact && <HelpButton />}
+      </div>
+      </div>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-hidden="true" tabIndex={-1}
         onChange={(e) => { void onImageFile(e.target.files?.[0]); e.target.value = ""; }} />
     </div>
