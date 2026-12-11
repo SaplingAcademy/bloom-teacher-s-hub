@@ -3,9 +3,10 @@
 -- Aplicação MANUAL no SQL Editor do Supabase. Não usar ferramentas de migração gerenciadas.
 -- Nome sugerido para salvar a consulta: "Bloom — Quadro branco: elementos (aplicação)"
 --
--- Requer: 20261118120000_workspace_note_connections_manual.sql (quadros/projetos e funções de acesso),
---         20261207120000_subscription_write_gate_manual.sql (bloom_write_gate_protect) e
---         20261208120000_bloom_student_portal_manual.sql (bloom_student_isolate).
+-- Requer: 20261115180000_workspace_collab_access_manual.sql (funções de acesso a projetos),
+--         20261207120000_subscription_write_gate_manual.sql (bloom_write_gate_protect),
+--         20261208120000_bloom_student_portal_manual.sql (bloom_student_isolate) e
+--         20261223120000_paywall_read_gate_manual.sql (bloom_read_gate_sync_table: bloqueio de leitura).
 --
 -- O QUE FAZ
 --   public.workspace_board_elements: traços à mão livre, formas, linhas/setas/conectores, textos,
@@ -38,6 +39,11 @@ begin
   end if;
   if to_regprocedure('public.bloom_student_isolate(regclass)') is null then
     raise exception 'PRECHECK: aplique antes 20261208120000_bloom_student_portal_manual.sql (bloom_student_isolate).';
+  end if;
+  -- Sem o bloqueio de leitura instalado, a tabela ficaria legível para contas sem assinatura.
+  if to_regprocedure('public.bloom_read_gate_sync_table(regclass)') is null
+     or to_regprocedure('public.bloom_read_allowed()') is null then
+    raise exception 'PRECHECK: aplique antes 20261223120000_paywall_read_gate_manual.sql (bloqueio de leitura por assinatura).';
   end if;
 end $$;
 
@@ -132,6 +138,20 @@ create policy workspace_board_elements_delete on public.workspace_board_elements
 -- Classificação obrigatória de tabela nova: bloqueio por assinatura (gravação e leitura) e
 -- isolamento das contas de aluno.
 select public.bloom_write_gate_protect('public.workspace_board_elements');
+-- Bloqueio de leitura explícito: bloom_write_gate_protect já o aplica desde 20261223, mas reaplicar
+-- 20261207 restauraria a versão antiga da função (só gravação). Chamar aqui garante a política
+-- RESTRICTIVE bloom_read_gate em qualquer caso (idempotente).
+select public.bloom_read_gate_sync_table('public.workspace_board_elements');
 select public.bloom_student_isolate('public.workspace_board_elements');
+
+-- Falha a transação inteira se a leitura não ficou bloqueada (nada é instalado pela metade).
+do $$
+begin
+  if not exists (select 1 from pg_policy p
+                  where p.polrelid = 'public.workspace_board_elements'::regclass and p.polname = 'bloom_read_gate'
+                    and not p.polpermissive and p.polcmd = 'r') then
+    raise exception 'POSTCHECK: política de bloqueio de leitura (bloom_read_gate) não foi criada.';
+  end if;
+end $$;
 
 commit;
