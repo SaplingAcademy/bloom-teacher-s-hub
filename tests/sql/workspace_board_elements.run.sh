@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # TESTE LOCAL de 20261227120000 (quadro branco: elementos). Postgres descartável com a cadeia do
-# paywall (setup simulado + migrations), acesso a projetos simulado, migration aplicada duas vezes,
+# paywall e o bloqueio de leitura (setup simulado + migrations), acesso a projetos simulado, migration aplicada duas vezes,
 # testes, verificação e rollback (duas vezes). NUNCA aponta para o Supabase.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -19,12 +19,16 @@ psql_file() { "${PSQL[@]}" -f "$1"; }
 # shellcheck source=paywall_audit.chain.sh
 source "$T/paywall_audit.chain.sh"
 MIG="$M/20261227120000_workspace_board_elements_manual.sql"
-for f in "${CHAIN[@]}" "$T/workspace_board_elements.seed.sql" "$MIG" "$MIG"; do
+# Cadeia como em produção: inclui o bloqueio de leitura (20261221, 20261223, 20261224).
+for f in "${CHAIN[@]}" "$M/20261221120000_paywall_hardening_manual.sql" "$T/paywall_read_gate.seed.sql" \
+         "$T/paywall_read_gate_rpc.seed.sql" "$M/20261223120000_paywall_read_gate_manual.sql" \
+         "$M/20261224120000_paywall_read_gate_rpc_review_manual.sql" "$T/workspace_board_elements.seed.sql" "$MIG" "$MIG"; do
   psql_file "$f" >/dev/null 2>"$WORK/err" || { echo "ERRO ao aplicar $(basename "$f")"; cat "$WORK/err"; exit 1; }
 done
 OUT="$WORK/out"
 {
   psql_file "$T/workspace_board_elements.test.sql"
+  psql_file "$T/workspace_board_elements_read_gate.test.sql"
   echo "--- Verificação (_verify.sql)"
   "${PSQL[@]}" -A -t -F '|' -f "$M/20261227120000_workspace_board_elements_verify.sql" \
     | awk -F'|' 'NF == 2 { print ($2 == "t" ? "OK    " : "FAIL  ") "verify: " $1 }'
