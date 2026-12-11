@@ -51,7 +51,20 @@ describe("/assinatura — Bloom Signature with real data", () => {
     expect(b.querySelector("[data-testid=plan-panel]")).not.toBeNull();
     expect(b.textContent).toContain("89,00");
     expect(b.textContent).toContain("billingSignature.trialHow");
-    expect(b.querySelectorAll("li")).toHaveLength(5);
+    // approved copy, verbatim keys, in order
+    expect([...b.querySelectorAll("li")].map((li) => li.textContent)).toEqual([1, 2, 3, 4, 5].map((n) => `billingSignature.trialStep${n}`));
+    // price hierarchy: struck R$ 89,00 (not charged today), Total hoje R$ 0,00, then R$ 89,00/mês on one line
+    const struck = b.querySelector("[data-testid=price-not-charged] del")!;
+    expect(struck.textContent).toMatch(/^R\$\s?89,00$/);
+    expect(b.querySelector("[data-testid=price-due-today]")!.textContent).toMatch(/^R\$\s?0,00$/);
+    const after = b.querySelector("[data-testid=price-after-trial]")!;
+    expect(after.textContent).toMatch(/^R\$\s?89,00billingCheckout\.perMonth$/);
+    expect(after.className).toContain("whitespace-nowrap");
+    const panel = b.querySelector("[data-testid=plan-panel]")!.textContent!;
+    expect(panel).toContain("billingCheckout.trial.badge");
+    expect(panel).toContain("billingCheckout.trial.cardRequired");
+    expect(panel).toContain("billingCheckout.trial.cancel");
+    expect(panel.indexOf("billingSignature.dueToday")).toBeLessThan(panel.indexOf("billingSignature.afterTrial"));
     const cta = [...b.querySelectorAll("button")].find((x) => x.textContent === "billingCheckout.trial.start")!;
     await act(async () => cta.click());
     expect(start).toHaveBeenCalledWith({ data: { method: "CARD" } });
@@ -103,6 +116,9 @@ describe("/assinatura — Bloom Signature with real data", () => {
     b = await render({ subscription: null, checkout: { available: true, method: "CARD", priceCents: 8900, trialDays: 4 } });
     expect(b.querySelector("[data-testid=signature-brand]")).toBeNull();
     expect(b.querySelector("h1")?.className).not.toMatch(/\bmt-/);
+    // new account: no notice above the plan (the old "requiredNew" message is gone)
+    expect(b.querySelector("[role=status]")).toBeNull();
+    expect(b.textContent).not.toContain("requiredNew");
     await act(async () => root!.unmount()); root = undefined; document.body.innerHTML = "";
 
     gateState = { isPending: false, isError: true, data: undefined };
