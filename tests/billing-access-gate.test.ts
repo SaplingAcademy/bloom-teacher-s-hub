@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  pendingOnboardingStep,
+  trialConfirmedDestination,
   appShellMode,
   blockedRedirectTarget,
   isAllowedWithoutSubscription,
@@ -113,5 +115,26 @@ describe("app access gate (card free trial)", () => {
     expect(resolveCheckoutReturnState(null, 0, { status: "pending", dev_mode: false })).toBe(
       "processing",
     );
+  });
+});
+
+describe("trial first, then the onboarding questionnaire", () => {
+  it("pending questionnaire: blocked accounts subscribe first, the rest answer it", () => {
+    expect(pendingOnboardingStep({ pending: true, error: false, gate: undefined })).toBe("wait");
+    expect(pendingOnboardingStep({ pending: false, error: false, gate: "subscription_required" })).toBe("subscription");
+    expect(pendingOnboardingStep({ pending: false, error: false, gate: "trial" })).toBe("onboarding");
+    expect(pendingOnboardingStep({ pending: false, error: false, gate: "ok" })).toBe("onboarding");
+    // unreadable gate: previous route, never a block of the questionnaire nor a grant
+    expect(pendingOnboardingStep({ pending: false, error: true, gate: undefined })).toBe("onboarding");
+  });
+
+  it("after the confirmed trial: only once the gate reads it, questionnaire if pending", () => {
+    for (const gate of [undefined, "subscription_required"] as const)
+      expect(trialConfirmedDestination({ gate, onboarding: "pending" })).toBeNull();
+    expect(trialConfirmedDestination({ gate: "trial", onboarding: "loading" })).toBeNull();
+    expect(trialConfirmedDestination({ gate: "trial", onboarding: "pending" })).toBe("/onboarding");
+    for (const onboarding of ["completed", "skipped", "error"] as const)
+      expect(trialConfirmedDestination({ gate: "trial", onboarding })).toBe("/");
+    expect(trialConfirmedDestination({ gate: "ok", onboarding: "pending" })).toBe("/onboarding");
   });
 });

@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Teacher already past the paywall (confirmed trial): the questionnaire is open.
+vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => ({ isPending: false, isError: false, data: { gate: "trial", trialEndsAt: null } }) }));
 vi.mock("@/hooks/use-language", () => ({ useLanguage: () => ({ t: (key: string) => key, lang: "pt", setLang: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "t1", email: "t@x.com" }, session: { user: { id: "t1" } }, loading: false, error: null,
   profile: { id: "t1", onboarding_completed: false, onboarding_status: "in_progress" }, signOut: vi.fn(), updateProfileState: vi.fn() }) }));

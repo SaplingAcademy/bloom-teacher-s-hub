@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: { table: string; op: string; payload: unknown }[] = [];
+// Teacher already past the paywall (confirmed trial): the questionnaire is open.
+const accessGate = vi.hoisted(() => ({ value: { isPending: false, isError: false, data: { gate: "trial" as string, trialEndsAt: null } } }));
+vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => accessGate.value }));
 vi.mock("@/hooks/use-language", () => ({
   useLanguage: () => ({ t: (key: string) => (key === "onboardingUi.questionOf" ? "Pergunta {0} de {1}" : key), lang: "pt", setLang: vi.fn() }),
 }));
