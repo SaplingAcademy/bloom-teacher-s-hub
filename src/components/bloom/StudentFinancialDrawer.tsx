@@ -157,7 +157,7 @@ export function StudentFinancialDrawer({
                   onClose();
                   onOpenRenewalModal();
                 }}
-                className="underline font-bold text-primary hover:text-primary/80 text-[11px] cursor-pointer shrink-0"
+                className="underline font-bold text-primary hover:text-primary/80 text-[0.6875rem] cursor-pointer shrink-0"
               >
                 {lang === "pt" ? "Renovar agora →" : "Renew now →"}
               </button>
@@ -251,21 +251,21 @@ export function StudentFinancialDrawer({
                               <span className="font-bold text-foreground text-sm">
                                 {pay.paymentDate.split("-").reverse().join("/")}
                               </span>
-                              <Badge variant="outline" className="text-[10px] font-bold text-stone-700 bg-stone-100 dark:bg-stone-800">
+                              <Badge variant="outline" className="text-[0.625rem] font-bold text-stone-700 bg-stone-100 dark:bg-stone-800">
                                 {pay.packageName}
                               </Badge>
                               {pay.installmentLabel && (
-                                <Badge variant="secondary" className="text-[10px] font-bold">
+                                <Badge variant="secondary" className="text-[0.625rem] font-bold">
                                   {pay.installmentLabel}
                                 </Badge>
                               )}
                             </div>
 
-                            <p className="text-muted-foreground text-[11px]">
+                            <p className="text-muted-foreground text-[0.6875rem]">
                               Ref: <strong className="text-stone-800 dark:text-stone-200">{pay.invoiceReference}</strong> • Período: {pay.billingPeriod} • Meio: <strong>{pay.paymentMethod}</strong>
                             </p>
                             {pay.notes && (
-                              <p className="text-[10px] italic text-stone-500">Nota: {pay.notes}</p>
+                              <p className="text-[0.625rem] italic text-stone-500">Nota: {pay.notes}</p>
                             )}
                           </div>
 
@@ -273,7 +273,7 @@ export function StudentFinancialDrawer({
                             <span className="font-extrabold text-sm text-foreground">
                               {pay.amountFormatted}
                             </span>
-                            <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px]">
+                            <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[0.625rem]">
                               {pay.status}
                             </Badge>
                           </div>
@@ -357,21 +357,21 @@ export function StudentFinancialDrawer({
                             <div className="flex items-center justify-between">
                               <div>
                                 <span className="font-bold text-foreground text-sm">{past.packageName}</span>
-                                <span className="text-muted-foreground text-[11px] block">
+                                <span className="text-muted-foreground text-[0.6875rem] block">
                                   {past.startedAt.split("-").reverse().join("/")} – {past.endedAt ? past.endedAt.split("-").reverse().join("/") : "Concluído"}
                                 </span>
                               </div>
                               <div className="flex items-center gap-2">
-                                <Badge variant="outline" className="text-stone-600 bg-stone-100 dark:bg-stone-800 font-bold text-[10px]">
+                                <Badge variant="outline" className="text-stone-600 bg-stone-100 dark:bg-stone-800 font-bold text-[0.625rem]">
                                   {past.statusLabel}
                                 </Badge>
-                                <Badge variant="secondary" className="text-[10px] font-bold">
+                                <Badge variant="secondary" className="text-[0.625rem] font-bold">
                                   {past.changeTypeLabel}
                                 </Badge>
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2 text-[11px] text-stone-700 dark:text-stone-300">
+                            <div className="grid grid-cols-3 gap-2 text-[0.6875rem] text-stone-700 dark:text-stone-300">
                               <div>
                                  Valor: <strong>{past.agreementValueLabel}</strong>
                               </div>
@@ -409,12 +409,12 @@ export function StudentFinancialDrawer({
                           <div className="absolute -left-6 top-1 w-3 h-3 rounded-full border-2 border-emerald-600 bg-background group-hover:bg-emerald-600 transition-colors" />
                           <div className="space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[11px] font-bold text-muted-foreground">
+                              <span className="text-[0.6875rem] font-bold text-muted-foreground">
                                 {evt.date.split("-").reverse().join("/")}
                               </span>
                               <span className="font-bold text-sm text-foreground">{evt.title}</span>
                               {evt.badgeText && (
-                                <Badge variant={evt.badgeVariant || "outline"} className="text-[10px] font-bold">
+                                <Badge variant={evt.badgeVariant || "outline"} className="text-[0.625rem] font-bold">
                                   {evt.badgeText}
                                 </Badge>
                               )}

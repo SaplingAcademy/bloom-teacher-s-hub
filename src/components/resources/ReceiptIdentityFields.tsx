@@ -71,7 +71,7 @@ function Block({
         <h3 id={id} className="text-sm font-semibold text-foreground">
           {title}
         </h3>
-        {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+        {hint && <p className="text-[0.6875rem] text-muted-foreground">{hint}</p>}
       </div>
       {children}
     </section>
@@ -246,19 +246,19 @@ function ImageUpload({
             <span className="block text-sm font-semibold text-foreground">
               {busy ? B("uploading") : B("upload")}
             </span>
-            <span className="block text-[11px] text-muted-foreground">{B("dropHint")}</span>
+            <span className="block text-[0.6875rem] text-muted-foreground">{B("dropHint")}</span>
           </span>
         </button>
       )}
-      <p id={`${id}-help`} className="text-[11px] text-muted-foreground">
+      <p id={`${id}-help`} className="text-[0.6875rem] text-muted-foreground">
         {help} {B("uploadTypes")}
       </p>
       {message ? (
-        <p role="alert" className="text-[11px] font-medium text-destructive">
+        <p role="alert" className="text-[0.6875rem] font-medium text-destructive">
           {message}
         </p>
       ) : notice ? (
-        <p role="status" className="flex items-center gap-1 text-[11px] font-medium text-primary">
+        <p role="status" className="flex items-center gap-1 text-[0.6875rem] font-medium text-primary">
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> {notice}
         </p>
       ) : null}
@@ -403,7 +403,7 @@ export function ReceiptIdentityFields({ prefs, onChange, errors, showErrors }: P
                 <p
                   id={`${uid}-typed-name-error`}
                   role="alert"
-                  className="text-[11px] font-medium text-destructive"
+                  className="text-[0.6875rem] font-medium text-destructive"
                 >
                   {nameError}
                 </p>

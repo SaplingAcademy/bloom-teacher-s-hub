@@ -339,7 +339,7 @@ function KanbanBoard({ detail, phases, pending, color, assigneesOf, onAdd, onEdi
               setOver(null); setDragging(null);
               if (id && !pending) onDropItem(id, phaseId);
             }}
-            className={cn("flex min-h-[400px] w-[85vw] max-w-xs shrink-0 snap-start flex-col rounded-xl border bg-card/50 p-3 transition-colors sm:w-72",
+            className={cn("flex min-h-[25rem] w-[85vw] max-w-xs shrink-0 snap-start flex-col rounded-xl border bg-card/50 p-3 transition-colors sm:w-72",
               over === key ? "border-primary bg-primary/5" : "border-border")}>
             <div className="mb-2 flex items-center gap-2 border-b border-border pb-2">
               <h3 className="min-w-0 flex-1 truncate text-sm font-semibold" title={phase?.title ?? t("workspace.project.general")}>{phase?.title ?? t("workspace.project.general")}</h3>
@@ -388,7 +388,7 @@ function ItemRow({ item, phases, pending, first, last, onToggle, onEdit, onDelet
               {item.title}<ExternalLink className="h-3 w-3 shrink-0" aria-hidden /><span className="sr-only">{t("workspace.project.opensNewTab")}</span>
             </a>
           ) : <span className={cn("break-words text-sm font-medium", item.completed && "text-muted-foreground line-through")}>{item.title}</span>}
-          {item.type !== "task" && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{t(`workspace.project.types.${item.type}`)}</span>}
+          {item.type !== "task" && <span className="rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] text-muted-foreground">{t(`workspace.project.types.${item.type}`)}</span>}
         </div>
         {item.content && <p className={cn("mt-0.5 whitespace-pre-line break-words text-sm text-muted-foreground", item.type !== "note" && "line-clamp-2")}>{item.content}</p>}
         {item.type === "link" && !href && <p className="mt-0.5 text-xs text-destructive">{t("workspace.project.invalidUrl")}</p>}

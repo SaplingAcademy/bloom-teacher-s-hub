@@ -83,22 +83,22 @@ export function GrowthMetricsChart({ options, months, locale, loading, texts }: 
               )}
               <span className="font-display text-3xl font-extrabold leading-none text-foreground tabular-nums">{selected.currentText}</span>
             </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">{texts.current}</p>
+            <p className="mt-1 text-[0.6875rem] text-muted-foreground">{texts.current}</p>
           </div>
         </div>
 
         {/* Fixed-height body (unit line + chart) for every state, so switching indicators never jumps. */}
-        <div className="mt-4 h-[244px]">
+        <div className="mt-4 h-[15.25rem]">
           {loading ? (
             <div className="h-full animate-pulse rounded-xl bg-secondary/40" role="status" aria-label={selected.label} />
           ) : emptyText ? (
             <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
               <p className="max-w-sm text-xs text-muted-foreground">{emptyText}</p>
-              {selected.note && <p className="max-w-sm text-[11px] text-muted-foreground/80">{selected.note}</p>}
+              {selected.note && <p className="max-w-sm text-[0.6875rem] text-muted-foreground/80">{selected.note}</p>}
             </div>
           ) : (
             <>
-              <div className="mb-1 flex h-4 items-center justify-between gap-3 text-[11px] leading-4 text-muted-foreground">
+              <div className="mb-1 flex h-4 items-center justify-between gap-3 text-[0.6875rem] leading-4 text-muted-foreground">
                 <span className="font-semibold">{selected.unit}</span>
                 {selected.note && <span className="truncate">{selected.note}</span>}
               </div>

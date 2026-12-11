@@ -54,7 +54,7 @@ export function AppSidebar({
   // min-w matches the 47px icon track: the nav reserves a scrollbar gutter that the
   // bottom section doesn't, so without it nav rows (and their highlight) were narrower
   // than the icon track and the highlight sat off-center from the icon.
-  const rowClasses = "group grid h-10 min-w-[47px] grid-cols-[47px_minmax(0,1fr)] items-center rounded-xl pr-3 text-sm font-medium transition-colors duration-150";
+  const rowClasses = "group grid h-10 min-w-[2.9375rem] grid-cols-[2.9375rem_minmax(0,1fr)] items-center rounded-xl pr-3 text-sm font-medium transition-colors duration-150";
 
   // Inform parent when expansion state changes
   useEffect(() => {
@@ -161,11 +161,11 @@ export function AppSidebar({
         className={cn(
           "flex h-dvh shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground border-r border-sidebar-border shadow-xl transition-[width] duration-300 ease-in-out motion-reduce:transition-none",
           // Width transition
-          isExpanded ? "w-[240px]" : "w-[72px]"
+          isExpanded ? "w-[15rem]" : "w-[4.5rem]"
         )}
       >
         {/* ── Header: Logo + Pin Button ───────────────────────────── */}
-        <div className="grid h-14 shrink-0 grid-cols-[71px_minmax(0,1fr)] items-center border-b border-sidebar-border">
+        <div className="grid h-14 shrink-0 grid-cols-[4.4375rem_minmax(0,1fr)] items-center border-b border-sidebar-border">
           <BloomMark className="justify-self-center text-sidebar-primary" />
           <div aria-hidden={!isExpanded} className={cn("flex items-center justify-between pr-4", textClasses)}>
             <span className="font-display text-lg font-bold text-sidebar-foreground">Bloom</span>
@@ -197,7 +197,7 @@ export function AppSidebar({
             <div key={section.id}>
               {/* Section Header (the primary workspace section has none, to save vertical space) */}
               {section.id !== "workspace" && (
-                <p aria-hidden={!isExpanded} className={cn("mb-1.5 h-[15px] whitespace-nowrap px-2 text-[10px] leading-[15px] font-semibold uppercase tracking-widest text-sidebar-foreground/40", textClasses)}>
+                <p aria-hidden={!isExpanded} className={cn("mb-1.5 h-[0.9375rem] whitespace-nowrap px-2 text-[0.625rem] leading-[0.9375rem] font-semibold uppercase tracking-widest text-sidebar-foreground/40", textClasses)}>
                   {t("nav.communitySection", section.label)}
                 </p>
               )}
@@ -220,7 +220,7 @@ export function AppSidebar({
                   );
 
                   const iconClasses = cn(
-                    "h-[18px] w-[18px] shrink-0 justify-self-center transition-colors",
+                    "h-[1.125rem] w-[1.125rem] shrink-0 justify-self-center transition-colors",
                     active
                       ? "text-sidebar-accent-foreground"
                       : "text-sidebar-foreground/60 group-hover:text-sidebar-foreground"
@@ -232,7 +232,7 @@ export function AppSidebar({
                         {itemLabel}
                       </span>
                       {badgeLabel && (
-                        <span className="shrink-0 rounded-full bg-lilac-soft px-1.5 py-0.5 text-[10px] font-semibold text-lilac">
+                        <span className="shrink-0 rounded-full bg-lilac-soft px-1.5 py-0.5 text-[0.625rem] font-semibold text-lilac">
                           {badgeLabel}
                         </span>
                       )}
@@ -300,7 +300,7 @@ export function AppSidebar({
               >
                 <item.icon
                   className={cn(
-                    "h-[18px] w-[18px] shrink-0 justify-self-center transition-colors",
+                    "h-[1.125rem] w-[1.125rem] shrink-0 justify-self-center transition-colors",
                     active
                       ? "text-sidebar-accent-foreground"
                       : "text-sidebar-foreground/60 group-hover:text-sidebar-foreground"

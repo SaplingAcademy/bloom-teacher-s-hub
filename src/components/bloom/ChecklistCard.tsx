@@ -198,7 +198,7 @@ export function ChecklistCard({ expanded = false, onExpand }: { expanded?: boole
           onCheckedChange={(checked) => void execute({ type: "complete", id: item.id, completed: checked === true })} />
         <div className="min-w-0 flex-1 py-1.5">
           <p className={`break-words text-sm leading-5 [overflow-wrap:anywhere] ${item.completed ? "text-muted-foreground line-through" : "text-foreground"}`}>{item.title}</p>
-          <p className={`mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-4 ${fromHistory ? "text-destructive" : "text-muted-foreground"}`}>
+          <p className={`mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.6875rem] leading-4 ${fromHistory ? "text-destructive" : "text-muted-foreground"}`}>
             <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {fromHistory && item.due_date ? <>
               <span className="font-semibold">{t("checklist.overdue")}</span>

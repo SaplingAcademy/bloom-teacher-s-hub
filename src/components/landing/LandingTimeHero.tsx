@@ -68,11 +68,11 @@ const ICON_PATHS = {
  * `tilt` is the approved static rotation; float clocks/phases differ per leaf so they never move in sync.
  */
 const LEAVES: ReadonlyArray<{ icon: keyof typeof ICON_PATHS; place: string; tilt: string; float: [y: string, r: string, delay: string] }> = [
-  { icon: "calendar", place: "left-[14%] top-[2px] h-[34px] w-[34px]", tilt: "-rotate-12", float: ["6.2s", "8.4s", "-1.3s"] },
-  { icon: "clock", place: "left-[47%] -top-1 h-[30px] w-[30px]", tilt: "rotate-[8deg]", float: ["5.4s", "7.1s", "-3.8s"] },
-  { icon: "money", place: "right-[13%] top-1 h-[34px] w-[34px]", tilt: "rotate-[14deg]", float: ["6.9s", "9.2s", "-2.4s"] },
-  { icon: "chart", place: "bottom-0 left-[24%] h-[30px] w-[30px]", tilt: "rotate-[10deg]", float: ["5.8s", "7.8s", "-4.6s"] },
-  { icon: "message", place: "bottom-[2px] right-[22%] h-[34px] w-[34px]", tilt: "-rotate-[10deg]", float: ["7.4s", "8.9s", "-0.7s"] },
+  { icon: "calendar", place: "left-[14%] top-[2px] h-[2.125rem] w-[2.125rem]", tilt: "-rotate-12", float: ["6.2s", "8.4s", "-1.3s"] },
+  { icon: "clock", place: "left-[47%] -top-1 h-[1.875rem] w-[1.875rem]", tilt: "rotate-[8deg]", float: ["5.4s", "7.1s", "-3.8s"] },
+  { icon: "money", place: "right-[13%] top-1 h-[2.125rem] w-[2.125rem]", tilt: "rotate-[14deg]", float: ["6.9s", "9.2s", "-2.4s"] },
+  { icon: "chart", place: "bottom-0 left-[24%] h-[1.875rem] w-[1.875rem]", tilt: "rotate-[10deg]", float: ["5.8s", "7.8s", "-4.6s"] },
+  { icon: "message", place: "bottom-[2px] right-[22%] h-[2.125rem] w-[2.125rem]", tilt: "-rotate-[10deg]", float: ["7.4s", "8.9s", "-0.7s"] },
 ];
 
 /*
@@ -142,7 +142,7 @@ function useMagneticLeaves(boxRef: RefObject<HTMLDivElement | null>, leafRefs: R
     };
   }, [boxRef, leafRefs]);
 }
-const TOTAL_CLASS = "whitespace-nowrap font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-[#2f4114] [font-variant-numeric:tabular-nums] lg:text-[60px]";
+const TOTAL_CLASS = "whitespace-nowrap font-display text-[3.25rem] font-extrabold leading-none tracking-[-0.04em] text-[#2f4114] [font-variant-numeric:tabular-nums] lg:text-[3.75rem]";
 const UNIT_CLASS = "mx-[0.08em] text-[0.42em] font-semibold tracking-normal text-[#5d7a1e]";
 
 function TimeEstimateBox() {
@@ -173,16 +173,16 @@ function TimeEstimateBox() {
       data-testid="landing-time-box"
       // overflow: clip (not hidden): the blobs extend past the edges, and a hidden-but-scrollable box would
       // be scrolled sideways by the browser when a tag takes focus. clip leaves no scroll area to move.
-      className="relative flex flex-col overflow-hidden supports-[overflow:clip]:overflow-clip rounded-[26px] border border-white/50 px-3 pb-[18px] pt-[22px] text-[#24311a] shadow-[0_40px_80px_-36px_rgb(0_0_0/0.65),inset_0_2px_0_rgb(255_255_255/0.6)] [background:radial-gradient(120%_80%_at_100%_0%,#f1f0dc_0%,transparent_55%),radial-gradient(90%_70%_at_0%_100%,#eef0dc_0%,transparent_60%),#f8f5ec] lg:px-6 lg:pb-6 lg:pt-7"
+      className="relative flex flex-col overflow-hidden supports-[overflow:clip]:overflow-clip rounded-[26px] border border-white/50 px-3 pb-[1.125rem] pt-[1.375rem] text-[#24311a] shadow-[0_40px_80px_-36px_rgb(0_0_0/0.65),inset_0_2px_0_rgb(255_255_255/0.6)] [background:radial-gradient(120%_80%_at_100%_0%,#f1f0dc_0%,transparent_55%),radial-gradient(90%_70%_at_0%_100%,#eef0dc_0%,transparent_60%),#f8f5ec] lg:px-6 lg:pb-6 lg:pt-7"
     >
-      <h2 id="landing-time-title" className="relative z-[1] m-0 text-center font-display text-[21px] font-bold tracking-[-0.01em]">
+      <h2 id="landing-time-title" className="relative z-[1] m-0 text-center font-display text-[1.3125rem] font-bold tracking-[-0.01em]">
         {t("landing.hero.boxTitle")}
       </h2>
 
-      <div className="relative mt-5 px-0 pb-[38px] pt-10 lg:px-2.5 lg:pb-10 lg:pt-[42px]">
+      <div className="relative mt-5 px-0 pb-[2.375rem] pt-10 lg:px-2.5 lg:pb-10 lg:pt-[2.625rem]">
         {/* Soft organic blobs */}
-        <span aria-hidden="true" className="absolute -left-[38px] -top-2.5 z-0 h-[120px] w-[150px] rounded-[48%_52%_60%_40%/55%_45%_55%_45%] bg-[#e9edd3] opacity-80" />
-        <span aria-hidden="true" className="absolute -bottom-3.5 -right-[46px] z-0 h-[130px] w-[170px] rounded-[60%_40%_45%_55%/50%_60%_40%_50%] bg-[#e9edd3] opacity-70" />
+        <span aria-hidden="true" className="absolute -left-[38px] -top-2.5 z-0 h-[7.5rem] w-[9.375rem] rounded-[48%_52%_60%_40%/55%_45%_55%_45%] bg-[#e9edd3] opacity-80" />
+        <span aria-hidden="true" className="absolute -bottom-3.5 -right-[46px] z-0 h-[8.125rem] w-[10.625rem] rounded-[60%_40%_45%_55%/50%_60%_40%_50%] bg-[#e9edd3] opacity-70" />
         {LEAVES.map((leaf, i) => (
           // Three layers: anchor (position + magnetic offset) › float › badge (approved tilt and look).
           <span
@@ -199,7 +199,7 @@ function TimeEstimateBox() {
               style={{ "--float-y": leaf.float[0], "--float-r": leaf.float[1], "--float-delay": leaf.float[2] } as CSSProperties}
             >
               <span className={cn("grid h-full w-full place-items-center rounded-[60%_40%_60%_40%/60%_40%_60%_40%] bg-[#dfe7c3] shadow-[0_6px_14px_-10px_rgb(47_65_20/0.6)]", leaf.tilt)}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-[17px] w-[17px] text-[#2f4114]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-[1.0625rem] w-[1.0625rem] text-[#2f4114]">
                   {ICON_PATHS[leaf.icon]}
                 </svg>
               </span>
@@ -224,7 +224,7 @@ function TimeEstimateBox() {
                     aria-pressed={on}
                     onClick={() => toggle(id)}
                     className={cn(
-                      "inline-flex h-[34px] cursor-pointer items-center gap-[5px] whitespace-nowrap rounded-full border pl-2 pr-2.5 text-xs font-semibold transition-[background-color,color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:-translate-y-px active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[oklch(0.66_0.14_45)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f8f5ec] lg:h-9 lg:gap-1.5 lg:pl-[9px] lg:pr-[11px] lg:text-[12.5px]",
+                      "inline-flex h-[2.125rem] cursor-pointer items-center gap-[0.3125rem] whitespace-nowrap rounded-full border pl-2 pr-2.5 text-xs font-semibold transition-[background-color,color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:-translate-y-px active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[oklch(0.66_0.14_45)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f8f5ec] lg:h-9 lg:gap-1.5 lg:pl-[0.5625rem] lg:pr-[0.6875rem] lg:text-[0.7812rem]",
                       on
                         ? "border-[#2f4114] bg-[#2f4114] text-[#f4f7ea] shadow-[0_8px_18px_-10px_rgb(47_65_20/0.8)]"
                         : "border-[#e6e0d0] bg-[#fffdf7] text-[#24311a] shadow-[0_1px_2px_rgb(36_49_26/0.05)] hover:border-[#cfc7b2]",
@@ -234,7 +234,7 @@ function TimeEstimateBox() {
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "grid h-[13px] w-[13px] flex-none place-items-center rounded-full border-[1.5px] transition-colors duration-200 lg:h-[14px] lg:w-[14px]",
+                        "grid h-[0.8125rem] w-[0.8125rem] flex-none place-items-center rounded-full border-[1.5px] transition-colors duration-200 lg:h-[0.875rem] lg:w-[0.875rem]",
                         on ? "border-[oklch(0.66_0.14_45)] bg-[oklch(0.66_0.14_45)]" : "border-[#cfc7b2]",
                       )}
                     >
@@ -253,15 +253,15 @@ function TimeEstimateBox() {
         </div>
       </div>
 
-      <p className="relative z-[1] mt-[18px] text-center text-[13px] text-[#6c7462]">{t("landing.hero.boxSubtitle")}</p>
+      <p className="relative z-[1] mt-[1.125rem] text-center text-[0.8125rem] text-[#6c7462]">{t("landing.hero.boxSubtitle")}</p>
 
       {/* Weekly estimate (editorial layout): short rule, centered label, big total | vertical rule | caption */}
       <div
-        className="relative z-[1] mt-[18px] grid grid-cols-1 items-end justify-items-center gap-x-4 gap-y-1.5 pt-[18px] text-center before:absolute before:left-[30%] before:right-[30%] before:top-0 before:h-px before:bg-[#d6cdb8] before:content-[''] min-[361px]:grid-cols-[auto_1fr] min-[361px]:justify-items-stretch min-[361px]:text-left lg:gap-x-[22px]"
+        className="relative z-[1] mt-[1.125rem] grid grid-cols-1 items-end justify-items-center gap-x-4 gap-y-1.5 pt-[1.125rem] text-center before:absolute before:left-[30%] before:right-[30%] before:top-0 before:h-px before:bg-[#d6cdb8] before:content-[''] min-[361px]:grid-cols-[auto_1fr] min-[361px]:justify-items-stretch min-[361px]:text-left lg:gap-x-[22px]"
         aria-live="polite"
         aria-atomic="true"
       >
-        <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#6c7462] min-[361px]:col-span-2 min-[361px]:text-center">{t("landing.hero.estimateLabel")}</div>
+        <div className="text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[#6c7462] min-[361px]:col-span-2 min-[361px]:text-center">{t("landing.hero.estimateLabel")}</div>
         {/*
           The counter column reserves the width of its widest form ("0h00min", tabular digits) with an
           invisible sizer in the same grid cell, so the divider and caption never move as the value
@@ -288,7 +288,7 @@ function TimeEstimateBox() {
         </div>
         <p
           data-testid="landing-time-tail"
-          className="m-0 text-[13.5px] leading-[1.4] text-[#6c7462] min-[361px]:mb-[9px] min-[361px]:border-l min-[361px]:border-[#ddd5c2] min-[361px]:pl-3.5 lg:max-w-[170px] lg:pl-[18px]"
+          className="m-0 text-[0.8438rem] leading-[1.4] text-[#6c7462] min-[361px]:mb-[0.5625rem] min-[361px]:border-l min-[361px]:border-[#ddd5c2] min-[361px]:pl-3.5 lg:max-w-[10.625rem] lg:pl-[1.125rem]"
         >
           {total > 0 ? t("landing.hero.estimateTail") : t("landing.hero.estimateEmpty")}
         </p>
@@ -305,22 +305,22 @@ export function LandingTimeHero() {
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[url('/landing/hero-branches.webp')] bg-cover bg-center bg-no-repeat opacity-55" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(80%_90%_at_30%_45%,rgb(47_65_20/0.2),rgb(30_42_13/0.9))]" />
 
-      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-[30px] px-[14px] pb-14 pt-24 sm:px-8 sm:pb-20 sm:pt-28 lg:grid-cols-2 lg:gap-10 lg:pb-[92px] lg:pt-[92px]">
+      <div className="mx-auto grid w-full max-w-[75rem] min-[2400px]:max-w-[82rem] grid-cols-1 items-center gap-[1.875rem] px-[0.875rem] pb-14 pt-24 sm:px-8 sm:pb-20 sm:pt-28 lg:grid-cols-2 lg:gap-10 lg:pb-[5.75rem] lg:pt-[5.75rem]">
         <div className="landing-rise">
-          <h1 id="landing-hero-title" className="m-0 max-w-[560px] text-balance font-display text-[44px] font-bold leading-[0.98] tracking-[-0.035em] sm:text-[56px] lg:text-[72px]">
+          <h1 id="landing-hero-title" className="m-0 max-w-[35rem] text-balance font-display text-[2.75rem] font-bold leading-[0.98] tracking-[-0.035em] sm:text-[3.5rem] lg:text-[4.5rem]">
             {t("landing.hero.titleA")} <em className="not-italic text-[#c9dd6a]">{t("landing.hero.titleHighlight")}</em> {t("landing.hero.titleB")}
           </h1>
-          <p className="mt-5 max-w-[480px] text-base leading-[1.5] text-[rgb(238_242_228/0.78)] sm:text-lg">{t("landing.hero.subtitle")}</p>
+          <p className="mt-5 max-w-[30rem] text-base leading-[1.5] text-[rgb(238_242_228/0.78)] sm:text-lg">{t("landing.hero.subtitle")}</p>
           <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-3.5">
             <a
               href="#planos"
-              className="inline-flex h-[50px] items-center rounded-full bg-[#f4f7ea] px-6 text-[15.5px] font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2f4114]"
+              className="inline-flex h-[3.125rem] items-center rounded-full bg-[#f4f7ea] px-6 text-[0.9688rem] font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#2f4114]"
             >
               {t("landing.hero.ctaPrimary")}
             </a>
             <a
               href="#recursos"
-              className="group inline-flex h-[50px] items-center gap-2 rounded-full px-1.5 text-[15.5px] font-semibold text-[#eef2e4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]"
+              className="group inline-flex h-[3.125rem] items-center gap-2 rounded-full px-1.5 text-[0.9688rem] font-semibold text-[#eef2e4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]"
             >
               {t("landing.hero.ctaSecondary")}
               <span aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-[3px]">→</span>
@@ -345,7 +345,7 @@ export function HeroArcsBand({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       className={cn(
-        "h-20 bg-[url('/landing/hero-arcs.webp')] bg-[length:max(100%,1100px)_auto] bg-top bg-no-repeat [mask-image:linear-gradient(to_bottom,#000_40%,transparent)] sm:h-[110px]",
+        "h-20 bg-[url('/landing/hero-arcs.webp')] bg-[length:max(100%,1100px)_auto] bg-top bg-no-repeat [mask-image:linear-gradient(to_bottom,#000_40%,transparent)] sm:h-[6.875rem]",
         className,
       )}
     />

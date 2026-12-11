@@ -474,7 +474,7 @@ export function StudentLessonPlanTable({
               <h4 className="font-bold text-amber-900 dark:text-amber-200 text-xs">
                 Atenção: {conflictedLessons.length} {conflictedLessons.length === 1 ? "aula coincide" : "aulas coincidem"} com dias sem trabalho cadastrados!
               </h4>
-              <p className="text-amber-800/80 dark:text-amber-300/80 text-[11px]">
+              <p className="text-amber-800/80 dark:text-amber-300/80 text-[0.6875rem]">
                 Nenhuma aula foi excluída. Escolha uma ação abaixo para ajustar o plano de aulas sem perder créditos do pacote.
               </p>
             </div>
@@ -491,7 +491,7 @@ export function StudentLessonPlanTable({
                   <div>
                     <span className="font-bold text-foreground">Aula #{l.lesson_number}</span> —{" "}
                     <span className="font-mono">{l.scheduled_date.split("-").reverse().join("/")}</span>{" "}
-                    <Badge variant="outline" className="text-[10px] font-bold border-amber-400 bg-amber-50 text-amber-900">
+                    <Badge variant="outline" className="text-[0.625rem] font-bold border-amber-400 bg-amber-50 text-amber-900">
                       Coincide com {matched?.type || "Dia sem aula"} {matched?.title ? `(${matched.title})` : ""}
                     </Badge>
                   </div>
@@ -500,7 +500,7 @@ export function StudentLessonPlanTable({
                     <Button
                       size="sm"
                       onClick={() => handleAutoRescheduleLesson(l.lesson_number)}
-                      className="h-7 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer shadow-xs gap-1"
+                      className="h-7 text-[0.6875rem] font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer shadow-xs gap-1"
                     >
                       <CalendarClock className="w-3 h-3" /> Reagendar automaticamente
                     </Button>
@@ -517,7 +517,7 @@ export function StudentLessonPlanTable({
                           );
                         }
                       }}
-                      className="h-7 text-[11px] font-semibold border-border"
+                      className="h-7 text-[0.6875rem] font-semibold border-border"
                     >
                       Escolher nova data
                     </Button>
@@ -530,7 +530,7 @@ export function StudentLessonPlanTable({
                         );
                         toast.info(`Mantida aula #${l.lesson_number} na data original.`);
                       }}
-                      className="h-7 text-[11px] text-muted-foreground hover:text-foreground"
+                      className="h-7 text-[0.6875rem] text-muted-foreground hover:text-foreground"
                     >
                       Manter aula mesmo assim
                     </Button>
@@ -549,7 +549,7 @@ export function StudentLessonPlanTable({
             value={filterStatus}
             onValueChange={(val: any) => setFilterStatus(val)}
           >
-            <SelectTrigger className="w-[170px] h-9 text-xs bg-card border-border">
+            <SelectTrigger className="w-[10.625rem] h-9 text-xs bg-card border-border">
               <div className="flex items-center gap-1.5">
                 <Filter className="w-3.5 h-3.5 text-muted-foreground" />
                 <SelectValue placeholder={t("students.filterByStatus")} />
@@ -569,8 +569,8 @@ export function StudentLessonPlanTable({
 
       {/* 3. SPREADSHEET TABLE CONTAINER */}
       <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-        <div className="overflow-x-auto max-h-[650px] scrollbar-thin">
-          <table className="w-full text-left text-sm border-collapse min-w-[950px]">
+        <div className="overflow-x-auto max-h-[40.625rem] scrollbar-thin">
+          <table className="w-full text-left text-sm border-collapse min-w-[59.375rem]">
             {/* Table Header */}
             <thead className="sticky top-0 z-10 bg-[#163020] text-white text-xs font-bold uppercase tracking-wider shadow-xs border-b border-[#163020]">
               <tr>
@@ -641,7 +641,7 @@ export function StudentLessonPlanTable({
                           className="h-8 text-xs font-mono bg-transparent border-transparent hover:border-border focus:border-primary focus:bg-background transition-all cursor-pointer"
                         />
                         {original && (
-                          <p className="mt-0.5 px-1 text-[10px] text-muted-foreground flex items-center gap-1">
+                          <p className="mt-0.5 px-1 text-[0.625rem] text-muted-foreground flex items-center gap-1">
                             <CalendarClock className="w-3 h-3" />
                             {t("students.rescheduledOriginal")
                               .replace("{date}", formatOriginalDate(original.date))

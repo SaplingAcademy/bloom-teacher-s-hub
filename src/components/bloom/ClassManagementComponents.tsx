@@ -901,7 +901,7 @@ export function ClassDetailsView({
                 {cls.type === "pair" ? (t("classMgmt.pair")) : t("classMgmt.group")}
               </span>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                className={`px-2.5 py-0.5 rounded-full text-[0.625rem] font-bold uppercase ${
                   cls.status === "active"
                     ? "bg-green-100 text-green-800"
                     : cls.status === "paused"
@@ -995,7 +995,7 @@ export function ClassDetailsView({
                 {fmt(t("classMgmt.classMembers2"), cls.members.length)}
               </span>
             </div>
-            <span className="text-[11px] font-medium text-stone-400">
+            <span className="text-[0.6875rem] font-medium text-stone-400">
               {t("classMgmt.clickToViewIndividualProfile")}
             </span>
           </div>
@@ -1040,7 +1040,7 @@ export function ClassDetailsView({
                       <span className="font-extrabold text-stone-900 text-sm font-outfit block group-hover:text-emerald-900 transition-colors">
                         {m.student_name ?? ""}
                       </span>
-                      <span className="text-[11px] text-stone-500 font-semibold block">
+                      <span className="text-[0.6875rem] text-stone-500 font-semibold block">
                         {m.left_at ? `${t("classRemoval.joined")}: ${m.joined_at} · ${t("classRemoval.left")}: ${m.left_at}` : t("classMgmt.viewProfilePrivateNotes")}
                       </span>
                     </div>

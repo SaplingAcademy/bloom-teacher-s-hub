@@ -407,7 +407,7 @@ export function PackageRenewalModal({
               </div>
             </div>
 
-            <Badge variant="outline" className="border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
+            <Badge variant="outline" className="border-emerald-400/40 text-emerald-300 text-[0.625rem] font-bold">
               {fmt(tr("packageRenewal.stepOf"), step)}
             </Badge>
           </div>
@@ -550,7 +550,7 @@ export function PackageRenewalModal({
                         >
                           <div className="space-y-0.5">
                             <span className="text-foreground font-bold text-sm">{pkg.name}</span>
-                            <span className="text-muted-foreground block text-[11px]">
+                            <span className="text-muted-foreground block text-[0.6875rem]">
                               {fmt(tr("packageRenewal.pkgLine"), pkg.lessons, formatOnboardingFrequency(pkg.frequency, lang))}
                             </span>
                           </div>
@@ -591,7 +591,7 @@ export function PackageRenewalModal({
                     required
                   />
                   {hasContractInForce && currentEnd && (
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-[0.625rem] text-muted-foreground">
                       {fmt(tr("packageRenewal.startAfterEndHint"), formatAgreementDate(currentEnd))}
                     </span>
                   )}
@@ -606,7 +606,7 @@ export function PackageRenewalModal({
                       ? { value: e.target.value, customized: true }
                       : { value: "", customized: false })}
                   />
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[0.625rem] text-muted-foreground">
                     {firstDueInput.customized ? tr("packageRenewal.firstDueCustomHint") : tr("packageRenewal.firstDueHint")}
                   </span>
                 </div>
@@ -622,7 +622,7 @@ export function PackageRenewalModal({
                       ? { value: e.target.value, customized: true }
                       : { value: "", customized: false })}
                   />
-                  <span className={`text-[10px] ${customEndDateInvalid ? "text-destructive" : "text-muted-foreground"}`}>
+                  <span className={`text-[0.625rem] ${customEndDateInvalid ? "text-destructive" : "text-muted-foreground"}`}>
                     {customEndDateInvalid
                       ? tr("packageRenewal.errEndBeforeStart")
                       : endDateInput.customized ? tr("packageRenewal.endDateCustomHint") : tr("packageRenewal.endDateHint")}
@@ -918,7 +918,7 @@ export function PackageRenewalModal({
               <Label htmlFor="renewal-transition-date" className="text-xs font-bold">{tr("packageRenewal.transitionDate")}</Label>
               <Input id="renewal-transition-date" type="date" min={todayYmdLocal()} value={transitionDate} onChange={(e) => { setTransitionDate(e.target.value); setTransitionAck(false); }} />
               {transitionDate && transitionDate < todayYmdLocal() && (
-                <p role="alert" className="text-[11px] text-destructive">{tr("packageRenewal.errTransitionPast")}</p>
+                <p role="alert" className="text-[0.6875rem] text-destructive">{tr("packageRenewal.errTransitionPast")}</p>
               )}
             </div>
             {transitionDate && (

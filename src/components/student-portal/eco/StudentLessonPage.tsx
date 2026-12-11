@@ -37,7 +37,7 @@ export function StudentLessonPage({ eventId }: { eventId: string }) {
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {title}
         </h3>
-        <p className="mt-1 whitespace-pre-line text-[15px] text-foreground/90">{text}</p>
+        <p className="mt-1 whitespace-pre-line text-[0.9375rem] text-foreground/90">{text}</p>
       </div>
     ) : null;
   // "próxima" vem do servidor, no fuso do professor (o relógio do aparelho pode estar em outro fuso)

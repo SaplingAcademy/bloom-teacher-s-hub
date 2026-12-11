@@ -390,7 +390,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
     <div className={cn("min-w-0 space-y-1", className)}>
       <Label htmlFor={`receipt-${key}`} className="text-xs font-semibold text-foreground">{label}</Label>
       {control}
-      {errorText(key) ? <p id={`receipt-${key}-error`} className="text-[11px] font-medium text-destructive">{errorText(key)}</p> : hint}
+      {errorText(key) ? <p id={`receipt-${key}-error`} className="text-[0.6875rem] font-medium text-destructive">{errorText(key)}</p> : hint}
     </div>
   );
   const text = (key: ReceiptField, max: number, props: React.ComponentProps<typeof Input> = {}) => (
@@ -460,7 +460,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
       <p
         role="status"
         className={cn(
-          "text-[11px] leading-snug",
+          "text-[0.6875rem] leading-snug",
           financeText.tone === "ok" ? "text-primary" : financeText.tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
         )}
       >
@@ -473,7 +473,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
             autoAmount.current = suggestedAmount;
             setData((d) => ({ ...d, amount: suggestedAmount }));
           }}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-md text-[11px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md text-[0.6875rem] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RotateCcw className="h-3 w-3" aria-hidden="true" />
           {B("financeUse").replace("{amount}", formatBRL(amountSuggestion!.amountCents, lang))}
@@ -505,8 +505,8 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
           />
         ), (studentsError || contractError) ? (
           <>
-            {studentsError && <p role="alert" className="text-[11px] text-destructive">{R("studentsError")}</p>}
-            {contractError && <p role="status" className="text-[11px] text-muted-foreground">{R("contractError")}</p>}
+            {studentsError && <p role="alert" className="text-[0.6875rem] text-destructive">{R("studentsError")}</p>}
+            {contractError && <p role="status" className="text-[0.6875rem] text-muted-foreground">{R("contractError")}</p>}
           </>
         ) : undefined)}
         {field("payerDocument", R("payerDocument"), text("payerDocument", RECEIPT_LIMITS.document, { autoComplete: "off" }))}
@@ -534,10 +534,10 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
             onChange={(e) => set("description", e.target.value)}
             aria-invalid={Boolean(errorText("description"))}
             aria-describedby={errorText("description") ? "receipt-description-error" : undefined}
-            className={cn("min-h-[64px] rounded-xl text-sm", errorText("description") && "border-destructive")}
+            className={cn("min-h-[4rem] rounded-xl text-sm", errorText("description") && "border-destructive")}
           />
         ), (
-          <p className="text-right text-[11px] text-muted-foreground tabular-nums">
+          <p className="text-right text-[0.6875rem] text-muted-foreground tabular-nums">
             {R("counter").replace("{count}", String(data.description.length)).replace("{max}", String(RECEIPT_LIMITS.description))}
           </p>
         ), "sm:col-span-2")}
@@ -558,7 +558,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
         <div className="space-y-3">
           {field("number", B("currentNumber"), (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="w-full max-w-[220px] flex-1">{text("number", RECEIPT_LIMITS.number, { className: cn("h-10 rounded-xl font-semibold tabular-nums", errorText("number") && "border-destructive") })}</div>
+              <div className="w-full max-w-[13.75rem] flex-1">{text("number", RECEIPT_LIMITS.number, { className: cn("h-10 rounded-xl font-semibold tabular-nums", errorText("number") && "border-destructive") })}</div>
               {suggestion && data.number.trim() !== suggestion && (
                 <button
                   type="button"
@@ -577,7 +577,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
                 aria-expanded={sequenceVisible}
                 aria-controls="receipt-sequence"
                 onClick={() => setSequenceOpen((v) => !v)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md text-[11px] font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md text-[0.6875rem] font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", sequenceVisible && "rotate-180")} aria-hidden="true" />
                 {sequenceVisible ? B("sequenceHide") : `${B("sequenceToggle")} · ${B("nextNumber").toLowerCase()}: ${prefs.nextNumber}`}
@@ -592,9 +592,9 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
                   onChange={(e) => changeNextNumber(e.target.value.replace(/[^\d]/g, ""))}
                   aria-invalid={Boolean(brandingErrors.nextNumber)}
                   aria-describedby="receipt-nextNumber-help"
-                  className={cn("h-10 max-w-[160px] rounded-xl bg-card text-sm tabular-nums", brandingErrors.nextNumber && "border-destructive")}
+                  className={cn("h-10 max-w-[10rem] rounded-xl bg-card text-sm tabular-nums", brandingErrors.nextNumber && "border-destructive")}
                 />
-                <p id="receipt-nextNumber-help" className={cn("text-[11px]", brandingErrors.nextNumber ? "text-destructive" : "text-muted-foreground")}>
+                <p id="receipt-nextNumber-help" className={cn("text-[0.6875rem]", brandingErrors.nextNumber ? "text-destructive" : "text-muted-foreground")}>
                   {brandingErrors.nextNumber ? B("invalidNumber") : B("nextNumberHelp")}
                 </p>
               </div>
@@ -655,7 +655,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
           <DialogDescription className="sr-only">{R("subtitle")}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,0.95fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(23.75rem,0.95fr)]">
           {/* Editing column: tabs keep the essentials first and the appearance options out of the way. */}
           <div className={cn("flex min-h-0 flex-col", tab === "preview" && "hidden lg:flex")}>
             <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 sm:px-5">
@@ -699,7 +699,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
                   role="status"
                   data-testid="receipt-prefs-status"
                   className={cn(
-                    "flex min-w-0 items-center gap-1 text-[11px]",
+                    "flex min-w-0 items-center gap-1 text-[0.6875rem]",
                     prefsWarning ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
                   )}
                 >
@@ -742,7 +742,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
                     aria-pressed={fit === mode}
                     onClick={() => setFit(mode)}
                     className={cn(
-                      "inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       fit === mode ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -774,7 +774,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
                     data-testid={`receipt-missing-${key}`}
                     onClick={() => goTo(key)}
                     className={cn(
-                      "inline-flex h-6 cursor-pointer items-center rounded-full border px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "inline-flex h-6 cursor-pointer items-center rounded-full border px-2.5 text-[0.6875rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       showErrors
                         ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15"
                         : "border-border bg-secondary/60 text-foreground hover:border-primary/50 hover:bg-primary/10",
@@ -785,7 +785,7 @@ export function ReceiptGenerator({ open, onOpenChange }: { open: boolean; onOpen
                 ))}
               </div>
             )}
-            <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">{R("notInvoice")}</p>
+            <p className="mt-1 hidden text-[0.6875rem] text-muted-foreground sm:block">{R("notInvoice")}</p>
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
             <Button variant="outline" className="h-10 rounded-xl text-xs font-semibold" onClick={() => onOpenChange(false)}>{R("close")}</Button>

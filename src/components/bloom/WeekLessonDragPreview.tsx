@@ -94,13 +94,13 @@ export function WeekLessonDragPreview({
       >
         <div ref={cloneContainer} className="pointer-events-none" />
         {preview.phase === "pending" && (
-          <div role="presentation" className="mt-1 flex items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1.5 text-[10px] font-medium text-foreground shadow-lg">
+          <div role="presentation" className="mt-1 flex items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1.5 text-[0.625rem] font-medium text-foreground shadow-lg">
             <LoaderCircle className="h-3 w-3 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
             <span>{pendingLabel}</span>
           </div>
         )}
         {preview.phase === "settling" && (
-          <div className="mt-1 flex items-center gap-1.5 rounded-lg border border-primary/25 bg-card px-2 py-1.5 text-[10px] font-medium text-foreground shadow-lg">
+          <div className="mt-1 flex items-center gap-1.5 rounded-lg border border-primary/25 bg-card px-2 py-1.5 text-[0.625rem] font-medium text-foreground shadow-lg">
             <Check className="h-3 w-3 shrink-0 text-primary" />
             <span>{savedLabel}</span>
           </div>

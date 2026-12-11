@@ -121,7 +121,7 @@ export function LeadFiltersBar({ filters, onChange, stages, leads, resultCount, 
   );
   const group = (title: string, children: ReactNode) => (
     <section className="space-y-2.5">
-      <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</h3>
+      <h3 className="text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{title}</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
     </section>
   );
@@ -162,7 +162,7 @@ export function LeadFiltersBar({ filters, onChange, stages, leads, resultCount, 
               <PopoverTrigger asChild>
                 <Button variant="outline" size="sm" className="h-9 gap-1.5" aria-haspopup="dialog">
                   <SlidersHorizontal className="w-3.5 h-3.5" /> {F("filters")}
-                  {active > 0 && <Badge className="h-5 min-w-5 justify-center px-1.5 text-[10px]">{active}</Badge>}
+                  {active > 0 && <Badge className="h-5 min-w-5 justify-center px-1.5 text-[0.625rem]">{active}</Badge>}
                 </Button>
               </PopoverTrigger>
               <PopoverContent
@@ -203,7 +203,7 @@ export function LeadFiltersBar({ filters, onChange, stages, leads, resultCount, 
                         </Select>
                         {tasksError && (
                           <div className="flex items-center gap-1 flex-wrap" role="alert">
-                            <p className="text-[11px] text-destructive m-0">{F("tasksError")}</p>
+                            <p className="text-[0.6875rem] text-destructive m-0">{F("tasksError")}</p>
                             {retryTasksButton}
                           </div>
                         )}
@@ -307,13 +307,13 @@ export function PendingContactBadge({ lead, now }: { lead: Lead; now: Date }) {
   const age = pendingContactAge(lead, now);
   if (!age && lead.contacted_at) return null;
   if (!lead.contacted_at && !age) {
-    return <Badge variant="outline" className="text-[10px] gap-1 border-accent/40 text-accent-foreground"><Clock className="w-3 h-3" />{t("leadPanel.contactPending")}</Badge>;
+    return <Badge variant="outline" className="text-[0.625rem] gap-1 border-accent/40 text-accent-foreground"><Clock className="w-3 h-3" />{t("leadPanel.contactPending")}</Badge>;
   }
   const elapsed = age!.days >= 1
     ? t("leadFilters.daysAgo").replace("{count}", String(age!.days))
     : t("leadFilters.hoursAgo").replace("{count}", String(age!.hours));
   return (
-    <Badge variant="outline" className="text-[10px] gap-1 border-accent/40 bg-accent/10 text-foreground">
+    <Badge variant="outline" className="text-[0.625rem] gap-1 border-accent/40 bg-accent/10 text-foreground">
       <Clock className="w-3 h-3" /> {t("leadPanel.contactPending")} · {elapsed}
     </Badge>
   );

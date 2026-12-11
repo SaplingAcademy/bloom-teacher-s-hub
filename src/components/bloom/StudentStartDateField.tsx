@@ -40,7 +40,7 @@ export function StudentStartDateField({
         <button
           type="button"
           onClick={() => onChange(todayLocalDate())}
-          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 cursor-pointer ${todayClassName}`}
+          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[0.6875rem] font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 cursor-pointer ${todayClassName}`}
         >
           {t("studentStart.today")}
         </button>
@@ -55,7 +55,7 @@ export function StudentStartDateField({
         aria-describedby={hintId}
         className={inputClassName ?? (compact ? "h-9 bg-white text-xs" : undefined)}
       />
-      <p id={hintId} className="text-[11px] text-muted-foreground">{t("studentStart.hint")}</p>
+      <p id={hintId} className="text-[0.6875rem] text-muted-foreground">{t("studentStart.hint")}</p>
     </div>
   );
 }

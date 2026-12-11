@@ -160,7 +160,7 @@ export function ProgressReportDialog({
               </Select>
             )}
             {!needsEvaluations && (
-              <p className="text-[11px] text-muted-foreground">{P("pickHint")}</p>
+              <p className="text-[0.6875rem] text-muted-foreground">{P("pickHint")}</p>
             )}
             {!needsEvaluations && openProfileLink("inline")}
           </div>

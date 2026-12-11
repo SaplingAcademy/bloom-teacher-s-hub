@@ -537,7 +537,7 @@ function ResourcesPage() {
                   description={descriptionOf(template)}
                   icon={isReceipt(template) ? <ReceiptText className="h-4 w-4" /> : <catMeta.icon className="h-4 w-4" />}
                   className={`hover:shadow-md transition-shadow relative min-w-0${soonDim(template.id)}`}
-                  contentClassName="p-5 flex flex-col justify-between min-h-[140px]"
+                  contentClassName="p-5 flex flex-col justify-between min-h-[8.75rem]"
                 >
                   <div className="flex-1">{accessBadge(template.id)}</div>
                   <div className="flex flex-wrap items-center justify-end gap-2 mt-4 pt-4 border-t border-border/40">
@@ -622,9 +622,9 @@ function ResourcesPage() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-display text-sm font-bold sm:text-base">{translate("interactiveGames.shortcut.title")}</span>
-                <span className="block text-xs text-muted-foreground sm:text-[13px]">{translate("interactiveGames.shortcut.description")}</span>
+                <span className="block text-xs text-muted-foreground sm:text-[0.8125rem]">{translate("interactiveGames.shortcut.description")}</span>
               </span>
-              <span className="hidden shrink-0 text-[13px] font-semibold text-primary sm:block">{translate("interactiveGames.shortcut.open")} →</span>
+              <span className="hidden shrink-0 text-[0.8125rem] font-semibold text-primary sm:block">{translate("interactiveGames.shortcut.open")} →</span>
             </Link>
           </div>
 
@@ -691,7 +691,7 @@ function ResourcesPage() {
                 <p className="text-xs text-muted-foreground mb-3 font-medium bg-secondary/80 px-3 py-2 rounded-xl border border-border/50">
                   {previewTemplate.description}
                 </p>
-                <div className="rounded-xl border border-border/80 p-4 bg-muted/15 max-h-[300px] overflow-y-auto font-mono text-[11px] whitespace-pre-wrap leading-relaxed text-foreground select-all">
+                <div className="rounded-xl border border-border/80 p-4 bg-muted/15 max-h-[18.75rem] overflow-y-auto font-mono text-[0.6875rem] whitespace-pre-wrap leading-relaxed text-foreground select-all">
                   {previewTemplate.content}
                 </div>
               </div>
@@ -750,7 +750,7 @@ function ResourcesPage() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1 border-b border-border/60">
                     {t.fillPlaceholders}
                   </h3>
-                  <div className="space-y-3.5 max-h-[350px] overflow-y-auto pr-1">
+                  <div className="space-y-3.5 max-h-[21.875rem] overflow-y-auto pr-1">
                     {builderTemplate.placeholders.map((p) => (
                       <div key={p} className="space-y-1">
                         <Label
@@ -785,7 +785,7 @@ function ResourcesPage() {
                     <Button variant="ghost"
                       disabled={accessBusy}
                       onClick={copyToClipboard}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-primary/10 border border-primary/20 px-2 text-[11px] font-semibold text-primary transition-all hover:bg-primary-soft cursor-pointer"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-primary/10 border border-primary/20 px-2 text-[0.6875rem] font-semibold text-primary transition-all hover:bg-primary-soft cursor-pointer"
                     >
                       <Copy className="h-3 w-3" />
                       {t.copy}
@@ -793,7 +793,7 @@ function ResourcesPage() {
                   </div>
 
                   {/* Generated Document Content Preview */}
-                  <div className="flex-1 rounded-xl border border-border bg-card p-4 font-mono text-xs whitespace-pre-wrap leading-relaxed text-foreground select-all max-h-[350px] overflow-y-auto shadow-inner">
+                  <div className="flex-1 rounded-xl border border-border bg-card p-4 font-mono text-xs whitespace-pre-wrap leading-relaxed text-foreground select-all max-h-[21.875rem] overflow-y-auto shadow-inner">
                     {getRenderedContent()}
                   </div>
                 </div>
@@ -812,7 +812,7 @@ function ResourcesPage() {
                     <span>{t.exportPdf}</span>
                     <Badge
                       variant="outline"
-                      className="text-[9px] py-0 px-1 border-border/80 ml-1 rounded"
+                      className="text-[0.5625rem] py-0 px-1 border-border/80 ml-1 rounded"
                     >
                       {t.soon}
                     </Badge>
@@ -827,7 +827,7 @@ function ResourcesPage() {
                     <span>{t.sendStudent}</span>
                     <Badge
                       variant="outline"
-                      className="text-[9px] py-0 px-1 border-border/80 ml-1 rounded"
+                      className="text-[0.5625rem] py-0 px-1 border-border/80 ml-1 rounded"
                     >
                       {t.soon}
                     </Badge>

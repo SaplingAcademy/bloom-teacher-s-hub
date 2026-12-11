@@ -135,7 +135,7 @@ export function StudentsToolbar<T extends string>({
               {hasActive && (
                 <span
                   data-testid="students-filters-indicator"
-                  className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold tabular-nums text-primary-foreground"
+                  className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] font-bold tabular-nums text-primary-foreground"
                 >
                   {activeFilterCount}
                 </span>

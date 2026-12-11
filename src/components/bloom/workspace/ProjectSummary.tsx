@@ -70,7 +70,7 @@ export function ProjectSummary({ project, progress, creator, members = [], onSha
         <Property icon={<CircleUser className="h-3.5 w-3.5" aria-hidden />} label={t("workspace.project.summary.createdBy")} valueClassName="flex-nowrap">
           {creator.photo
             ? <img src={creator.photo} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" />
-            : <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-lilac-soft text-[10px] font-semibold text-foreground">{initials(name)}</span>}
+            : <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-lilac-soft text-[0.625rem] font-semibold text-foreground">{initials(name)}</span>}
           {/* Owner name in Bloom lilac (same for every teacher; avatars have no per-teacher color). lilac-strong is the
               darker light-theme tone with ≥ 4.5:1 contrast; the dark theme keeps the regular lilac. */}
           <span className="line-clamp-2 min-w-0 break-words font-medium text-lilac-strong [overflow-wrap:anywhere]" title={name} data-testid="project-creator-name">{name}</span>
@@ -80,8 +80,8 @@ export function ProjectSummary({ project, progress, creator, members = [], onSha
               className="flex shrink-0 items-center -space-x-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {shown.map((m) => m.photo
                 ? <img key={m.id} src={m.photo} alt="" title={m.name} className="h-6 w-6 rounded-full object-cover ring-2 ring-card" />
-                : <span key={m.id} aria-hidden title={m.name} className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground ring-2 ring-card">{initials(m.name)}</span>)}
-              {members.length > shown.length && <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-[10px] font-semibold ring-2 ring-card">+{members.length - shown.length}</span>}
+                : <span key={m.id} aria-hidden title={m.name} className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-[0.625rem] font-semibold text-foreground ring-2 ring-card">{initials(m.name)}</span>)}
+              {members.length > shown.length && <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-[0.625rem] font-semibold ring-2 ring-card">+{members.length - shown.length}</span>}
             </button>
           )}
         </Property>

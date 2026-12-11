@@ -58,7 +58,7 @@ export function CommunityBlocks({ filters, counts, active, onOpen, t }: BlocksPr
       )}
 
       {topics.length > 0 && (
-        <div role="list" aria-label={t("communityV1.subjectsLabel")} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div role="list" aria-label={t("communityV1.subjectsLabel")} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
           {topics.map((topic) => (
             <div role="listitem" key={topic}>
               <button type="button" data-community-block={topic} onClick={() => onOpen(topic)}

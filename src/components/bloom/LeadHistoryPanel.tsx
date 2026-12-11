@@ -84,7 +84,7 @@ export function LeadHistoryPanel({ teacherId, leadId, refreshKey, onAddInteracti
                   <span className="font-medium">
                     {e.kind === "manual" ? (TYPE_ICONS[e.type] ? L(`types.${e.type}`) : e.type) : e.kind === "confirmation" ? t("leadStageConfirmation.historyLabel") : L("automatic")}
                   </span>
-                  <Badge variant={e.kind !== "automatic" ? "secondary" : "outline"} className="text-[10px]">
+                  <Badge variant={e.kind !== "automatic" ? "secondary" : "outline"} className="text-[0.625rem]">
                     {e.kind !== "automatic" ? L("manual") : L("automatic")}
                   </Badge>
                   <span className="ml-auto text-muted-foreground">{fmt(e.at)}</span>

@@ -397,7 +397,7 @@ export function LessonNotesModal({
                           ? att.file_name || att.title
                           : getDomainLabel(att.file_url, att.title)}
                       </span>
-                      <span className="text-[10px] text-muted-foreground block truncate">
+                      <span className="text-[0.625rem] text-muted-foreground block truncate">
                         {att.type === "file"
                           ? att.file_size
                             ? `${(att.file_size / (1024 * 1024)).toFixed(2)} MB • PDF`
@@ -412,7 +412,7 @@ export function LessonNotesModal({
                       href={att.file_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background border border-border text-foreground hover:bg-secondary text-[11px] font-semibold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background border border-border text-foreground hover:bg-secondary text-[0.6875rem] font-semibold transition-colors cursor-pointer"
                     >
                       <span>{att.type === "file" ? t("globalUi.view") : t("globalUi.open")}</span>
                       <ExternalLink className="w-3 h-3 text-muted-foreground" />

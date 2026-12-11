@@ -826,7 +826,7 @@ function TodayPage() {
       <PageHeader
         eyebrow={today}
         title={greetingTitle}
-        titleClassName="text-[26px] sm:text-[32px]"
+        titleClassName="text-[1.625rem] sm:text-[2rem]"
         eyebrowClassName="text-accent/65"
         actions={
           <>
@@ -990,7 +990,7 @@ function TodayPage() {
                         className="fixed inset-0 z-30"
                         onClick={() => setIsTagDropdownOpen(false)}
                       />
-                      <div className="absolute left-0 right-0 z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg animate-in fade-in duration-100 min-w-[200px]">
+                      <div className="absolute left-0 right-0 z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg animate-in fade-in duration-100 min-w-[12.5rem]">
                         {/* Search input */}
                         <div className="flex items-center border-b border-border/60 px-2.5 py-1.5">
                           <Search className="h-4 w-4 text-muted-foreground shrink-0 mr-2" />
@@ -1153,7 +1153,7 @@ function TodayPage() {
                 value={formNotes}
                 onChange={(e) => setFormNotes(e.target.value)}
                 placeholder={t.placeholderNotes}
-                className="min-h-[70px] rounded-xl resize-none"
+                className="min-h-[4.375rem] rounded-xl resize-none"
               />
             </div>
 

@@ -304,7 +304,7 @@ function MemoryBoard({
             aria-pressed={shown}
             disabled={matched.has(card.id)}
             className={cn(
-              "flex min-h-[84px] items-center justify-center rounded-2xl border-2 p-2 text-center text-sm font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] sm:min-h-[104px] sm:text-base",
+              "flex min-h-[5.25rem] items-center justify-center rounded-2xl border-2 p-2 text-center text-sm font-semibold transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] sm:min-h-[6.5rem] sm:text-base",
               matched.has(card.id)
                 ? "border-emerald-300 bg-emerald-50 text-emerald-900"
                 : shown
@@ -355,7 +355,7 @@ function MatchingBoard({
   };
   const tile = (active: boolean, isMatched: boolean, wrong: boolean) =>
     cn(
-      "flex min-h-[56px] w-full items-center justify-center rounded-2xl border-2 px-3 py-2 text-center text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] sm:text-base",
+      "flex min-h-[3.5rem] w-full items-center justify-center rounded-2xl border-2 px-3 py-2 text-center text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F] sm:text-base",
       isMatched
         ? "border-emerald-300 bg-emerald-50 text-emerald-900 opacity-70"
         : wrong
@@ -448,7 +448,7 @@ function RoundsBoard({
   };
   const locked = feedback !== null || busy;
   const big =
-    "min-h-[56px] rounded-2xl border-2 px-4 py-3 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]";
+    "min-h-[3.5rem] rounded-2xl border-2 px-4 py-3 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]";
   const verdict = (picked: boolean) =>
     feedback === null || !picked
       ? "border-[#163020]/10 bg-white hover:border-[#2F6B4F]/60"
@@ -492,7 +492,7 @@ function RoundsBoard({
               type="button"
               disabled={locked}
               onClick={() => void submit({ value: v }, v)}
-              className={cn(big, "min-h-[72px] text-lg", verdict(choice === v))}
+              className={cn(big, "min-h-[4.5rem] text-lg", verdict(choice === v))}
             >
               {t(v ? "studentEco.game.true" : "studentEco.game.false")}
             </button>
@@ -513,7 +513,7 @@ function RoundsBoard({
         )}
         <div
           className={cn(
-            "flex min-h-[64px] flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed p-3",
+            "flex min-h-[4rem] flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed p-3",
             feedback === null
               ? "border-[#163020]/20"
               : feedback
@@ -544,7 +544,7 @@ function RoundsBoard({
               type="button"
               disabled={locked || built.includes(i)}
               onClick={() => setBuilt([...built, i])}
-              className="min-h-[48px] min-w-[48px] rounded-xl border-2 border-[#163020]/15 bg-white px-3 font-semibold transition-opacity hover:border-[#2F6B4F] disabled:opacity-30"
+              className="min-h-[3rem] min-w-[3rem] rounded-xl border-2 border-[#163020]/15 bg-white px-3 font-semibold transition-opacity hover:border-[#2F6B4F] disabled:opacity-30"
             >
               {tile}
             </button>

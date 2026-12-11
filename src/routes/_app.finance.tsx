@@ -923,20 +923,20 @@ function FinancePage() {
                           <span className="font-semibold text-sm text-foreground">
                             {inv.targetName}
                           </span>
-                          <Badge variant="outline" className="text-[9px] py-0 px-1.5 font-bold border-stone-200">
+                          <Badge variant="outline" className="text-[0.5625rem] py-0 px-1.5 font-bold border-stone-200">
                             {inv.snapshotPackageName || "Plano"}
                           </Badge>
                           {inv.isInstallment ? (
-                            <Badge variant="outline" className="text-[9px] py-0 px-1.5 font-extrabold text-stone-600 bg-stone-100/90 border-stone-300">
+                            <Badge variant="outline" className="text-[0.5625rem] py-0 px-1.5 font-extrabold text-stone-600 bg-stone-100/90 border-stone-300">
                               {inv.progressLabel}
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="text-[9px] py-0 px-1.5 font-bold text-emerald-700 bg-emerald-50 border-emerald-200">
+                            <Badge variant="outline" className="text-[0.5625rem] py-0 px-1.5 font-bold text-emerald-700 bg-emerald-50 border-emerald-200">
                               Mensalidade
                             </Badge>
                           )}
                           {studentAlert && (
-                            <Badge variant="secondary" className="text-[9px] py-0 px-1.5 font-bold text-amber-700 bg-amber-100 border-amber-300">
+                            <Badge variant="secondary" className="text-[0.5625rem] py-0 px-1.5 font-bold text-amber-700 bg-amber-100 border-amber-300">
                               {studentAlert.daysRemaining <= 0 ? "Pacote Encerrado" : `Renovação em ${studentAlert.daysRemaining}d`}
                             </Badge>
                           )}
@@ -1276,14 +1276,14 @@ function FinancePage() {
                     </p>
                   </div>
 
-                  <div className="mt-4 border-t border-border/40 pt-2 text-[10px] text-muted-foreground font-semibold flex items-center justify-between">
+                  <div className="mt-4 border-t border-border/40 pt-2 text-[0.625rem] text-muted-foreground font-semibold flex items-center justify-between">
                     <span>
                       {pkg.lessons} {t.lessonsCount}
                     </span>
                     <span>
                        {pkg.duration} min
                     </span>
-                    <Badge variant="outline" className="text-[8px] py-0 px-1 font-bold">
+                    <Badge variant="outline" className="text-[0.5rem] py-0 px-1 font-bold">
                       {formatOnboardingPaymentMethod(pkg.method, lang)}
                     </Badge>
                   </div>
@@ -1487,7 +1487,7 @@ function FinancePage() {
                   <p className="text-xs text-muted-foreground mt-0.5">{t.expenseListSubtitle}</p>
                 </div>
                 <div className="text-left sm:text-right shrink-0">
-                  <span className="text-[10px] uppercase font-extrabold tracking-widest text-muted-foreground block">
+                  <span className="text-[0.625rem] uppercase font-extrabold tracking-widest text-muted-foreground block">
                     {tr("auditUi.totalExpenses")}
                   </span>
                   <span className="font-display text-2xl font-extrabold text-foreground">
@@ -1514,26 +1514,26 @@ function FinancePage() {
                             <span className="font-semibold text-sm text-foreground">
                               {exp.description}
                             </span>
-                            <Badge variant="outline" className="text-[8px] py-0 px-1 font-bold">
+                            <Badge variant="outline" className="text-[0.5rem] py-0 px-1 font-bold">
                               {formatCategoryDisplay(exp.category, lang)}
                             </Badge>
                             {isFixed && (
-                              <Badge variant="secondary" className="text-[8px] py-0 px-1.5 font-bold text-amber-700 bg-amber-100 border-amber-300">
+                              <Badge variant="secondary" className="text-[0.5rem] py-0 px-1.5 font-bold text-amber-700 bg-amber-100 border-amber-300">
                                 {t.recurrenceBadgeFixed}
                               </Badge>
                             )}
                             {isPeriod && (
-                              <Badge variant="secondary" className="text-[8px] py-0 px-1.5 font-bold text-blue-700 bg-blue-100 border-blue-300">
+                              <Badge variant="secondary" className="text-[0.5rem] py-0 px-1.5 font-bold text-blue-700 bg-blue-100 border-blue-300">
                                 {t.recurrenceBadgePeriod.replace("{months}", String(exp.recurrenceMonths || 6))}
                               </Badge>
                             )}
                             {!isFixed && !isPeriod && (
-                              <Badge variant="outline" className="text-[8px] py-0 px-1 font-bold text-stone-600 bg-stone-50 border-stone-200">
+                              <Badge variant="outline" className="text-[0.5rem] py-0 px-1 font-bold text-stone-600 bg-stone-50 border-stone-200">
                                 {t.recurrenceBadgeOneTime}
                               </Badge>
                             )}
                           </div>
-                          <p className="text-[10px] text-muted-foreground mt-0.5">
+                          <p className="text-[0.625rem] text-muted-foreground mt-0.5">
                             {exp.date} • {formatMethodDisplay(exp.method, lang)} {exp.notes ? `• ${exp.notes}` : ""}
                             {isPeriod && exp.endDate ? ` • ${tr("auditUi.until")} ${exp.endDate}` : ""}
                           </p>

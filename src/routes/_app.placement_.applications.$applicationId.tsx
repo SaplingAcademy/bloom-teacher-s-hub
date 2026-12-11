@@ -173,12 +173,12 @@ function GuidedApplication({ applicationId }: { applicationId: string }) {
               </div>
 
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("placement.guided.portuguese")}</p>
+                <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">{t("placement.guided.portuguese")}</p>
                 <p lang="pt" data-testid="placement-drill-prompt" className="mt-1 break-words font-display text-2xl font-bold leading-snug sm:text-3xl">{String(current.item.prompt?.text ?? "")}</p>
               </div>
 
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("placement.guided.reference")}</p>
+                <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">{t("placement.guided.reference")}</p>
                 <p lang="en" data-testid="placement-drill-reference" className="mt-1 whitespace-pre-wrap break-words text-xl leading-relaxed sm:text-2xl">
                   {tokens.map((tok) => tok.word ? (
                     <button key={tok.index} type="button" data-token={tok.index} aria-pressed={selected.has(tok.index)}
@@ -268,12 +268,12 @@ function GuidedApplication({ applicationId }: { applicationId: string }) {
                 <button type="button" data-choose-item={item.id} onClick={() => { setManual(item); setChooserOpen(false); }}
                   className={cn("flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-primary/40",
                     current?.item.id === item.id ? "border-primary/50 bg-primary/[0.04]" : "border-border")}>
-                  <Badge variant="outline" className="mt-0.5 h-5 shrink-0 px-1.5 text-[10px] font-bold">{item.level}</Badge>
+                  <Badge variant="outline" className="mt-0.5 h-5 shrink-0 px-1.5 text-[0.625rem] font-bold">{item.level}</Badge>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-medium">{String(item.prompt?.text ?? "")}</span>
                     <span lang="en" className="block break-words text-xs text-muted-foreground">{String(item.answer_key?.reference ?? "")}</span>
                   </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                  <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
                     {t(`placement.skills.${item.skill}`)}{suggestion?.item.id === item.id ? ` · ${t("placement.guided.suggested")}` : ""}
                   </span>
                 </button>
@@ -317,18 +317,18 @@ function GuidedHistory({ responses, expanded }: { responses: readonly Applicatio
                     : <span key={i}>{seg.text}</span>)}
                 </p>
                 {r.errors.some((e) => e.produced_text) && (
-                  <p className="flex flex-wrap gap-1.5 text-[11px]" data-testid="placement-history-substitutions">
+                  <p className="flex flex-wrap gap-1.5 text-[0.6875rem]" data-testid="placement-history-substitutions">
                     {r.errors.filter((e) => e.produced_text).map((e) => (
                       <span key={e.id} className="rounded bg-muted px-1.5 py-0.5"><span className="text-destructive line-through">{e.expected_text}</span> → <span className="font-semibold">{e.produced_text}</span></span>
                     ))}
                   </p>
                 )}
                 {(r.spoken_text || r.teacher_note) && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[0.6875rem] text-muted-foreground">
                     {r.spoken_text && <span>“{r.spoken_text}” </span>}{r.teacher_note && <span>· {r.teacher_note}</span>}
                   </p>
                 )}
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                <p className="text-[0.625rem] uppercase tracking-wide text-muted-foreground">
                   {t(`placement.skills.${r.skill}`)} · {r.level} · {t(r.selection_source === "suggested" ? "placement.guided.suggested" : "placement.guided.manualChoice")}
                 </p>
               </div>

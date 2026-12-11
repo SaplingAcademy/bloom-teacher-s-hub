@@ -74,7 +74,7 @@ export function PremiumCardLock({
   const textClass = tone === "dark" ? "text-sidebar-foreground" : "text-muted-foreground";
 
   return (
-    <div className="relative mt-6 min-h-[240px] flex-1 overflow-hidden rounded-xl">
+    <div className="relative mt-6 min-h-[15rem] flex-1 overflow-hidden rounded-xl">
       {/* Neutral placeholder shapes — never real or invented values. */}
       <div
         aria-hidden="true"

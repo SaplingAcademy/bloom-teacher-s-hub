@@ -164,8 +164,8 @@ export function AttentionQueueWidget({
                       variant="outline"
                       className={
                         item.urgency === "high"
-                          ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 text-[10px]"
-                          : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px]"
+                          ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 text-[0.625rem]"
+                          : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[0.625rem]"
                       }
                     >
                       {item.urgency === "high" ? t("globalUi.urgent") : t("globalUi.pending")}

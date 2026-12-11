@@ -31,10 +31,10 @@ const SECTIONS = [
 const MENU = [{ id: "desafios", key: "problem" }, ...SECTIONS] as const;
 
 
-const container = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
+const container = "mx-auto w-full max-w-[75rem] px-5 sm:px-8 min-[2400px]:max-w-[82rem]";
 const btnPrimary =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 text-[15px] font-semibold text-primary-foreground shadow-[0_8px_20px_-10px_oklch(0.5_0.09_150/0.7)] transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
-const eyebrowCls = "text-[13px] font-semibold uppercase tracking-[0.16em] text-accent";
+  "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 text-[0.9375rem] font-semibold text-primary-foreground shadow-[0_8px_20px_-10px_oklch(0.5_0.09_150/0.7)] transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+const eyebrowCls = "text-[0.8125rem] font-semibold uppercase tracking-[0.16em] text-accent";
 const h2Cls = "font-display text-[2.15rem] font-bold leading-[1.06] tracking-[-0.025em] text-foreground sm:text-5xl";
 
 function Reveal({ children, className, delay = 0, as: Tag = "div" }: { children: ReactNode; className?: string; delay?: number; as?: "div" | "li" | "section" }) {
@@ -165,7 +165,7 @@ function Header() {
       )}
       data-on-dark={onDark || undefined}
     >
-      <div className={cn(container, "flex h-16 items-center justify-between gap-6 lg:h-[72px]")}>
+      <div className={cn(container, "flex h-16 items-center justify-between gap-6 lg:h-[4.5rem]")}>
         <a href="#topo" aria-label={t("landing.nav.home")} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Wordmark light={onDark} />
         </a>
@@ -173,7 +173,7 @@ function Header() {
           <ul className="flex items-center gap-8">
             {MENU.map((s) => (
               <li key={s.id}>
-                <a href={`#${s.id}`} className={cn("text-[15px] font-medium transition-colors focus-visible:outline-none", onDark ? "text-[rgb(238_242_228/0.72)] hover:text-[#eef2e4] focus-visible:text-[#eef2e4]" : "text-foreground/70 hover:text-foreground focus-visible:text-foreground")}>
+                <a href={`#${s.id}`} className={cn("text-[0.9375rem] font-medium transition-colors focus-visible:outline-none", onDark ? "text-[rgb(238_242_228/0.72)] hover:text-[#eef2e4] focus-visible:text-[#eef2e4]" : "text-foreground/70 hover:text-foreground focus-visible:text-foreground")}>
                   {t(`landing.nav.${s.key}`)}
                 </a>
               </li>
@@ -181,7 +181,7 @@ function Header() {
           </ul>
         </nav>
         <div className="hidden items-center gap-2 lg:flex">
-          <Link to="/auth" search={{ mode: "login" }} className={cn("inline-flex h-10 items-center rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", onDark ? "text-[#eef2e4] hover:bg-white/10" : "text-foreground hover:bg-secondary")}>
+          <Link to="/auth" search={{ mode: "login" }} className={cn("inline-flex h-10 items-center rounded-full px-4 text-[0.9375rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", onDark ? "text-[#eef2e4] hover:bg-white/10" : "text-foreground hover:bg-secondary")}>
             {t("landing.nav.signIn")}
           </Link>
           <a href="#planos" className={onDark ? "inline-flex h-10 items-center justify-center rounded-full bg-[#f4f7ea] px-5 text-sm font-semibold text-[#2f4114] shadow-[0_12px_26px_-14px_rgb(0_0_0/0.6)] transition-transform duration-200 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9dd6a]" : cn(btnPrimary, "h-10 px-5 text-sm")}>
@@ -220,7 +220,7 @@ function Header() {
               <SheetClose asChild>
                 <a href="#planos" className={cn(btnPrimary, "w-full")}>{t("landing.nav.start")}</a>
               </SheetClose>
-              <Link to="/auth" search={{ mode: "login" }} className="inline-flex h-12 items-center justify-center rounded-full border border-border text-[15px] font-semibold text-foreground hover:bg-secondary">
+              <Link to="/auth" search={{ mode: "login" }} className="inline-flex h-12 items-center justify-center rounded-full border border-border text-[0.9375rem] font-semibold text-foreground hover:bg-secondary">
                 {t("landing.nav.signIn")}
               </Link>
             </div>
@@ -261,7 +261,7 @@ function Benefits() {
             <Reveal key={i} delay={(i % 2) * 100} className={cn(i % 2 === 1 && "sm:translate-y-16")}>
               <div className="border-t-2 border-primary pt-7">
                 <p className="font-display text-[1.7rem] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:text-[2rem]">{t(`landing.benefits.items.${i}.title`)}</p>
-                <p className="mt-4 max-w-md text-[17px] leading-relaxed text-foreground/65">{t(`landing.benefits.items.${i}.text`)}</p>
+                <p className="mt-4 max-w-md text-[1.0625rem] leading-relaxed text-foreground/65">{t(`landing.benefits.items.${i}.text`)}</p>
               </div>
             </Reveal>
           ))}
@@ -313,7 +313,7 @@ function Faq() {
                   {t(`landing.faq.items.${i}.q`)}
                   <Plus className="h-5 w-5 shrink-0 text-primary transition-transform duration-300 group-open:rotate-45" aria-hidden="true" />
                 </summary>
-                <p className="-mt-1 pb-6 pr-10 text-[17px] leading-relaxed text-foreground/70">{t(`landing.faq.items.${i}.a`)}</p>
+                <p className="-mt-1 pb-6 pr-10 text-[1.0625rem] leading-relaxed text-foreground/70">{t(`landing.faq.items.${i}.a`)}</p>
               </details>
             ))}
           </div>
@@ -334,8 +334,8 @@ export function Footer() {
       <div className={cn(container, "grid gap-12 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]")}>
         <div className="max-w-sm">
           <Wordmark />
-          <p className="mt-4 text-[15px] leading-relaxed text-foreground/65">{t("landing.footer.description")}</p>
-          <p className="mt-4 text-[15px] leading-relaxed text-foreground/65">
+          <p className="mt-4 text-[0.9375rem] leading-relaxed text-foreground/65">{t("landing.footer.description")}</p>
+          <p className="mt-4 text-[0.9375rem] leading-relaxed text-foreground/65">
             {t("landing.footer.contact")}:{" "}
             <a
               href="https://wa.me/5543984161384"
@@ -351,15 +351,15 @@ export function Footer() {
           <p className="text-sm font-semibold text-foreground">{t("landing.footer.product")}</p>
           <ul className="mt-4 space-y-3">
             {SECTIONS.map((s) => (
-              <li key={s.id}><a href={`#${s.id}`} className="text-[15px] text-foreground/65 transition-colors hover:text-foreground">{t(`landing.nav.${s.key}`)}</a></li>
+              <li key={s.id}><a href={`#${s.id}`} className="text-[0.9375rem] text-foreground/65 transition-colors hover:text-foreground">{t(`landing.nav.${s.key}`)}</a></li>
             ))}
           </ul>
         </div>
         <div>
           <p className="text-sm font-semibold text-foreground">{t("landing.footer.account")}</p>
           <ul className="mt-4 space-y-3">
-            <li><Link to="/auth" search={{ mode: "login" }} className="text-[15px] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.signIn")}</Link></li>
-            <li><Link to="/auth" search={{ mode: "signup" }} className="text-[15px] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.createAccount")}</Link></li>
+            <li><Link to="/auth" search={{ mode: "login" }} className="text-[0.9375rem] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.signIn")}</Link></li>
+            <li><Link to="/auth" search={{ mode: "signup" }} className="text-[0.9375rem] text-foreground/65 transition-colors hover:text-foreground">{t("landing.footer.createAccount")}</Link></li>
           </ul>
         </div>
       </div>

@@ -78,7 +78,7 @@ function PlanDocumentSheet({ doc }: { doc: LessonPlanDocument }) {
   return (
     <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="overflow-x-auto max-h-[55vh] scrollbar-thin">
-        <table className="w-full text-left text-sm border-collapse min-w-[900px]">
+        <table className="w-full text-left text-sm border-collapse min-w-[56.25rem]">
           <thead className="sticky top-0 z-10 bg-[#163020] text-white text-xs font-bold uppercase tracking-wider border-b border-[#163020]">
             <tr>
               <th className="py-3 px-3 w-12 text-center border-r border-white/10">#</th>
@@ -136,7 +136,7 @@ function PlanDocumentSheet({ doc }: { doc: LessonPlanDocument }) {
                     <td className="py-2 px-4 border-r border-border/40">
                       <Badge
                         variant="outline"
-                        className={`text-[10px] font-semibold ${attendanceClass(l.attendance_status)}`}
+                        className={`text-[0.625rem] font-semibold ${attendanceClass(l.attendance_status)}`}
                       >
                         {formatStatus(l.attendance_status) || attendanceLabel[l.attendance_status || ""] || "—"}
                       </Badge>
@@ -148,7 +148,7 @@ function PlanDocumentSheet({ doc }: { doc: LessonPlanDocument }) {
                           {atts.map((a, i) => (
                             <span
                               key={a.id || i}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-border bg-muted/40 text-[11px]"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-border bg-muted/40 text-[0.6875rem]"
                             >
                               <Paperclip className="w-3 h-3" />
                               {a.title || a.file_name || t("globalUi.attachment")}
@@ -228,13 +228,13 @@ export function StudentLessonPlanHistoryModal({
                 <ArrowLeft className="w-3.5 h-3.5" />
                 {t("globalUi.backToHistory")}
               </Button>
-              <Badge variant="outline" className="text-[11px] font-semibold">
+              <Badge variant="outline" className="text-[0.6875rem] font-semibold">
                 {fmt(openDoc.lesson_count === 1 ? t("globalUi.lessonCount") : t("globalUi.lessonsCount"), openDoc.lesson_count)}
               </Badge>
-              <Badge variant="outline" className="text-[11px] font-semibold">
+              <Badge variant="outline" className="text-[0.6875rem] font-semibold">
                 {formatDate(openDoc.period_start)} – {formatDate(openDoc.period_end)}
               </Badge>
-              <Badge className="bg-primary/10 text-primary border-primary/20 text-[11px] font-semibold">
+              <Badge className="bg-primary/10 text-primary border-primary/20 text-[0.6875rem] font-semibold">
                 {t("globalUi.completed")}
               </Badge>
             </div>
@@ -265,11 +265,11 @@ export function StudentLessonPlanHistoryModal({
                     <span className="font-semibold text-sm text-foreground truncate">
                       {doc.title}
                     </span>
-                    <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px] font-bold">
+                    <Badge className="bg-primary/10 text-primary border-primary/20 text-[0.625rem] font-bold">
                       {t("globalUi.completed")}
                     </Badge>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.6875rem] text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       <CalendarDays className="w-3 h-3" />
                       {t("globalUi.period")}: {formatDate(doc.period_start)} – {formatDate(doc.period_end)}

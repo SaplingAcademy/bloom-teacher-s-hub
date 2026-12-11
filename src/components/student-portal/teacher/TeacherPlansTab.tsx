@@ -652,7 +652,7 @@ function LinkPicker({
         aria-label={t("studentEco.teacher.plans.linkItem")}
         value={itemId}
         onChange={(e) => setItemId(e.target.value)}
-        className="h-9 min-w-[180px] flex-1 rounded-md border bg-background px-2 text-sm"
+        className="h-9 min-w-[11.25rem] flex-1 rounded-md border bg-background px-2 text-sm"
       >
         <option value="">
           {options.length

@@ -155,12 +155,12 @@ export function InactivateStudentModal({
         <div className="p-3 rounded-xl bg-muted/40 border border-border/60 space-y-1 text-xs">
           <div className="flex items-center justify-between font-semibold text-foreground">
             <span>{studentName}</span>
-            <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30">
+            <Badge variant="outline" className="text-[0.625rem] bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30">
               {t("students.willLeaveActiveList")}
             </Badge>
           </div>
           {packageName && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[0.6875rem] text-muted-foreground">
               {t("students.currentPackageLabel").replace("{name}", packageName)}
             </p>
           )}
@@ -172,7 +172,7 @@ export function InactivateStudentModal({
             <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
             <div>
               <p className="font-bold">{t("students.classWarningTitle")}</p>
-              <p className="text-[11px] text-amber-800 dark:text-amber-300">
+              <p className="text-[0.6875rem] text-amber-800 dark:text-amber-300">
                 {t("students.classWarningDesc").replace("{count}", String(activeClassCount))}
               </p>
             </div>
@@ -228,7 +228,7 @@ export function InactivateStudentModal({
                 <label htmlFor="stop-billing" className="text-xs font-medium text-foreground cursor-pointer">
                   {t("students.stopBillingLabel")}
                 </label>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[0.6875rem] text-muted-foreground">
                   {t("students.stopBillingDesc")}
                 </p>
               </div>
@@ -245,7 +245,7 @@ export function InactivateStudentModal({
                 <label htmlFor="cancel-future-events" className="text-xs font-medium text-foreground cursor-pointer">
                   {t("students.cancelEventsLabel")}
                 </label>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[0.6875rem] text-muted-foreground">
                   {t("students.cancelEventsDesc")}
                 </p>
               </div>

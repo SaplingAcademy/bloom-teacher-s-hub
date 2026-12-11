@@ -51,7 +51,7 @@ export function CommunityFilterBar({ value, onChange, helpCount, t, filters = CO
             {f === "saved" && <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />}
             {label(f)}
             {f === "help" && helpCount > 0 && (
-              <span className={`rounded-full px-1.5 text-[10px] font-bold tabular-nums ${active ? "bg-primary-foreground/20" : "bg-accent text-accent-foreground"}`}>
+              <span className={`rounded-full px-1.5 text-[0.625rem] font-bold tabular-nums ${active ? "bg-primary-foreground/20" : "bg-accent text-accent-foreground"}`}>
                 {helpCount}
               </span>
             )}

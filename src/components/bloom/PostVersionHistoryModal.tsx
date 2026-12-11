@@ -113,7 +113,7 @@ export function PostVersionHistoryModal({
               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 {t("globalUi.revisions")} ({versions.length})
               </h4>
-              <div className="space-y-1.5 max-h-[350px] overflow-y-auto">
+              <div className="space-y-1.5 max-h-[21.875rem] overflow-y-auto">
                 {versions.map((ver) => (
                   <button
                     key={ver.id}
@@ -126,11 +126,11 @@ export function PostVersionHistoryModal({
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-primary">{t("globalUi.version")} #{ver.version_number}</span>
-                      <Badge variant="outline" className="text-[9px] capitalize py-0">
+                      <Badge variant="outline" className="text-[0.5625rem] capitalize py-0">
                         {ver.change_type}
                       </Badge>
                     </div>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[0.625rem] text-muted-foreground">
                       {new Date(ver.created_at).toLocaleString(lang === "pt" ? "pt-BR" : "en-US", {
                         day: "2-digit",
                         month: "2-digit",
@@ -139,7 +139,7 @@ export function PostVersionHistoryModal({
                       })}
                     </p>
                     {ver.edit_reason && (
-                      <p className="text-[10px] italic text-muted-foreground truncate">
+                      <p className="text-[0.625rem] italic text-muted-foreground truncate">
                         "{ver.edit_reason}"
                       </p>
                     )}
@@ -157,7 +157,7 @@ export function PostVersionHistoryModal({
                       <span className="font-bold text-card-foreground">
                         {t("globalUi.versionSnapshot")} #{selectedVersion.version_number}
                       </span>
-                      <span className="text-muted-foreground block text-[11px]">
+                      <span className="text-muted-foreground block text-[0.6875rem]">
                         {t("globalUi.editedBy")} {selectedVersion.created_by_name} {t("globalUi.onDate")}{" "}
                         {new Date(selectedVersion.created_at).toLocaleString(lang === "pt" ? "pt-BR" : "en-US")}
                       </span>
@@ -185,12 +185,12 @@ export function PostVersionHistoryModal({
 
                   <div className="space-y-2">
                     <div>
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase">{t("globalUi.title")}</span>
+                      <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase">{t("globalUi.title")}</span>
                       <h4 className="font-bold text-sm text-card-foreground">{selectedVersion.title_snapshot}</h4>
                     </div>
 
                     <div>
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase">{t("globalUi.snapshotContent")}</span>
+                      <span className="text-[0.625rem] font-semibold text-muted-foreground uppercase">{t("globalUi.snapshotContent")}</span>
                       <p className="text-xs text-muted-foreground whitespace-pre-line leading-relaxed bg-card p-3 rounded-lg border border-border">
                         {selectedVersion.content_snapshot}
                       </p>

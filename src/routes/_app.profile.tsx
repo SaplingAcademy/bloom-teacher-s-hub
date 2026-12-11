@@ -517,13 +517,13 @@ function ProfilePage() {
               </p>
 
               <div className="space-y-2 pt-2 border-t border-border/50">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block mb-1">
+                <span className="text-[0.625rem] uppercase font-bold text-muted-foreground tracking-wider block mb-1">
                   {t.languagesTaught}
                 </span>
                 {profile.languagesTaught.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
                     {profile.languagesTaught.map((l, idx) => (
-                      <Badge key={idx} variant="secondary" className="text-[10px] py-0 px-2 font-bold bg-secondary/80">
+                      <Badge key={idx} variant="secondary" className="text-[0.625rem] py-0 px-2 font-bold bg-secondary/80">
                         {l}
                       </Badge>
                     ))}
@@ -534,13 +534,13 @@ function ProfilePage() {
               </div>
 
               <div className="space-y-2 pt-2 border-t border-border/50">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block mb-1">
+                <span className="text-[0.625rem] uppercase font-bold text-muted-foreground tracking-wider block mb-1">
                   {t.expertiseAreas}
                 </span>
                 {profile.expertiseAreas.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
                     {profile.expertiseAreas.map((area, idx) => (
-                      <Badge key={idx} variant="secondary" className="text-[10px] py-0 px-2 font-bold bg-secondary/80">
+                      <Badge key={idx} variant="secondary" className="text-[0.625rem] py-0 px-2 font-bold bg-secondary/80">
                         {area}
                       </Badge>
                     ))}
@@ -669,7 +669,7 @@ function ProfilePage() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs font-semibold">
               <thead>
-                <tr className="border-b border-border/80 text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                <tr className="border-b border-border/80 text-muted-foreground text-[0.625rem] uppercase font-bold tracking-wider">
                   <th className="pb-3 pl-2">{tr("auditUi.publicationTitle")}</th>
                   <th className="pb-3 text-center">{tr("auditUi.waterings")}</th>
                   <th className="pb-3 text-right pr-2">{tr("auditUi.actions")}</th>
@@ -687,7 +687,7 @@ function ProfilePage() {
                           {post.title}
                         </p>
                       </div>
-                      <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">
+                      <p className="text-[0.625rem] text-muted-foreground mt-0.5 font-medium">
                         {formatDate(post.created_at)}
                       </p>
                     </td>
@@ -859,7 +859,7 @@ function ProfilePage() {
                     <Badge
                       key={area}
                       variant="secondary"
-                      className="text-[10px] py-0.5 px-2 font-bold bg-secondary/80 gap-1"
+                      className="text-[0.625rem] py-0.5 px-2 font-bold bg-secondary/80 gap-1"
                     >
                       {area}
                       <button
@@ -1026,7 +1026,7 @@ function ProfilePage() {
                 </DialogTitle>
                 <Badge
                   variant="secondary"
-                  className="text-[10px] shrink-0 font-bold bg-secondary/80"
+                  className="text-[0.625rem] shrink-0 font-bold bg-secondary/80"
                 >
                   {(viewingPost.tags || []).join(", ")}
                 </Badge>
@@ -1034,11 +1034,11 @@ function ProfilePage() {
 
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <div className="h-6 w-6 rounded-full bg-gradient-lilac flex items-center justify-center font-display text-[9px] font-extrabold text-lilac-foreground">
+                  <div className="h-6 w-6 rounded-full bg-gradient-lilac flex items-center justify-center font-display text-[0.5625rem] font-extrabold text-lilac-foreground">
                     {(profile.name || "?").substring(0, 2).toUpperCase()}
                   </div>
                   <span className="text-xs font-bold text-foreground">{profile.name}</span>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[0.625rem] text-muted-foreground">
                     • {formatDate(viewingPost.created_at)}
                   </span>
                 </div>

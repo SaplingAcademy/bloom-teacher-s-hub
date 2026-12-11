@@ -48,7 +48,7 @@ export function StudentColorField({
   return (
     <div data-testid="student-color-autosave">
       <ColorSelector value={color} onChange={choose} label={label} />
-      <div aria-live="polite" className="mt-1.5 min-h-[18px] text-[11px]">
+      <div aria-live="polite" className="mt-1.5 min-h-[1.125rem] text-[0.6875rem]">
         {status === "saving" && (
           <span data-testid="student-color-saving" className="inline-flex items-center gap-1 text-muted-foreground">
             <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> {savingLabel}

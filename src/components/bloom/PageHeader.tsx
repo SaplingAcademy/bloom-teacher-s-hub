@@ -30,13 +30,13 @@ export function PageHeader({ title, description, actions, eyebrow, className, ti
         )}
         {titleAddon ? (
           <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className={cn("truncate font-display text-2xl font-bold text-foreground sm:text-[28px]", titleClassName)}>
+            <h1 className={cn("truncate font-display text-2xl font-bold text-foreground sm:text-[1.75rem]", titleClassName)}>
               {title}
             </h1>
             {titleAddon}
           </div>
         ) : (
-          <h1 className={cn("truncate font-display text-2xl font-bold text-foreground sm:text-[28px]", titleClassName)}>
+          <h1 className={cn("truncate font-display text-2xl font-bold text-foreground sm:text-[1.75rem]", titleClassName)}>
             {title}
           </h1>
         )}

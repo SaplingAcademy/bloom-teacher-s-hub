@@ -2257,7 +2257,7 @@ function StudentsPage() {
                   </h2>
                   <Badge
                     variant="outline"
-                    className={`text-[10px] uppercase font-semibold py-0.5 px-2 tracking-wide ${getStatusStyles(
+                    className={`text-[0.625rem] uppercase font-semibold py-0.5 px-2 tracking-wide ${getStatusStyles(
                       selectedStudent.status,
                     )}`}
                   >
@@ -2271,7 +2271,7 @@ function StudentsPage() {
                     )}
                   </Badge>
                   {selectedStudent.type === "Group" && (
-                    <Badge className="bg-lilac text-lilac-foreground text-[10px] uppercase font-bold px-2 py-0">
+                    <Badge className="bg-lilac text-lilac-foreground text-[0.625rem] uppercase font-bold px-2 py-0">
                       {t.groupBadge}
                     </Badge>
                   )}
@@ -2501,7 +2501,7 @@ function StudentsPage() {
                     {tr("auditUi.packageAgreementsHistory")}
                   </h4>
                   <div data-testid="student-remaining-balance" className="shrink-0 text-right leading-tight">
-                    <span className="block text-[11px] font-semibold text-muted-foreground">{tr("auditUi.remainingBalance")}</span>
+                    <span className="block text-[0.6875rem] font-semibold text-muted-foreground">{tr("auditUi.remainingBalance")}</span>
                     <span className="text-base font-bold tabular-nums text-foreground">
                       {financialSummary?.remainingBalanceFormatted || "R$ 0,00"}
                     </span>
@@ -2513,11 +2513,11 @@ function StudentsPage() {
                     <div key={sp.id} data-agreement-current={sp.isCurrent || undefined} className="space-y-3 py-4 text-xs last:pb-0">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <span className="text-[11px] font-extrabold text-muted-foreground uppercase tracking-wider block">
+                          <span className="text-[0.6875rem] font-extrabold text-muted-foreground uppercase tracking-wider block">
                             {sp.isCurrent ? tr("auditUi.currentPackage") : tr("auditUi.previousPackage")}
                           </span>
                           <strong className="text-sm font-bold text-foreground">{sp.packageName}</strong>
-                          <span className="text-muted-foreground block text-[11px]">
+                          <span className="text-muted-foreground block text-[0.6875rem]">
                             {tr("auditUi.term")}: {sp.startedAt ? sp.startedAt.split("-").reverse().join("/") : "—"} – {sp.endedAt ? sp.endedAt.split("-").reverse().join("/") : tr("auditUi.active")}
                           </span>
                         </div>
@@ -2535,7 +2535,7 @@ function StudentsPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 text-[11px]">
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 text-[0.6875rem]">
                         <div>
                           <span className="text-muted-foreground block">{tr("auditUi.agreementTotalValue")}</span>
                           <strong>{sp.totalAmountFormatted}</strong>
@@ -2578,23 +2578,23 @@ function StudentsPage() {
                             <strong className="text-foreground text-sm">
                               {pay.paymentDate.split("-").reverse().join("/")}
                             </strong>
-                            <Badge variant="outline" className="text-[10px] font-bold">
+                            <Badge variant="outline" className="text-[0.625rem] font-bold">
                               {pay.packageName}
                             </Badge>
                             {pay.installmentLabel && (
-                              <Badge variant="secondary" className="text-[10px] font-bold">
+                              <Badge variant="secondary" className="text-[0.625rem] font-bold">
                                 {pay.installmentLabel}
                               </Badge>
                             )}
                           </div>
-                          <p className="text-muted-foreground text-[11px]">
+                          <p className="text-muted-foreground text-[0.6875rem]">
                             {tr("auditUi.reference")}: <strong>{pay.invoiceReference}</strong> • {tr("auditUi.agreementPaymentMethod")}: <strong>{formatStatus(pay.paymentMethod)}</strong> • {tr("auditUi.period")}: {pay.billingPeriod}
                           </p>
                         </div>
 
                         <div className="flex items-center gap-3">
                           <span className="font-extrabold text-sm text-foreground">{pay.amountFormatted}</span>
-                          <Badge className="bg-emerald-600 text-white font-bold text-[10px]">{formatStatus(pay.status)}</Badge>
+                          <Badge className="bg-emerald-600 text-white font-bold text-[0.625rem]">{formatStatus(pay.status)}</Badge>
                         </div>
                       </div>
                     ))}
@@ -2620,17 +2620,17 @@ function StudentsPage() {
                         <div className="absolute -left-6 top-1 w-3 h-3 rounded-full border-2 border-emerald-600 bg-background group-hover:bg-emerald-600 transition-colors" />
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-bold text-muted-foreground">
+                            <span className="text-[0.6875rem] font-bold text-muted-foreground">
                               {evt.date.split("-").reverse().join("/")}
                             </span>
                             <span className="font-bold text-foreground">{evt.title}</span>
                             {evt.badgeText && (
-                              <Badge variant={evt.badgeVariant || "outline"} className="text-[9px] font-bold">
+                              <Badge variant={evt.badgeVariant || "outline"} className="text-[0.5625rem] font-bold">
                                 {evt.badgeText}
                               </Badge>
                             )}
                           </div>
-                          <p className="text-muted-foreground text-[11px]">{evt.description}</p>
+                          <p className="text-muted-foreground text-[0.6875rem]">{evt.description}</p>
                         </div>
                       </div>
                     ))}
@@ -2865,7 +2865,7 @@ function StudentsPage() {
                   </button>
                 </div>
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
                   {filteredClasses.map((cls) => (
                     <ClassCard
                       key={cls.id}
@@ -2893,7 +2893,7 @@ function StudentsPage() {
               {t.emptyList}
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 min-[1800px]:grid-cols-4">
               {filteredStudents.map((student) => {
                 const colorMeta = getBrandColorMeta(student.color_key);
                 return (
@@ -2920,7 +2920,7 @@ function StudentsPage() {
                         </h3>
                         <Badge
                           variant="outline"
-                          className={`text-[10px] uppercase font-semibold py-0.5 px-2 tracking-wide shrink-0 ${
+                          className={`text-[0.625rem] uppercase font-semibold py-0.5 px-2 tracking-wide shrink-0 ${
                             student.status?.toLowerCase() === "inactive"
                               ? "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30 font-bold"
                               : getStatusStyles(student.status)
@@ -2944,7 +2944,7 @@ function StudentsPage() {
                       </p>
 
                       {student.status?.toLowerCase() === "inactive" && (student.inactivationDate || student.inactivationReason) && (
-                        <p className="mt-2 text-[11px] font-medium text-amber-800/80 dark:text-amber-300/80 bg-amber-500/10 p-1.5 rounded-lg">
+                        <p className="mt-2 text-[0.6875rem] font-medium text-amber-800/80 dark:text-amber-300/80 bg-amber-500/10 p-1.5 rounded-lg">
                           {student.inactivationDate ? `Inativado em ${student.inactivationDate.split("-").reverse().join("/")}` : "Inativo"}
                           {student.inactivationReason ? ` • ${student.inactivationReason}` : ""}
                         </p>
@@ -2959,7 +2959,7 @@ function StudentsPage() {
 
                       {/* Group Badge */}
                       {student.type === "Group" && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-lilac-soft px-2 py-0.5 text-[10px] font-bold text-lilac">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-lilac-soft px-2 py-0.5 text-[0.625rem] font-bold text-lilac">
                           {student.groupSize} {t.studentsCount}
                         </span>
                       )}
@@ -3096,7 +3096,7 @@ function StudentsPage() {
                       </SelectContent>
                     </Select>
                     {!hasConfiguredLanguages && !languagesLoading && (
-                      <p className="text-[11px] text-amber-700 font-medium pt-1">
+                      <p className="text-[0.6875rem] text-amber-700 font-medium pt-1">
                         {lang === "pt"
                           ? "Você ainda não informou quais idiomas ensina. "
                           : "You haven't specified your teaching languages yet. "}
@@ -3318,7 +3318,7 @@ function StudentsPage() {
                                     }}
                                     className="h-10 rounded-xl border-border bg-white text-sm font-semibold"
                                   />
-                                  <p className="text-[10px] text-muted-foreground leading-tight">
+                                  <p className="text-[0.625rem] text-muted-foreground leading-tight">
                                     {tr("auditUi.contractAlreadyRunningEnterThe1stCharge")}
                                   </p>
                                 </div>
@@ -3384,7 +3384,7 @@ function StudentsPage() {
                                     }}
                                     className="h-10 rounded-xl border-border bg-white text-sm font-semibold"
                                   />
-                                  <p className="text-[10px] text-muted-foreground leading-tight">
+                                  <p className="text-[0.625rem] text-muted-foreground leading-tight">
                                     {tr("auditUi.contractAlreadyRunningEnterThe1stCharge")}
                                   </p>
                                 </div>
@@ -3800,7 +3800,7 @@ function StudentsPage() {
                     placeholder={
                       tr("auditUi.eGFocusOnConversationPreferred")
                     }
-                    className="w-full min-h-[100px] rounded-xl border border-border bg-white p-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                    className="w-full min-h-[6.25rem] rounded-xl border border-border bg-white p-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                   />
                 </div>
               </div>

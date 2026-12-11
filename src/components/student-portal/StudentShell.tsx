@@ -110,7 +110,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
                   to={item.to}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold sm:text-[11px]",
+                    "flex flex-col items-center gap-0.5 px-0.5 py-2 text-[0.625rem] font-semibold sm:text-[0.6875rem]",
                     active ? "text-[#163020]" : "text-muted-foreground",
                   )}
                 >
@@ -120,7 +120,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
                       active && "bg-[#DDEBD9]",
                     )}
                   >
-                    <Icon className="h-[18px] w-[18px]" aria-hidden />
+                    <Icon className="h-[1.125rem] w-[1.125rem]" aria-hidden />
                   </span>
                   <span className="truncate">{t(`studentPortal.nav.${item.key}`)}</span>
                 </Link>

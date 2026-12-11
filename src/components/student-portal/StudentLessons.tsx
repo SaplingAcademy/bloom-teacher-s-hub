@@ -117,7 +117,7 @@ export function LessonCard({ lesson }: { lesson: StudentLesson }) {
             className="flex w-14 shrink-0 flex-col items-center rounded-2xl bg-[#F4EBE1] py-2 text-[#163020]"
             aria-hidden
           >
-            <span className="text-[11px] font-semibold uppercase">
+            <span className="text-[0.6875rem] font-semibold uppercase">
               {fmtDate(lesson.lesson_date, { month: "short" })}
             </span>
             <span className="font-outfit text-xl font-extrabold leading-none">

@@ -137,9 +137,9 @@ export function NotificationBell({ className }: { className?: string }) {
         )}
         aria-label={unread > 0 ? `${t("globalUi.notifications")} (${unread} ${t("notificationsUi.unread")})` : t("globalUi.notifications")}
       >
-        <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
+        <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
         {unread > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-foreground ring-2 ring-background">
+          <span className="absolute -right-1.5 -top-1.5 grid min-w-[1.125rem] h-[1.125rem] place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-bold text-accent-foreground ring-2 ring-background">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -176,7 +176,7 @@ export function NotificationBell({ className }: { className?: string }) {
                         {n.message && (
                           <span className="mt-0.5 block text-xs text-muted-foreground line-clamp-2">{n.message}</span>
                         )}
-                        <span className="mt-1 block text-[10px] text-muted-foreground">{fmt(n.created_at)}</span>
+                        <span className="mt-1 block text-[0.625rem] text-muted-foreground">{fmt(n.created_at)}</span>
                       </span>
                     </button>
                   </li>

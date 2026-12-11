@@ -740,7 +740,7 @@ function GrowthPage() {
                     <span className="font-display text-2xl font-extrabold text-foreground">
                       {metrics.progressPct}%
                     </span>
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground">
+                    <span className="text-[0.625rem] uppercase font-bold text-muted-foreground">
                       {tr("auditUi.goal")}
                     </span>
                   </div>
@@ -768,7 +768,7 @@ function GrowthPage() {
                         <span>{tr("auditUi.goalReached")}</span>
                       </p>
                       {metrics.overage > 0 && (
-                        <p className="text-[11px] font-semibold text-muted-foreground">
+                        <p className="text-[0.6875rem] font-semibold text-muted-foreground">
                           {formatBRL(metrics.overage)} {tr("auditUi.aboveTarget")}
                         </p>
                       )}
@@ -799,7 +799,7 @@ function GrowthPage() {
 
                           {/* Schedule Capacity Limitation Bottleneck */}
                           {capacityData.hasWorkingHours && metrics.studentGap > capacityData.totalRemainingSlots && (
-                            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-[11px] leading-relaxed space-y-1">
+                            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-[0.6875rem] leading-relaxed space-y-1">
                               <p className="font-bold flex items-center gap-1">
                                 <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                                 <span>
@@ -808,14 +808,14 @@ function GrowthPage() {
                                     : `Based on your current schedule, you have capacity for approximately ${capacityData.totalRemainingSlots} new students.`}
                                 </span>
                               </p>
-                              <p className="text-[10px] opacity-90 font-normal">
+                              <p className="text-[0.625rem] opacity-90 font-normal">
                                 {tr("auditUi.toReachYourGoalWithNewStudents")}
                               </p>
                             </div>
                           )}
                         </>
                       ) : (
-                        <p className="font-medium opacity-90 text-[11px]">
+                        <p className="font-medium opacity-90 text-[0.6875rem]">
                           {tr("auditUi.addYourActiveStudentsAndPackageContracts")}
                         </p>
                       )}
@@ -868,7 +868,7 @@ function GrowthPage() {
                   <span className="text-xs font-semibold text-sidebar-foreground">{tr("growthRevenue.freeHours")}</span>
                   <span className="font-display font-bold">{revenueCardFreeHours !== null ? tr("growthRevenue.weeklyHours").replace("{hours}", fmtH(revenueCardFreeHours)) : NO_DATA}</span>
                 </div>
-                <p className="text-[11px] text-sidebar-foreground">{tr("growthRevenue.capacityPeriod")}</p>
+                <p className="text-[0.6875rem] text-sidebar-foreground">{tr("growthRevenue.capacityPeriod")}</p>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sidebar-accent-foreground/15 pb-2">
@@ -1021,7 +1021,7 @@ function GrowthPage() {
                     className="flex h-11 cursor-default flex-col justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   >
                     <span className="text-sm font-semibold leading-tight text-foreground">{formatWeekday(day.day)}</span>
-                    <span className="text-[11px] leading-tight text-muted-foreground">
+                    <span className="text-[0.6875rem] leading-tight text-muted-foreground">
                       {day.remainingSlots === 0 ? t.full : `${day.remainingSlots} ${t.available}`}
                     </span>
                   </li>
@@ -1167,7 +1167,7 @@ function GrowthPage() {
                   className="text-xs font-semibold text-foreground flex items-center gap-1"
                 >
                   {tr("auditUi.desiredNetIncome")}
-                  <span className="text-[10px] text-muted-foreground font-medium opacity-85">
+                  <span className="text-[0.625rem] text-muted-foreground font-medium opacity-85">
                     (Take-home)
                   </span>
                 </Label>
@@ -1203,10 +1203,10 @@ function GrowthPage() {
               <div className="relative flex flex-col pb-4">
                 <Label
                   htmlFor="sim-workhrs"
-                  className="text-[11px] font-semibold text-foreground block"
+                  className="text-[0.6875rem] font-semibold text-foreground block"
                 >
                   {tr("auditUi.totalWorkHoursWeek")}
-                  <span className="text-[9px] text-muted-foreground block leading-tight mt-0.5">
+                  <span className="text-[0.5625rem] text-muted-foreground block leading-tight mt-0.5">
                     ({tr("auditUi.desiredTotalWorkload")})
                   </span>
                 </Label>
@@ -1227,10 +1227,10 @@ function GrowthPage() {
               <div className="relative flex flex-col pb-4">
                 <Label
                   htmlFor="sim-teachhrs"
-                  className="text-[11px] font-semibold text-foreground block"
+                  className="text-[0.6875rem] font-semibold text-foreground block"
                 >
                   {tr("auditUi.hoursReservedForLessonsWeek")}
-                  <span className="text-[9px] text-muted-foreground block leading-tight mt-0.5">
+                  <span className="text-[0.5625rem] text-muted-foreground block leading-tight mt-0.5">
                     ({tr("auditUi.paidTeachingSlots")})
                   </span>
                 </Label>
@@ -1256,7 +1256,7 @@ function GrowthPage() {
               <div className="relative flex flex-col pb-4">
                 <Label
                   htmlFor="sim-weeks"
-                  className="text-[11px] font-semibold text-foreground flex items-center justify-between"
+                  className="text-[0.6875rem] font-semibold text-foreground flex items-center justify-between"
                 >
                   <span>{tr("auditUi.averageWeeksMonth")}</span>
                   <span
@@ -1277,7 +1277,7 @@ function GrowthPage() {
                   onChange={setWeeksPerMonth}
                   className="h-10 rounded-xl mt-auto"
                 />
-                <span className="text-[9px] text-muted-foreground block leading-none absolute bottom-0 left-0">
+                <span className="text-[0.5625rem] text-muted-foreground block leading-none absolute bottom-0 left-0">
                   ({tr("auditUi.annualAvg433")})
                 </span>
               </div>
@@ -1286,7 +1286,7 @@ function GrowthPage() {
             {/* Visual Workload Split & Slider */}
             <div className="space-y-2 p-4 rounded-xl bg-secondary/35 border border-border/50">
               <div className="flex justify-between items-center text-xs font-semibold text-foreground">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-foreground/90">
+                <span className="text-[0.6875rem] font-bold uppercase tracking-wide text-foreground/90">
                   {tr("auditUi.workloadSplitForLessons")}
                 </span>
                 <span className="text-primary font-extrabold text-xs">
@@ -1307,12 +1307,12 @@ function GrowthPage() {
                 className="w-full h-1.5 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
               />
 
-              <div className="text-[11px] text-muted-foreground leading-relaxed pt-0.5">
+              <div className="text-[0.6875rem] text-muted-foreground leading-relaxed pt-0.5">
                 <p className="font-medium text-foreground/80">
                   💡 {Math.max(0, workHoursPerWeek - teachHoursPerWeek)}h {tr("auditUi.weeklyHoursRemainAvailableForPreparationAdmin")}
                 </p>
                 {Math.round((teachHoursPerWeek / (workHoursPerWeek || 1)) * 100) > 75 && (
-                  <p className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold mt-1">
+                  <p className="text-[0.625rem] text-amber-600 dark:text-amber-400 font-semibold mt-1">
                     ⚠️ {tr("auditUi.youAllocatedOver75OfYourWorkload")}
                   </p>
                 )}
@@ -1343,7 +1343,7 @@ function GrowthPage() {
                       <span>
                         {tr("auditUi.monthlyBusinessExpenses")}
                       </span>
-                      <span className="text-[10px] font-bold text-muted-foreground">
+                      <span className="text-[0.625rem] font-bold text-muted-foreground">
                         {isManualExpenses
                           ? (tr("auditUi.manualEstimate"))
                           : (tr("auditUi.realFinanceData"))}
@@ -1404,18 +1404,18 @@ function GrowthPage() {
 
             {/* Suggestions Banner */}
             <div className="rounded-xl border border-border/80 bg-primary-soft/30 p-4 space-y-1.5">
-              <h5 className="text-[10px] font-bold uppercase tracking-wider text-primary">
+              <h5 className="text-[0.625rem] font-bold uppercase tracking-wider text-primary">
                 {tr("auditUi.currentBusinessData")}
               </h5>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-semibold text-foreground/80">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[0.6875rem] font-semibold text-foreground/80">
                 <div>
-                  <span className="text-muted-foreground block text-[9px] uppercase font-bold">
+                  <span className="text-muted-foreground block text-[0.5625rem] uppercase font-bold">
                     {tr("auditUi.activeStudents")}
                   </span>
                   <span>{currentStudentsCount}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[9px] uppercase font-bold">
+                  <span className="text-muted-foreground block text-[0.5625rem] uppercase font-bold">
                     {tr("auditUi.currentMrr")}
                   </span>
                   <span>
@@ -1423,7 +1423,7 @@ function GrowthPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[9px] uppercase font-bold">
+                  <span className="text-muted-foreground block text-[0.5625rem] uppercase font-bold">
                     {tr("auditUi.avgHourlyRate")}
                   </span>
                   <span>
@@ -1433,7 +1433,7 @@ function GrowthPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[9px] uppercase font-bold">
+                  <span className="text-muted-foreground block text-[0.5625rem] uppercase font-bold">
                     {tr("auditUi.agendaOccupied")}
                   </span>
                   <span>{realOccupancyPct !== null ? `${realOccupancyPct}%` : tr("auditUi.noData")}</span>
@@ -1564,7 +1564,7 @@ function GrowthPage() {
                 <div className="flex flex-col gap-5">
                   {/* Recommended rate badge */}
                   <div className="text-center py-4 border-b border-lilac-foreground/20 space-y-1">
-                    <span className="text-[10px] uppercase font-extrabold tracking-widest opacity-80 block">
+                    <span className="text-[0.625rem] uppercase font-extrabold tracking-widest opacity-80 block">
                       {tr("auditUi.recommendedHourlyRate")}
                     </span>
                     <h3 className="font-display text-4xl font-extrabold text-white">
@@ -1573,7 +1573,7 @@ function GrowthPage() {
                         /{tr("auditUi.hour")}
                       </span>
                     </h3>
-                    <p className="text-[11px] opacity-80 pt-1">
+                    <p className="text-[0.6875rem] opacity-80 pt-1">
                       {lang === "pt"
                         ? `Com ${teachHoursPerWeek}h reservadas para aulas por semana e sua estrutura atual de custos.`
                         : `With ${teachHoursPerWeek} weekly reserved lesson hours and current cost structure.`}
@@ -1587,7 +1587,7 @@ function GrowthPage() {
                       {hasRealAvg ? (
                         <>
                           <span className="text-sm font-bold text-white block">{money(realAvg)}/h</span>
-                          <span className="text-[11px] font-medium opacity-80 block leading-snug">
+                          <span className="text-[0.6875rem] font-medium opacity-80 block leading-snug">
                             {fill("auditUi.hiCurrentAvgContext", {
                               students: effectiveHourlyData.activeStudentCount,
                               hours: hoursFmt(teachingHoursMonth),
@@ -1595,7 +1595,7 @@ function GrowthPage() {
                           </span>
                         </>
                       ) : (
-                        <span className="text-[11px] font-medium opacity-80 block leading-snug">{hourlyQuery.isError ? tr("growthLoading.loadError") : tr("auditUi.hiNoCurrentAvg")}</span>
+                        <span className="text-[0.6875rem] font-medium opacity-80 block leading-snug">{hourlyQuery.isError ? tr("growthLoading.loadError") : tr("auditUi.hiNoCurrentAvg")}</span>
                       )}
                     </div>
                     <div className="space-y-1 border-b border-lilac-foreground/10 pb-2">
@@ -1603,23 +1603,23 @@ function GrowthPage() {
                       {capacityData.hasWorkingHours && availableHoursMonth > 0 ? (
                         <>
                           <span className="text-sm font-bold text-white block">{capacityPct !== null ? `${capacityPct}%` : "—"}</span>
-                          <span className="text-[11px] font-medium opacity-80 block leading-snug">
+                          <span className="text-[0.6875rem] font-medium opacity-80 block leading-snug">
                             {tr("auditUi.hiTeachingHours")}: {teachingHoursMonth > 0 ? `${hoursFmt(teachingHoursMonth)}h` : "—"} · {tr("auditUi.hiAvailableHours")}: {hoursFmt(availableHoursMonth)}h
                           </span>
                         </>
                       ) : (
-                        <span className="text-[11px] font-medium opacity-80 block leading-snug">{capacityQuery.isError ? tr("growthLoading.loadError") : tr("auditUi.hiNoAvailability")}</span>
+                        <span className="text-[0.6875rem] font-medium opacity-80 block leading-snug">{capacityQuery.isError ? tr("growthLoading.loadError") : tr("auditUi.hiNoAvailability")}</span>
                       )}
                     </div>
                   </div>
 
                   {canCompare && (
                     <div className="rounded-xl bg-white/10 border border-white/20 p-3.5 space-y-1.5 text-white text-xs">
-                      <h5 className="text-[10px] uppercase font-bold tracking-wider opacity-90">{tr("auditUi.hiCompare")}</h5>
+                      <h5 className="text-[0.625rem] uppercase font-bold tracking-wider opacity-90">{tr("auditUi.hiCompare")}</h5>
                       <div className="flex justify-between"><span className="opacity-85">{tr("auditUi.hiCurrent")}</span><span className="font-bold">{money(realAvg)}/h</span></div>
                       <div className="flex justify-between"><span className="opacity-85">{tr("auditUi.hiRecommended")}</span><span className="font-bold">{money(recHourlyRate)}/h</span></div>
                       <div className="flex justify-between border-t border-white/15 pt-1.5"><span className="opacity-85">{tr("auditUi.hiDifference")}</span><span className="font-bold">{realDiff > 0 ? "+" : ""}{money(realDiff)}/h</span></div>
-                      {insight && <p className="text-[11px] leading-snug opacity-95 pt-1">{insight}</p>}
+                      {insight && <p className="text-[0.6875rem] leading-snug opacity-95 pt-1">{insight}</p>}
                     </div>
                   )}
 
@@ -1675,7 +1675,7 @@ function GrowthPage() {
                           <p className="font-bold text-amber-200">
                             {tr("auditUi.calendarAvailabilityAlert")}
                           </p>
-                          <p className="opacity-95 text-[11px] leading-normal">
+                          <p className="opacity-95 text-[0.6875rem] leading-normal">
                             {lang === "pt"
                               ? `Sua meta é reservar ${teachHoursPerWeek}h por semana para aulas, mas sua disponibilidade atual configurada no calendário comporta aproximadamente ${realCalendarSlots}h.`
                               : `Your goal is to reserve ${teachHoursPerWeek}h/week for lessons, but your current calendar availability supports approximately ${realCalendarSlots}h.`}
@@ -1683,7 +1683,7 @@ function GrowthPage() {
                           <button
                             type="button"
                             onClick={() => setIsAvailabilityModalOpen(true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 text-[11px] font-bold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 text-[0.6875rem] font-bold transition-colors cursor-pointer"
                           >
                             <Clock className="w-3.5 h-3.5" />
                             <span>{tr("auditUi.reviewAvailability")}</span>
@@ -1697,7 +1697,7 @@ function GrowthPage() {
                           <p className="font-bold text-emerald-200">
                             {tr("auditUi.goalFitsCalendarAvailability")}
                           </p>
-                          <p className="opacity-95 text-[11px] leading-normal mt-0.5">
+                          <p className="opacity-95 text-[0.6875rem] leading-normal mt-0.5">
                             {lang === "pt"
                               ? `Sua meta de reservar ${teachHoursPerWeek}h semanais para aulas se encaixa perfeitamente na sua disponibilidade configurada de ${realCalendarSlots} slots semanais.`
                               : `Your target of ${teachHoursPerWeek} weekly lesson hours fits within your configured availability of ${realCalendarSlots} slots.`}
@@ -1709,10 +1709,10 @@ function GrowthPage() {
 
                   {/* Student Projections estimate box */}
                   <div className="rounded-xl bg-white/5 border border-white/15 p-3.5 space-y-2 text-white">
-                    <h5 className="text-[10px] uppercase font-bold tracking-wider opacity-90">
+                    <h5 className="text-[0.625rem] uppercase font-bold tracking-wider opacity-90">
                       {tr("auditUi.studentProjections")}
                     </h5>
-                    <p className="text-[11px] leading-snug opacity-95">
+                    <p className="text-[0.6875rem] leading-snug opacity-95">
                       {tr("auditUi.toReachThisGoalYouWouldNeed")}
                     </p>
                     <ul className="text-xs list-disc list-inside space-y-1 font-medium pl-1">
@@ -1721,7 +1721,7 @@ function GrowthPage() {
                           ? `${weeklyVIPsNeeded} alunos VIP semanais no valor hora recomendado de ${money(recHourlyRate)}`
                           : `${weeklyVIPsNeeded} weekly VIP students at the recommended rate of ${money(recHourlyRate)}`}
                       </li>
-                      <li className="list-none italic opacity-70 text-[10px] pl-3">
+                      <li className="list-none italic opacity-70 text-[0.625rem] pl-3">
                         — {tr("auditUi.or")} —
                       </li>
                       <li>
@@ -1785,13 +1785,13 @@ function GrowthPage() {
                     key={index}
                     className="p-4 rounded-xl border border-border/80 bg-secondary/10 space-y-2 flex flex-col justify-between h-full"
                   >
-                    <span className="text-[10px] uppercase font-bold tracking-wide text-primary block">
+                    <span className="text-[0.625rem] uppercase font-bold tracking-wide text-primary block">
                       {sc.name}
                     </span>
                     <div className="font-display text-lg font-extrabold text-foreground">
                       {currency} {sc.rate}/h
                     </div>
-                    <div className="text-[11px] font-semibold text-muted-foreground space-y-1">
+                    <div className="text-[0.6875rem] font-semibold text-muted-foreground space-y-1">
                       <p>
                         MRR:{" "}
                         <span className="text-foreground">
@@ -1870,7 +1870,7 @@ function GrowthPage() {
 
           <div className="flex flex-col items-center gap-1 -my-2 text-primary font-bold text-xs">
             <span>↓</span>
-            <span className="bg-secondary/85 px-2 py-0.5 rounded border border-border/50 text-[10px]"> {tr("auditUi.conv")}: —
+            <span className="bg-secondary/85 px-2 py-0.5 rounded border border-border/50 text-[0.625rem]"> {tr("auditUi.conv")}: —
             </span>
           </div>
 
@@ -1887,7 +1887,7 @@ function GrowthPage() {
 
           <div className="flex flex-col items-center gap-1 -my-2 text-primary font-bold text-xs">
             <span>↓</span>
-            <span className="bg-secondary/85 px-2 py-0.5 rounded border border-border/50 text-[10px]"> {tr("auditUi.conv")}: —
+            <span className="bg-secondary/85 px-2 py-0.5 rounded border border-border/50 text-[0.625rem]"> {tr("auditUi.conv")}: —
             </span>
           </div>
 
@@ -1904,7 +1904,7 @@ function GrowthPage() {
 
           <div className="flex flex-col items-center gap-1 -my-2 text-primary font-bold text-xs">
             <span>↓</span>
-            <span className="bg-secondary/85 px-2 py-0.5 rounded border border-border/50 text-[10px]"> {tr("auditUi.conv")}: —
+            <span className="bg-secondary/85 px-2 py-0.5 rounded border border-border/50 text-[0.625rem]"> {tr("auditUi.conv")}: —
             </span>
           </div>
 
@@ -1943,7 +1943,7 @@ function GrowthPage() {
                 className="h-10 rounded-xl"
                 autoFocus
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[0.6875rem] text-muted-foreground">
                 {tr("auditUi.setYourTargetGrossMonthlyRevenueIn")}
               </p>
             </div>

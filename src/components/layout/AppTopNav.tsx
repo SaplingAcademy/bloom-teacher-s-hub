@@ -15,7 +15,13 @@ import { getNavGroups, isNavItemActive, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 /** Same container width as the page content, so the header and the pages line up. */
-export const APP_CONTAINER = "mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8";
+/**
+ * Platform content width: 90rem (= 1440px) up to large monitors, then wider tiers so dashboards,
+ * tables and card grids use big screens instead of leaving empty margins. Forms and long text keep
+ * their own narrower max-widths inside it.
+ */
+export const APP_CONTAINER =
+  "mx-auto w-full max-w-[90rem] px-4 sm:px-6 lg:px-8 min-[1800px]:max-w-[100rem] min-[2400px]:max-w-[112rem] min-[3000px]:max-w-[124rem]";
 
 const GROUP_LABEL_KEYS: Record<string, string> = {
   management: "nav.groupManagement",
@@ -47,7 +53,7 @@ type ItemView = ReturnType<typeof useNavItemView>;
 
 function Badge({ children }: { children: string }) {
   return (
-    <span className="shrink-0 whitespace-nowrap rounded-full bg-lilac-soft px-1.5 py-0.5 text-[10px] font-semibold leading-none text-lilac">
+    <span className="shrink-0 whitespace-nowrap rounded-full bg-lilac-soft px-1.5 py-0.5 text-[0.625rem] font-semibold leading-none text-lilac">
       {children}
     </span>
   );
@@ -293,7 +299,7 @@ export function AppTopNav() {
                     >
                       <h2
                         id={headingId}
-                        className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/80"
+                        className="mb-2 px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground/80"
                       >
                         {t(GROUP_LABEL_KEYS[group.id] ?? group.id)}
                       </h2>
@@ -384,7 +390,7 @@ function HeaderAccountMenu({ isAdmin }: { isAdmin: boolean }) {
         {(name || email) && (
           <div className="px-2.5 pb-2 pt-1.5">
             <p className="truncate text-sm font-semibold text-foreground">{name || email}</p>
-            {name && email && <p className="truncate text-[11px] text-muted-foreground">{email}</p>}
+            {name && email && <p className="truncate text-[0.6875rem] text-muted-foreground">{email}</p>}
           </div>
         )}
         {(name || email) && <div className="my-1 h-px bg-border/60" />}

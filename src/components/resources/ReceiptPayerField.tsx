@@ -138,7 +138,7 @@ export function ReceiptPayerField({
         </ul>
       )}
       {linkedName && (
-        <span className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-[11px] font-semibold text-primary">
+        <span className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-[0.6875rem] font-semibold text-primary">
           <GraduationCap className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{linkedLabel.replace("{name}", linkedName)}</span>
           <button

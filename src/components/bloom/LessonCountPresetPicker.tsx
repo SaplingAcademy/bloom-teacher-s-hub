@@ -108,7 +108,7 @@ export function LessonCountPresetPicker({ selected, onSelect, customQuantity, on
           </div>
         ))}
         <button type="button" onClick={() => onSelect("custom")} className={cardCls(selected === "custom")}>
-          <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">{t("lessonPresets.custom")}</span>
+          <span className="text-[0.625rem] text-muted-foreground uppercase font-bold tracking-wider">{t("lessonPresets.custom")}</span>
           <span className="text-sm font-bold text-foreground mt-1">{t("lessonPresets.specify")}</span>
         </button>
       </div>

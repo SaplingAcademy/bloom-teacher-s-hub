@@ -153,7 +153,7 @@ function EditorThumb({ src, alt, removeLabel, disabled, readOnly = false, failed
   return (
     <li className={cn("relative aspect-square overflow-hidden rounded-md border bg-muted", failed && "border-destructive ring-1 ring-destructive")}>
       {src ? <img src={src} alt={alt} draggable={false} className="h-full w-full object-cover" /> : <span aria-label={alt} role="img" className="block h-full w-full animate-pulse motion-reduce:animate-none" />}
-      {failed && <span className="absolute inset-x-0 bottom-0 bg-destructive/90 px-1 py-0.5 text-center text-[10px] text-destructive-foreground">{failedLabel}</span>}
+      {failed && <span className="absolute inset-x-0 bottom-0 bg-destructive/90 px-1 py-0.5 text-center text-[0.625rem] text-destructive-foreground">{failedLabel}</span>}
       {!readOnly && <Button type="button" variant="secondary" size="icon" disabled={disabled} aria-label={removeLabel} title={removeLabel}
         className="absolute right-1 top-1 h-6 w-6 rounded-full shadow-sm" onClick={onRemove}><X className="h-3.5 w-3.5" aria-hidden /></Button>}
     </li>

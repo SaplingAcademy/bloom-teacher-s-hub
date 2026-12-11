@@ -39,7 +39,7 @@ export function chargeLabel(c: ManagedCharge, lang: string): string {
 function StatusBadge({ status, dueDate, lang }: { status: ManagedCharge["status"]; dueDate: string; lang: string }) {
   const pt = lang === "pt";
   if (status === "pending" && dueDate.slice(0, 7) > localDateString().slice(0, 7)) {
-    return <Badge variant="outline" className="text-[10px] font-bold bg-secondary text-secondary-foreground border-border">{pt ? "Futura" : "Upcoming"}</Badge>;
+    return <Badge variant="outline" className="text-[0.625rem] font-bold bg-secondary text-secondary-foreground border-border">{pt ? "Futura" : "Upcoming"}</Badge>;
   }
   const map = {
     paid: { label: pt ? "Paga" : "Paid", cls: "bg-primary/10 text-primary border-primary/30" },
@@ -48,7 +48,7 @@ function StatusBadge({ status, dueDate, lang }: { status: ManagedCharge["status"
     cancelled: { label: pt ? "Cancelada" : "Cancelled", cls: "bg-muted text-muted-foreground border-border line-through" },
   } as const;
   const m = map[status];
-  return <Badge variant="outline" className={`text-[10px] font-bold ${m.cls}`}>{m.label}</Badge>;
+  return <Badge variant="outline" className={`text-[0.625rem] font-bold ${m.cls}`}>{m.label}</Badge>;
 }
 
 export function ManageChargesTable({
@@ -144,7 +144,7 @@ export function ManageChargesTable({
         <div key={g.studentPackageId || "unlinked"} className="space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h4 className="font-display text-sm font-bold text-foreground">{g.studentPackageId ? g.packageName : (pt ? "Cobranças sem contrato" : "Charges without contract")}</h4>
-            {g.startedAt && <span className="text-[11px] text-muted-foreground">{pt ? "desde" : "since"} {formatChargeDate(g.startedAt, lang)}</span>}
+            {g.startedAt && <span className="text-[0.6875rem] text-muted-foreground">{pt ? "desde" : "since"} {formatChargeDate(g.startedAt, lang)}</span>}
           </div>
           {g.charges.length === 0 ? (
             <p className="text-xs text-muted-foreground italic">{pt ? "Sem cobranças neste contrato." : "No charges in this contract."}</p>
@@ -162,22 +162,22 @@ export function ManageChargesTable({
                           <StatusBadge status={c.status} dueDate={c.dueDate} lang={lang} />
                         </div>
                         <p className="text-base font-bold leading-tight text-foreground tabular-nums">{money(formatCentsToBRL(c.amountCents))}</p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-[0.6875rem] text-muted-foreground">
                           {pt ? "Venc." : "Due"} {formatChargeDate(c.dueDate, lang)}
                           {c.paymentDate ? ` · ${pt ? "Pago em" : "Paid"} ${formatChargeDate(c.paymentDate, lang)}` : ""}
                         </p>
                       </div>
                       {!editing && c.status !== "cancelled" && (
                         <div className="flex flex-wrap items-center justify-end gap-1.5 sm:shrink-0">
-                          <Button size="sm" variant="ghost" className="h-8 text-[11px] gap-1 text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => setEdit({ id: c.id, kind: "due", value: c.dueDate })}>
+                          <Button size="sm" variant="ghost" className="h-8 text-[0.6875rem] gap-1 text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => setEdit({ id: c.id, kind: "due", value: c.dueDate })}>
                             <CalendarClock className="w-3 h-3" />{pt ? "Editar vencimento" : "Edit due date"}
                           </Button>
                           {c.status === "paid" ? (
                             <>
-                              <Button size="sm" variant="outline" className="h-8 rounded-full text-[11px] gap-1" disabled={busy} onClick={() => setEdit({ id: c.id, kind: "payDate", value: c.paymentDate || localDateString() })}>
+                              <Button size="sm" variant="outline" className="h-8 rounded-full text-[0.6875rem] gap-1" disabled={busy} onClick={() => setEdit({ id: c.id, kind: "payDate", value: c.paymentDate || localDateString() })}>
                                 <Pencil className="w-3 h-3" />{pt ? "Editar data do pagamento" : "Edit payment date"}
                               </Button>
-                              <Button size="sm" variant="outline" className="h-8 rounded-full text-[11px] gap-1" disabled={busy}
+                              <Button size="sm" variant="outline" className="h-8 rounded-full text-[0.6875rem] gap-1" disabled={busy}
                                 onClick={() => run(c.id, () => undoInvoicePayment(c.id, teacherId), pt ? "Pagamento desfeito." : "Payment undone.")}>
                                 <Undo2 className="w-3 h-3" />{pt ? "Desfazer pagamento" : "Undo payment"}
                               </Button>

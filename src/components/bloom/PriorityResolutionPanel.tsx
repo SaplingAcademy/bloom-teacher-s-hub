@@ -86,7 +86,7 @@ function AttendanceResolution({ teacherId, item, onSaved }: PriorityResolutionPa
     <div className="space-y-3">
       <div>
         <p className="text-xs font-bold text-stone-800">{t("today.resolve.attendanceTitle")}</p>
-        <p className="text-[11px] text-stone-500">{t("today.resolve.attendanceHint")}</p>
+        <p className="text-[0.6875rem] text-stone-500">{t("today.resolve.attendanceHint")}</p>
       </div>
       <ul className="space-y-2">
         {roster.entries.map((entry) => (
@@ -103,7 +103,7 @@ function AttendanceResolution({ teacherId, item, onSaved }: PriorityResolutionPa
                     aria-checked={selected}
                     disabled={saving}
                     onClick={() => setStatuses((prev) => ({ ...prev, [entry.studentId]: status }))}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`rounded-lg border px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors ${
                       selected
                         ? "border-emerald-700 bg-emerald-700 text-white"
                         : "border-stone-200 bg-white text-stone-600 hover:border-stone-400"
@@ -163,14 +163,14 @@ function HomeworkResolution({ teacherId, item, onSaved }: PriorityResolutionPane
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-bold text-stone-800">{t("today.resolve.homeworkTitle")}</p>
-        <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+        <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[0.625rem] font-bold text-amber-900">
           {t(`today.resolve.homeworkStatus_${homework.status}`)}
         </span>
       </div>
       <p className="whitespace-pre-wrap break-words rounded-lg bg-stone-50 p-2.5 text-xs text-stone-700">
         {homework.homework.trim() || t("today.resolve.homeworkEmpty")}
       </p>
-      <p className="text-[11px] text-stone-500">{t("today.resolve.homeworkNote")}</p>
+      <p className="text-[0.6875rem] text-stone-500">{t("today.resolve.homeworkNote")}</p>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <Button type="button" size="sm" disabled={saving || homework.status === "posted"} onClick={() => void save()} className="h-8 text-xs font-bold">
         {saving ? t("today.resolve.saving") : t("today.resolve.markSent")}

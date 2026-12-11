@@ -976,28 +976,28 @@ function AuthPage() {
 
       <div
         className={cn(
-          "relative mx-auto grid min-h-screen min-h-[100dvh] w-full max-w-[1320px] grid-cols-1 items-center gap-[18px] px-4 pb-8 pt-[18px] lg:gap-12 lg:px-14 lg:py-[clamp(12px,3vh,36px)]",
+          "relative mx-auto grid min-h-screen min-h-[100dvh] w-full max-w-[82.5rem] grid-cols-1 items-center gap-[1.125rem] px-4 pb-8 pt-[1.125rem] lg:gap-12 lg:px-14 lg:py-[clamp(0.75rem,3vh,2.25rem)]",
           compactSignup ? "lg:grid-cols-[minmax(0,1fr)_540px]" : "lg:grid-cols-[minmax(0,1fr)_500px]",
         )}
       >
         {/* Brand message */}
         <div className="flex select-none flex-col gap-6 self-stretch text-[#f4f7ea] lg:justify-between lg:gap-0">
-          <div className="flex items-center gap-[9px]">
-            <BloomMark className="h-[30px] w-[30px] text-[#f4f7ea]" />
-            <span className="font-display text-[21px] font-bold tracking-[-0.02em]">{t.brandingTitle}</span>
+          <div className="flex items-center gap-[0.5625rem]">
+            <BloomMark className="h-[1.875rem] w-[1.875rem] text-[#f4f7ea]" />
+            <span className="font-display text-[1.3125rem] font-bold tracking-[-0.02em]">{t.brandingTitle}</span>
           </div>
           <div>
             <h1
               aria-label={`${tr("auditUi.authTitleA")} ${tr("auditUi.authTitleHighlight")}`}
-              className="m-0 max-w-[11ch] font-display text-[28px] font-extrabold leading-[0.98] tracking-[-0.045em] sm:text-[40px] lg:text-[clamp(42px,4.6vw,68px)]"
+              className="m-0 max-w-[11ch] font-display text-[1.75rem] font-extrabold leading-[0.98] tracking-[-0.045em] sm:text-[2.5rem] lg:text-[clamp(2.625rem,4.6vw,4.25rem)]"
             >
               <span aria-hidden="true">
                 {tr("auditUi.authTitleA")} <em className="not-italic text-[#f2b58f]"><FlowerWord word={tr("auditUi.authTitleHighlight")} /></em>
               </span>
             </h1>
-            <p className="mt-4 hidden max-w-[25rem] text-[16px] leading-[1.55] text-[rgb(244_247_234/0.78)] lg:block">{t.brandingSubtitle}</p>
+            <p className="mt-4 hidden max-w-[25rem] text-[1rem] leading-[1.55] text-[rgb(244_247_234/0.78)] lg:block">{t.brandingSubtitle}</p>
           </div>
-          <div className="hidden flex-col gap-1.5 text-[13px] text-[rgb(244_247_234/0.55)] lg:flex">
+          <div className="hidden flex-col gap-1.5 text-[0.8125rem] text-[rgb(244_247_234/0.55)] lg:flex">
             <span>{t.brandingStatClasses}</span>
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="h-4 w-4 text-[#c9dd6a]" />
@@ -1009,11 +1009,11 @@ function AuthPage() {
         {/* Auth card */}
         <div
           className={cn(
-            "auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[22px] shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11",
+            "auth-immersive-card w-full justify-self-end overflow-hidden rounded-[26px] bg-[rgb(252_250_244/0.96)] px-[1.375rem] shadow-[0_60px_120px_-40px_rgb(0_0_0/0.65),inset_0_1px_0_#fff] backdrop-blur-[12px] lg:rounded-[32px] lg:px-11",
             // sign-up is the longest view: tighter padding so the whole form fits a laptop screen
             compactSignup
-              ? "pb-6 pt-7 lg:px-12 lg:pb-[clamp(18px,3.2vh,30px)] lg:pt-[clamp(20px,3.8vh,36px)]"
-              : "pb-[26px] pt-8 lg:pb-[clamp(18px,3.6vh,32px)] lg:pt-[clamp(22px,4.4vh,40px)]",
+              ? "pb-6 pt-7 lg:px-12 lg:pb-[clamp(1.125rem,3.2vh,1.875rem)] lg:pt-[clamp(1.25rem,3.8vh,2.25rem)]"
+              : "pb-[1.625rem] pt-8 lg:pb-[clamp(1.125rem,3.6vh,2rem)] lg:pt-[clamp(1.375rem,4.4vh,2.5rem)]",
           )}
         >
         <div
@@ -1039,7 +1039,7 @@ function AuthPage() {
             <h2
               className={cn(
                 "font-extrabold font-outfit tracking-tight text-foreground",
-                compactSignup ? "text-[28px] leading-tight" : "text-3xl",
+                compactSignup ? "text-[1.75rem] leading-tight" : "text-3xl",
               )}
             >
               {view === "signin" && t.titleSignIn}
@@ -1056,7 +1056,7 @@ function AuthPage() {
               {view === "link_error" && tr("passwordSetup.linkErrorTitle")}
             </h2>
             {/* login has no subtitle: the element is not rendered, so no empty gap below the title */}
-            {view !== "signin" && <p className={cn("text-sm text-muted-foreground font-medium", compactSignup && "mx-auto max-w-[360px]")}>
+            {view !== "signin" && <p className={cn("text-sm text-muted-foreground font-medium", compactSignup && "mx-auto max-w-[22.5rem]")}>
               {view === "signup" && t.subtitleSignUp}
               {view === "reset" && (email.trim() ? tr("forgotPassword.subtitle") : tr("forgotPassword.missingSubtitle"))}
               {view === "unconfirmed" &&
@@ -1254,7 +1254,7 @@ function AuthPage() {
                     [isSpecialValid, t.reqSpecial],
                   ].map(([ok, label]) => (
                     <div key={String(label)} className="flex items-center gap-2 transition-colors">
-                      <span className="text-[10px]">{ok ? "✔️" : "❌"}</span>
+                      <span className="text-[0.625rem]">{ok ? "✔️" : "❌"}</span>
                       <span className={ok ? "text-emerald-700" : "text-rose-600/80"}>{label}</span>
                     </div>
                   ))}
@@ -1726,7 +1726,7 @@ function AuthPage() {
                             <Mail className="h-5 w-5" />
                           </div>
                           <div className="flex-1 text-left">
-                            <p className="text-[10px] text-muted-foreground font-semibold tracking-wide uppercase">
+                            <p className="text-[0.625rem] text-muted-foreground font-semibold tracking-wide uppercase">
                               {tr("auditUi.confirmationEmail")}
                             </p>
                             <p className="text-sm font-bold text-[#33411B] select-all break-all leading-tight">
@@ -1764,7 +1764,7 @@ function AuthPage() {
                           {tr("auditUi.unableToSendTheConfirmationEmailPlease")}
                         </p>
                         {resendErrorMessage && (
-                          <p className="text-[10px] text-rose-600/90 font-mono font-normal">
+                          <p className="text-[0.625rem] text-rose-600/90 font-mono font-normal">
                             {resendErrorMessage}
                           </p>
                         )}
