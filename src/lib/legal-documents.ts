@@ -17,8 +17,17 @@ import { supabase } from "@/lib/supabase";
 import { LEGAL_DOCUMENTS_APPROVED } from "@/lib/legal/status";
 
 /** Versions of the texts published by this code (update together with legal_settings). */
-export const LEGAL_TERMS_VERSION = "2026-12-08";
+export const LEGAL_TERMS_VERSION = "2026-12-11";
 export const LEGAL_PRIVACY_VERSION = "2026-12-08";
+/**
+ * Teacher's declaration about students under 18 (docs/migrations/20261226120000_legal_minors_declaration_manual.sql).
+ * Accepted ONCE per teacher, in the same legal acceptance (same box, same `legal_acceptances` row): it
+ * stays valid while any of the teacher's records holds this version, so a new Terms version asks for
+ * the Terms again but never for this declaration. Change it only when its wording/obligation changes
+ * (together with a Terms version). It is the teacher's commitment to inform parents/guardians, never
+ * an authorization given by them.
+ */
+export const LEGAL_MINORS_DECLARATION_VERSION = "2026-12-11";
 
 export const LEGAL_TERMS_PATH = "/termos";
 export const LEGAL_PRIVACY_PATH = "/privacidade";
@@ -32,6 +41,7 @@ export function legalSignupMetadata() {
       accepted: true,
       terms_version: LEGAL_TERMS_VERSION,
       privacy_version: LEGAL_PRIVACY_VERSION,
+      minors_declaration_version: LEGAL_MINORS_DECLARATION_VERSION,
     },
   };
 }
@@ -74,19 +84,31 @@ export async function isPublicSignupReady(): Promise<boolean> {
 export interface LegalStatus {
   required: boolean;
   accepted: boolean;
+  /** Minors declaration still pending for this teacher (false before the migration or once recorded). */
+  minorsPending: boolean;
 }
 
 /** The signed-in teacher's state; without the migration nothing is required (accounts keep working). */
 export async function fetchMyLegalStatus(): Promise<LegalStatus> {
   // Drafts are never offered for acceptance (see src/lib/legal/status.ts).
-  if (!LEGAL_DOCUMENTS_APPROVED) return { required: false, accepted: true };
+  if (!LEGAL_DOCUMENTS_APPROVED) return { required: false, accepted: true, minorsPending: false };
   const { data, error } = await supabase.rpc("my_legal_status" as never);
   if (error) {
-    if (isLegalSchemaMissing(error)) return { required: false, accepted: true };
+    if (isLegalSchemaMissing(error)) return { required: false, accepted: true, minorsPending: false };
     throw error;
   }
-  const row = (data ?? {}) as { required?: unknown; accepted?: unknown };
-  return { required: row.required === true, accepted: row.accepted === true };
+  const row = (data ?? {}) as {
+    required?: unknown;
+    accepted?: unknown;
+    minors_required?: unknown;
+    minors_accepted?: unknown;
+  };
+  return {
+    required: row.required === true,
+    accepted: row.accepted === true,
+    // Only the database says it is pending (fields absent before the migration → never asked).
+    minorsPending: row.minors_required === true && row.minors_accepted === false,
+  };
 }
 
 export class LegalAcceptanceError extends Error {
@@ -95,14 +117,23 @@ export class LegalAcceptanceError extends Error {
   }
 }
 
-/** Records the acceptance for the signed-in user (user and time are set by the database). */
-export async function acceptLegalDocuments(source: LegalAcceptanceSource): Promise<void> {
+/**
+ * Records the acceptance for the signed-in user (user and time are set by the database). The minors
+ * declaration version is sent only when the teacher saw and ticked it (status `minorsPending`).
+ */
+export async function acceptLegalDocuments(
+  source: LegalAcceptanceSource,
+  options: { minorsDeclaration?: boolean } = {},
+): Promise<void> {
   const { error } = await supabase.rpc(
     "accept_legal_documents" as never,
     {
       p_terms_version: LEGAL_TERMS_VERSION,
       p_privacy_version: LEGAL_PRIVACY_VERSION,
       p_source: source,
+      ...(options.minorsDeclaration
+        ? { p_minors_declaration_version: LEGAL_MINORS_DECLARATION_VERSION }
+        : {}),
     } as never,
   );
   if (!error) return;
@@ -133,7 +164,7 @@ const OAUTH_INTENT_KEY = "bloom.legal.oauthIntent";
 
 export function rememberOAuthLegalIntent(storage: Pick<Storage, "setItem"> = sessionStorage) {
   try {
-    storage.setItem(OAUTH_INTENT_KEY, `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`);
+    storage.setItem(OAUTH_INTENT_KEY, `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}|${LEGAL_MINORS_DECLARATION_VERSION}`);
   } catch {
     /* storage unavailable: the first-access screen asks for the acceptance */
   }
@@ -153,7 +184,7 @@ export function takeOAuthLegalIntent(
   try {
     const value = storage.getItem(OAUTH_INTENT_KEY);
     storage.removeItem(OAUTH_INTENT_KEY);
-    return value === `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`;
+    return value === `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}|${LEGAL_MINORS_DECLARATION_VERSION}`;
   } catch {
     return false;
   }

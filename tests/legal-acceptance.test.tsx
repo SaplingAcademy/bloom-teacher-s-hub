@@ -7,6 +7,7 @@ import {
   forgetOAuthLegalIntent,
   isLegalSchemaMissing,
   LEGAL_PRIVACY_VERSION,
+  LEGAL_MINORS_DECLARATION_VERSION,
   LEGAL_TERMS_VERSION,
   legalSignupMetadata,
   legalSourceFor,
@@ -104,8 +105,14 @@ describe("legal documents", () => {
     expect(privacy).not.toMatch(/stripe/i);
     expect(privacy).toContain("AbacatePay");
     expect(privacy).toContain("LGPD");
+    expect(TERMS_OF_USE.updatedAt).toBe("Vigente a partir de 11/12/2026. Última atualização: 11/12/2026");
+    expect(PRIVACY_POLICY.updatedAt).toBe("Vigente a partir de 08/12/2026. Última atualização: 08/12/2026");
+    // approved clause: the teacher's commitment, explicitly not a parental authorization
+    expect(terms).toContain(
+      "Caso cadastre alunos menores de idade, você se compromete a informar seus pais ou responsáveis legais sobre o uso da plataforma e o tratamento dos dados necessários às atividades educacionais.",
+    );
+    expect(terms).toMatch(/não constitui nem substitui a autorização ou o consentimento dos pais ou responsáveis/);
     for (const doc of [TERMS_OF_USE, PRIVACY_POLICY]) {
-      expect(doc.updatedAt).toBe("Vigente a partir de 08/12/2026. Última atualização: 08/12/2026");
       expect(JSON.stringify(doc)).not.toMatch(/\[A DEFINIR|Minuta|MINUTA/);
       const body = JSON.stringify(doc.sections);
       expect(body).toContain("Cambé/PR");
@@ -137,6 +144,7 @@ describe("legal documents", () => {
         accepted: true,
         terms_version: LEGAL_TERMS_VERSION,
         privacy_version: LEGAL_PRIVACY_VERSION,
+        minors_declaration_version: LEGAL_MINORS_DECLARATION_VERSION,
       },
     });
   });
@@ -156,12 +164,13 @@ describe("legal documents", () => {
     const pt = (uiTranslations.pt as unknown as Record<string, Record<string, string>>).legal;
     const en = (uiTranslations.en as unknown as Record<string, Record<string, string>>).legal;
     expect(Object.keys(pt).sort()).toEqual(Object.keys(en).sort());
-    expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffix}`).toBe(
-      "Li e concordo com os Termos de Uso e a Política de Privacidade. Tenho 18 anos ou mais.",
+    // approved wording, verbatim (Terms + one-time declaration about students under 18)
+    expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffixMinors}`).toBe(
+      "Li e concordo com os Termos de Uso e a Política de Privacidade da Bloom. Caso cadastre alunos menores de idade, comprometo-me a informar seus pais ou responsáveis legais sobre o uso da plataforma e o tratamento dos dados necessários às atividades educacionais.",
     );
-    // shorter wording on the sign-up form, same documents and 18+ declaration
-    expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffixShort}`).toBe(
-      "Li e concordo com os Termos de Uso e a Política de Privacidade e tenho 18 anos ou mais.",
+    // once the declaration is recorded, a later Terms version asks for the documents only
+    expect(`${pt.acceptPrefix}${pt.terms}${pt.and}${pt.privacy}${pt.acceptSuffixTerms}`).toBe(
+      "Li e concordo com os Termos de Uso e a Política de Privacidade da Bloom.",
     );
   });
 
@@ -291,7 +300,7 @@ describe("public sign-up form", () => {
     expect(met.every((li) => li.textContent?.includes("Atendido") && li.getAttribute("data-met") === "true")).toBe(true);
   });
 
-  it("stacks password and confirmation and shows the short acceptance box (unchecked)", async () => {
+  it("stacks password and confirmation and shows the acceptance box with the minors declaration (unchecked)", async () => {
     await render();
     const password = host.querySelector("#password")!;
     const confirm = host.querySelector("#confirmPassword")!;
@@ -301,7 +310,7 @@ describe("public sign-up form", () => {
     expect(password.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const box = host.querySelector("#legal-accept")!;
     expect(box.getAttribute("aria-checked")).toBe("false");
-    expect(host.textContent).toContain("e tenho 18 anos ou mais.");
+    expect(host.textContent).toContain("comprometo-me a informar seus pais ou responsáveis legais");
     expect(host.textContent).not.toContain("Antes de começar, você vai ler e aceitar");
     const links = [...host.querySelectorAll("form a")].map((a) => a.getAttribute("href"));
     expect(links).toEqual(["/termos", "/privacidade"]);
@@ -355,7 +364,7 @@ describe("public sign-up form", () => {
     await click(googleButton());
     expect(m.oauth).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem("bloom.legal.oauthIntent")).toBe(
-      `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}`,
+      `${LEGAL_TERMS_VERSION}|${LEGAL_PRIVACY_VERSION}|${LEGAL_MINORS_DECLARATION_VERSION}`,
     );
   });
 });
