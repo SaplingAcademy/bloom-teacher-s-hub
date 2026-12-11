@@ -277,9 +277,6 @@ export function ProCheckoutPage(
               {t("billingCheckout.perMonth")}
             </dd>
           </dl>
-          <p className="mt-4 text-[0.8125rem] leading-snug text-[#5b6a60]">
-            {fill(t("billingCheckout.trial.cardRequired"))} {fill(t("billingCheckout.trial.cancel"))}
-          </p>
         </>
       ) : (
         <>
