@@ -11,7 +11,7 @@ import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebratio
 import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal";
 import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
-import { appShellMode, blockedRedirectTarget, isSubscriptionRoute, pendingOnboardingStep, trialDaysLeft } from "@/lib/billing/access-gate";
+import { appShellMode, blockedRedirectTarget, isSubscriptionRoute, pendingOnboardingStep } from "@/lib/billing/access-gate";
 import { SubscriptionOnlyShell } from "@/components/bloom/billing/SubscriptionOnlyShell";
 import { isStudentUser } from "@/lib/student-portal/activation";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
@@ -174,22 +174,12 @@ function AppLayout() {
       </>
     );
   }
-  const trialLeft =
-    accessGate.data?.gate === "trial" ? trialDaysLeft(accessGate.data.trialEndsAt, new Date()) : 0;
-
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
       {/* Top navigation (header + collapsible mega menu): same on every authenticated page. */}
       <ResumeAfterAuth />
       <AppTopNav />
-      {trialLeft > 0 && !onSubscriptionRoute && (
-        <div className="border-b border-primary/20 bg-primary/5 px-4 py-2 text-center text-sm text-foreground">
-          {t("billingCheckout.gate.trialBanner").replace("{days}", String(trialLeft))}{" "}
-          <Link to="/assinatura" className="font-semibold text-primary underline-offset-2 hover:underline">
-            {t("billingCheckout.gate.trialBannerLink")}
-          </Link>
-        </div>
-      )}
+      {/* The trial is shown only by the header pill (TrialDayPill), never by a second banner. */}
       <main className="min-h-0 flex-1 overflow-y-auto scroll-smooth pb-6 pt-9 lg:pt-10">
         <div className={cn(APP_CONTAINER)}>
           <Outlet />

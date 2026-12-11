@@ -9,7 +9,6 @@ import {
   isGateNotDeployed,
   isSubscriptionRoute,
   parseAccessGate,
-  trialDaysLeft,
 } from "@/lib/billing/access-gate";
 import { resolveCheckoutReturnState } from "@/lib/billing/checkout-return";
 
@@ -88,14 +87,6 @@ describe("app access gate (card free trial)", () => {
     expect(paths.length).toBeGreaterThan(20);
     const open = paths.filter(isAllowedWithoutSubscription).sort();
     expect(open).toEqual(["/assinatura", "/assinatura/conta", "/assinatura/retorno"]);
-  });
-
-  it("counts the trial days left", () => {
-    const now = new Date("2027-01-01T12:00:00Z");
-    expect(trialDaysLeft("2027-01-05T12:00:00Z", now)).toBe(4);
-    expect(trialDaysLeft("2027-01-01T13:00:00Z", now)).toBe(1);
-    expect(trialDaysLeft("2027-01-01T11:00:00Z", now)).toBe(0);
-    expect(trialDaysLeft(null, now)).toBe(0);
   });
 
   it("shows a started trial on the return page without claiming a payment", () => {

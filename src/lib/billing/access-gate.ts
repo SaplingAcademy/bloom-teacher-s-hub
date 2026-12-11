@@ -84,13 +84,6 @@ export function parseAccessGate(data: unknown): AccessGateState {
   return { gate: "subscription_required", trialEndsAt: null };
 }
 
-/** Whole days left in the trial, rounded up (0 once it ended). */
-export function trialDaysLeft(trialEndsAt: string | null, now: Date): number {
-  if (!trialEndsAt) return 0;
-  const ms = Date.parse(trialEndsAt) - now.getTime();
-  return Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 86_400_000) : 0;
-}
-
 /**
  * Teacher with the onboarding questionnaire still pending (never completed nor skipped). Accounts
  * that must subscribe start the free trial first and answer the questionnaire right after the

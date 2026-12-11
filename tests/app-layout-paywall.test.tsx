@@ -124,6 +124,13 @@ describe("_app layout — accounts without paid access", () => {
     expect(has("outlet")).toBe(false);
   });
 
+  it("confirmed trial: no extra banner below the header (only the header pill shows the trial)", async () => {
+    const b = await open("/", "trial");
+    expect(has("app-top-nav")).toBe(true);
+    expect(b.textContent).not.toMatch(/trialBanner|dia\(s\) restante/);
+    expect([...b.querySelectorAll("a")].map((x) => x.getAttribute("href"))).not.toContain("/assinatura");
+  });
+
   for (const [label, g] of Object.entries(ALLOWED)) {
     it(`${label}: full platform with header, profile and modules`, async () => {
       for (const path of ["/", "/profile", "/students", "/assinatura"]) {
