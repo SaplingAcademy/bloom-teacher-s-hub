@@ -102,6 +102,8 @@ export const EXPORT_TABLES: ExportTable[] = [
   T("conteudo-pedagogico", "idea_waterings"),
   T("conteudo-pedagogico", "teacher_gardens"),
   T("conteudo-pedagogico", "interactive_games"),
+  T("conteudo-pedagogico", "game_library_favorites"),
+  T("conteudo-pedagogico", "game_library_reports", "reporter_id"),
   T("workspace", "workspace_projects", "user_id"),
   {
     table: "workspace_project_phases",
