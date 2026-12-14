@@ -75,7 +75,7 @@ Só o complemento: `20261224120000_paywall_read_gate_rpc_review_rollback.sql`.
 | RPCs | Decisão | Motivo |
 |---|---|---|
 | `invite_project_member`, `leave_project`, `list_my_project_invites`, `list_project_members`, `remove_project_member`, `respond_project_invite` | com portão | leem membros, convites e projetos do Workspace ignorando o RLS |
-| `is_my_contact`, `workspace_media_note_rule`, `workspace_note_accessible`, `workspace_personal_note_owned`, `workspace_project_accessible`, `workspace_project_owner`, `workspace_project_writable` | abertas | auxiliares de políticas: só true/false do próprio usuário; as tabelas já estão bloqueadas |
+| `is_my_contact`, `workspace_media_note_rule`, `workspace_note_accessible`, `workspace_personal_note_owned`, `workspace_project_accessible`, `workspace_project_owner`, `workspace_project_writable`, `workspace_note_writable` (20261226) | abertas | auxiliares de políticas: só true/false do próprio usuário; as tabelas já estão bloqueadas |
 | `accept_teacher_diagnostic_consent`, `complete_teacher_diagnostic`, `get_my_teacher_diagnostic`, `save_teacher_diagnostic_step` | abertas | diagnóstico do próprio professor (tabela isenta, fora do fluxo atual) |
 | `activate_due_scheduled_contracts` | aberta | só grava (o portão de gravação já recusa) e devolve uma contagem; também roda pelo agendador |
 
