@@ -21,6 +21,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Printer,
   Search,
   ShieldCheck,
   Trash2,
@@ -89,6 +90,8 @@ import {
   Sprout,
   uiLocale,
 } from "./library-parts";
+import { NEW_TAB } from "@/lib/games/play-route";
+import { PrintActivityDialog } from "./PrintActivityDialog";
 import { ShareControls } from "./ShareControls";
 import { useGamesText } from "./shared";
 
@@ -128,6 +131,7 @@ export function GamesLibrary({ search, onSearch }: GamesLibraryProps) {
   const [reporting, setReporting] = useState<LibraryCard | null>(null);
   const [deleting, setDeleting] = useState<LibraryCard | null>(null);
   const [sharing, setSharing] = useState<GameRecord | null>(null);
+  const [printing, setPrinting] = useState<string | null>(null);
 
   useEffect(() => setQueryText(search.q ?? ""), [search.q]);
   useEffect(() => {
@@ -357,6 +361,7 @@ export function GamesLibrary({ search, onSearch }: GamesLibraryProps) {
                     onUnpublish={() => unpublish.mutate(card)}
                     onShare={() => openShare.mutate(card)}
                     onReport={() => setReporting(card)}
+                    onPrint={() => setPrinting(card.id)}
                     onDelete={() => setDeleting(card)}
                   />
                 ))}
@@ -397,6 +402,7 @@ export function GamesLibrary({ search, onSearch }: GamesLibraryProps) {
 
       <PublishDialog gameId={publishing} onClose={() => setPublishing(null)} />
       <ReportDialog game={reporting} onClose={() => setReporting(null)} />
+      <PrintActivityDialog gameId={printing} onClose={() => setPrinting(null)} />
 
       <Dialog open={Boolean(sharing)} onOpenChange={(o) => !o && setSharing(null)}>
         <DialogContent className="max-w-lg">
@@ -494,6 +500,7 @@ function GameCard({
   onShare,
   onReport,
   onDelete,
+  onPrint,
 }: {
   card: LibraryCard;
   onFavorite: () => void;
@@ -503,6 +510,7 @@ function GameCard({
   onShare: () => void;
   onReport: () => void;
   onDelete: () => void;
+  onPrint: () => void;
 }) {
   const { g, gf } = useGamesText();
   const meta = KIND_META[card.kind];
@@ -621,7 +629,12 @@ function GameCard({
         <div className="flex gap-2 pt-1">
           {playable && (
             <Button asChild size="sm" className="flex-1 rounded-full">
-              <Link to="/jogos/$gameId/jogar" params={{ gameId: card.id }}>
+              <Link
+                to="/jogos/$gameId/jogar"
+                params={{ gameId: card.id }}
+                {...NEW_TAB}
+                aria-label={`${g(L("actions.play"))}: ${card.title} (${g("immersive.opensNewTab")})`}
+              >
                 <Play className="mr-1.5 h-4 w-4" aria-hidden />
                 {g(L("actions.play"))}
               </Link>
@@ -638,6 +651,19 @@ function GameCard({
             <Button variant="outline" size="sm" className="flex-1 rounded-full" onClick={onCopy}>
               <Copy className="mr-1.5 h-4 w-4" aria-hidden />
               {g(L("actions.useTemplate"))}
+            </Button>
+          )}
+          {playable && (
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-9 w-9 shrink-0 rounded-full"
+              onClick={onPrint}
+              aria-label={`${g("print.action")}: ${card.title}`}
+              title={g("print.action")}
+              data-testid="card-print"
+            >
+              <Printer className="h-4 w-4" aria-hidden />
             </Button>
           )}
         </div>

@@ -13,8 +13,8 @@ vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "teacher-a" }
 const plan = { isSuperAdmin: false };
 vi.mock("@/hooks/use-plan", () => ({ usePlan: () => plan }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, params }: { children: ReactNode; to: string; params?: Record<string, string> }) =>
-    createElement("a", { href: to.replace("$gameId", params?.gameId ?? "") }, children),
+  Link: ({ children, to, params, ...rest }: { children: ReactNode; to: string; params?: Record<string, string> }) =>
+    createElement("a", { href: to.replace("$gameId", params?.gameId ?? ""), ...rest }, children),
   useNavigate: () => vi.fn(),
 }));
 vi.mock("../src/components/games/GamesHub", () => ({
@@ -137,6 +137,22 @@ describe("GamesLibrary", () => {
     await render();
     expect(host.querySelector('[data-testid="library-card"]')).toBeNull();
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it("Jogar opens a new tab; Imprimir atividade stays in the library (ready games only)", async () => {
+    listLibrary.mockResolvedValue({
+      items: [card({}), card({ id: "g3", status: "draft" })],
+      total: 2,
+      nextOffset: null,
+    });
+    await render();
+    const [ready, draft] = host.querySelectorAll('[data-testid="library-card"]');
+    const play = ready.querySelector<HTMLAnchorElement>('a[href="/jogos/g1/jogar"]')!;
+    expect(play.getAttribute("target")).toBe("_blank");
+    expect(play.getAttribute("rel")).toContain("noopener");
+    expect(ready.querySelector('[data-testid="card-print"]')?.getAttribute("aria-label")).toContain("Imprimir atividade");
+    expect(draft.querySelector('[data-testid="card-print"]')).toBeNull();
+    expect(draft.querySelector('a[href="/jogos/g3/jogar"]')).toBeNull();
   });
 
   it("moderation is offered only to super_admin", async () => {
