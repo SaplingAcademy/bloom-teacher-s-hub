@@ -62,7 +62,7 @@ export function StatusBadge({ game }: { game: Pick<GameRecord, "status" | "share
   );
 }
 
-function KindCard({ kind, onPick }: { kind: GameKind; onPick: (k: GameKind) => void }) {
+export function KindCard({ kind, onPick }: { kind: GameKind; onPick: (k: GameKind) => void }) {
   const { g } = useGamesText();
   const meta = KIND_META[kind];
   const Icon = meta.icon;

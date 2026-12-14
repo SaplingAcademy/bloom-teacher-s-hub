@@ -8,7 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
-import { GAMES_QUERY_KEY, GameApiError, getGame, saveGame } from "@/lib/games/api";
+import { GAMES_QUERY_KEY, GameApiError, getGame, libraryInstalled, saveGame } from "@/lib/games/api";
+import { emptyMeta } from "@/lib/games/blueprint";
+import { LIBRARY_QUERY_KEY } from "@/lib/games/library-api";
 import { emptyDraft, KIND_META } from "@/lib/games/catalog";
 import { localChecker, toPlayable } from "@/lib/games/play";
 import { LIMITS, prepareDraft, validateGame, type Issue } from "@/lib/games/validate";
@@ -18,6 +20,7 @@ import { ContentEditor } from "./editors/ContentEditor";
 import { GameRunner } from "./GameRunner";
 import { ShareControls } from "./ShareControls";
 import { StatusBadge } from "./GamesHub";
+import { LifecycleBadge, MetaFields } from "./library-parts";
 import { useGamesText } from "./shared";
 
 export const GAME_QUERY_KEY = (teacherId: string | undefined, id: string) =>
@@ -30,11 +33,21 @@ const toDraft = (r: GameRecord): GameDraft => ({
   description: r.description,
   content: r.content,
   settings: r.settings,
+  ...(r.library ? { meta: r.library.meta } : {}),
 });
-const snapshot = (d: GameDraft) => JSON.stringify([d.title, d.description, d.content, d.settings]);
+const snapshot = (d: GameDraft) =>
+  JSON.stringify([d.title, d.description, d.content, d.settings, d.meta ?? null]);
 
 /** Loads an existing game (by id) or starts an empty draft of `kind`. */
-export function GameEditorPage({ kind, gameId }: { kind?: GameKind; gameId?: string }) {
+export function GameEditorPage({
+  kind,
+  gameId,
+  initialLanguage,
+}: {
+  kind?: GameKind;
+  gameId?: string;
+  initialLanguage?: string;
+}) {
   const { user } = useAuth();
   const { g } = useGamesText();
   const game = useQuery({
@@ -43,7 +56,14 @@ export function GameEditorPage({ kind, gameId }: { kind?: GameKind; gameId?: str
     enabled: Boolean(gameId && user?.id),
     retry: false,
   });
-  if (!gameId) return <Editor key={`new-${kind}`} initial={emptyDraft(kind!)} record={null} />;
+  if (!gameId)
+    return (
+      <Editor
+        key={`new-${kind}`}
+        initial={{ ...emptyDraft(kind!), meta: emptyMeta(initialLanguage ?? null) }}
+        record={null}
+      />
+    );
   if (game.isPending) return <Skeleton className="mx-auto h-96 w-full max-w-5xl rounded-3xl" />;
   if (game.isError)
     return (
@@ -130,6 +150,7 @@ function Editor({
       setSaved(snapshot(next));
       queryClient.setQueryData(GAME_QUERY_KEY(user?.id, result.id), result);
       void queryClient.invalidateQueries({ queryKey: GAMES_QUERY_KEY(user?.id) });
+      void queryClient.invalidateQueries({ queryKey: LIBRARY_QUERY_KEY(user?.id) });
       toast.success(g(status === "ready" ? "editor.saved" : "editor.savedDraft"));
       if (!initial.id)
         void navigate({
@@ -174,7 +195,15 @@ function Editor({
           </Link>
         </Button>
         <div className="flex items-center gap-2">
-          {record && <StatusBadge game={record} />}
+          {record?.library ? (
+            <LifecycleBadge
+              status={record.status}
+              visibility={record.library.visibility}
+              removed={record.library.removed}
+            />
+          ) : (
+            record && <StatusBadge game={record} />
+          )}
           {dirty && (
             <span className="text-xs font-semibold text-amber-700">{g("editor.unsaved")}</span>
           )}
@@ -289,6 +318,17 @@ function Editor({
                 />
               </label>
             </div>
+            {/* Library metadata: only where the library columns exist (else the save drops them). */}
+            {(record?.library || (!record && libraryInstalled() !== false)) && (
+              <section className="space-y-2 rounded-2xl border border-[#2F4114]/15 bg-[#F7F3EC]/70 p-4" data-testid="editor-library-meta">
+                <h2 className="font-outfit text-base font-bold">{g("library.meta.title")}</h2>
+                <p className="text-xs text-muted-foreground">{g("library.meta.hint")}</p>
+                <MetaFields
+                  meta={draft.meta ?? emptyMeta()}
+                  onChange={(meta) => patch({ meta })}
+                />
+              </section>
+            )}
             <section className="space-y-3">
               <h2 className="font-outfit text-lg font-bold">{g("editor.content")}</h2>
               <ContentEditor

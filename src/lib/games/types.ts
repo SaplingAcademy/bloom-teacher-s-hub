@@ -89,7 +89,20 @@ export interface GameSettings {
   remove_after_spin?: boolean;
 }
 
+/** Library metadata (docs/migrations/20261228120000); absent while that migration is not applied. */
+export interface GameLibraryFields {
+  meta: import("./blueprint").LibraryMeta;
+  visibility: import("./blueprint").Visibility;
+  published_at: string | null;
+  removed: boolean;
+  schema_version: number;
+  engine_version: number;
+  source_game_id: string | null;
+}
+
 export interface GameRecord<K extends GameKind = GameKind> {
+  /** Present only when the library migration is installed. */
+  library?: GameLibraryFields;
   id: string;
   kind: K;
   title: string;
@@ -105,6 +118,8 @@ export interface GameRecord<K extends GameKind = GameKind> {
 
 /** Editable draft (no id yet for new games). */
 export interface GameDraft<K extends GameKind = GameKind> {
+  /** Library metadata to save with the blueprint (only sent when the library is installed). */
+  meta?: import("./blueprint").LibraryMeta;
   id?: string;
   kind: K;
   title: string;
