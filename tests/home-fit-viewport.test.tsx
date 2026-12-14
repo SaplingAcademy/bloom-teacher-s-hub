@@ -110,3 +110,14 @@ describe("home blocks fitted to the screen", () => {
     expect(document.querySelector("[data-testid=priorities]")!.getAttribute("data-fill")).toBe("false");
   });
 });
+
+describe("Priorities card height", () => {
+  it("stretches with the right column on desktop (no fixed height) and keeps natural heights when stacked", async () => {
+    await act(async () => root.render(createElement(DashboardPrioritiesSection, { teacherId: "t1", refreshKey: 0 })));
+    const grid = document.querySelector<HTMLElement>("[data-testid=priorities]")!.parentElement!;
+    const classes = grid.className.split(/\s+/);
+    expect(classes).toContain("xl:items-stretch");
+    expect(classes).toContain("items-start");
+    expect(classes.some((c) => /^(xl:)?h-\[/.test(c))).toBe(false);
+  });
+});
