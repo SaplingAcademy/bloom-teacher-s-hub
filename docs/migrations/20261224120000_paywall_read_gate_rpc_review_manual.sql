@@ -75,6 +75,8 @@ as $$
     -- 20261224120000: auxiliares de políticas (true/false do próprio usuário)
     'is_my_contact', 'workspace_media_note_rule', 'workspace_note_accessible', 'workspace_personal_note_owned',
     'workspace_project_accessible', 'workspace_project_owner', 'workspace_project_writable',
+    -- 20261226120000: auxiliar das políticas de workspace_note_images (true/false do próprio usuário)
+    'workspace_note_writable',
     -- 20261224120000: diagnóstico inicial do próprio professor (tabela isenta)
     'accept_teacher_diagnostic_consent', 'complete_teacher_diagnostic', 'get_my_teacher_diagnostic',
     'save_teacher_diagnostic_step',
