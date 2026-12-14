@@ -613,6 +613,8 @@ function StudentsPage() {
     tab: requestedTab,
   } = Route.useSearch();
   const navigate = useNavigate();
+  // Both "Criar pacote" buttons: Finance → packages tab with the existing create form focused (survives a refresh).
+  const goToCreatePackage = () => navigate({ to: "/finance", search: { tab: "packages", new: 1 } });
   const { lang, t: tr, formatStatus } = useLanguage();
   const studentSave = useSaveFeedback();
   const { user } = useAuth();
@@ -3201,7 +3203,7 @@ function StudentsPage() {
                         variant="outline"
                         size="sm"
                         className="h-8 text-xs font-semibold rounded-lg gap-1.5"
-                        onClick={() => navigate({ to: "/finance" })}
+                        onClick={() => void goToCreatePackage()}
                       >
                         <Plus className="h-3.5 w-3.5" />
                         {tr("auditUi.createPackage")}
@@ -3934,7 +3936,7 @@ function StudentsPage() {
               onClick={() => {
                 pendingNewStudentOpenRef.current = null;
                 setShowNoPackagesPrompt(false);
-                navigate({ to: "/finance", search: { tab: "packages", new: 1 } });
+                void goToCreatePackage();
               }}
             >
               <Plus className="h-4 w-4" />
