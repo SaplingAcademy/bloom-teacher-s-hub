@@ -21,6 +21,7 @@ import { GameRunner } from "./GameRunner";
 import { ShareControls } from "./ShareControls";
 import { StatusBadge } from "./GamesHub";
 import { LifecycleBadge, MetaFields } from "./library-parts";
+import { NEW_TAB } from "@/lib/games/play-route";
 import { useGamesText } from "./shared";
 
 export const GAME_QUERY_KEY = (teacherId: string | undefined, id: string) =>
@@ -281,7 +282,7 @@ function Editor({
           </Button>
           {record?.status === "ready" && !dirty && (
             <Button asChild variant="secondary" className="rounded-full">
-              <Link to="/jogos/$gameId/jogar" params={{ gameId: record.id }}>
+              <Link to="/jogos/$gameId/jogar" params={{ gameId: record.id }} {...NEW_TAB}>
                 <Play className="mr-1.5 h-4 w-4" aria-hidden />
                 {g("editor.play")}
               </Link>

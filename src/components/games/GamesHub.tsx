@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Link2, MoreHorizontal, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import { Copy, Link2, MoreHorizontal, Pencil, Play, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -35,6 +35,8 @@ import { KIND_META } from "@/lib/games/catalog";
 import { mainItems } from "@/lib/games/validate";
 import { GAME_KINDS, type GameKind, type GameRecord } from "@/lib/games/types";
 import { cn } from "@/lib/utils";
+import { NEW_TAB } from "@/lib/games/play-route";
+import { PrintActivityDialog } from "./PrintActivityDialog";
 import { ShareControls } from "./ShareControls";
 import { useGamesText } from "./shared";
 
@@ -107,6 +109,7 @@ export function GamesHub() {
   const [chooser, setChooser] = useState(false);
   const [toDelete, setToDelete] = useState<GameRecord | null>(null);
   const [sharing, setSharing] = useState<GameRecord | null>(null);
+  const [printing, setPrinting] = useState<string | null>(null);
   const invalidate = () => queryClient.invalidateQueries({ queryKey: GAMES_QUERY_KEY(user?.id) });
   const failMessage = (e: unknown) =>
     g(
@@ -275,6 +278,12 @@ export function GamesHub() {
                           <Copy className="mr-2 h-4 w-4" aria-hidden />
                           {g("actions.duplicate")}
                         </DropdownMenuItem>
+                        {game.status === "ready" && (
+                          <DropdownMenuItem onSelect={() => setPrinting(game.id)}>
+                            <Printer className="mr-2 h-4 w-4" aria-hidden />
+                            {g("print.action")}
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onSelect={() => setSharing(game)}>
                           <Link2 className="mr-2 h-4 w-4" aria-hidden />
                           {g("actions.share")}
@@ -304,7 +313,7 @@ export function GamesHub() {
                     </Button>
                     {game.status === "ready" ? (
                       <Button asChild size="sm" className="flex-1 rounded-full">
-                        <Link to="/jogos/$gameId/jogar" params={{ gameId: game.id }}>
+                        <Link to="/jogos/$gameId/jogar" params={{ gameId: game.id }} {...NEW_TAB}>
                           <Play className="mr-1.5 h-4 w-4" aria-hidden />
                           {g("actions.play")}
                         </Link>
@@ -349,6 +358,8 @@ export function GamesHub() {
           )}
         </DialogContent>
       </Dialog>
+
+      <PrintActivityDialog gameId={printing} onClose={() => setPrinting(null)} />
 
       <AlertDialog open={Boolean(toDelete)} onOpenChange={(o) => !o && setToDelete(null)}>
         <AlertDialogContent>

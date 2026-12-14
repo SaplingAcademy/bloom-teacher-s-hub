@@ -13,6 +13,7 @@ import { useAccessGate } from "@/hooks/use-access-gate";
 import { useLanguage } from "@/hooks/use-language";
 import { appShellMode, blockedRedirectTarget, isSubscriptionRoute, pendingOnboardingStep } from "@/lib/billing/access-gate";
 import { SubscriptionOnlyShell } from "@/components/bloom/billing/SubscriptionOnlyShell";
+import { isImmersivePlayRoute } from "@/lib/games/play-route";
 import { isStudentUser } from "@/lib/student-portal/activation";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
 
@@ -36,6 +37,7 @@ function AppLayout() {
   // Where a blocked teacher goes from this path (a string, so the layout does not re-render on
   // every router update).
   const blockedTarget = useLocation({ select: (location) => blockedRedirectTarget(location.pathname) });
+  const immersive = useLocation({ select: (location) => isImmersivePlayRoute(location.pathname) });
   // Scheduled contract renewals: activation fallback when the app opens (same RPC as the schedule).
   useScheduledContractActivation(teacherId);
   // Accounts created after the legal-acceptance requirement (Google, invite) accept on first access.
@@ -171,6 +173,15 @@ function AppLayout() {
           <Outlet />
         </SubscriptionOnlyShell>
         <TrialWelcomeModal teacherId={user.id} />
+      </>
+    );
+  }
+  // The game play tab (opened in a new tab) shows only the game: same gates above, no platform shell.
+  if (immersive) {
+    return (
+      <>
+        <ResumeAfterAuth />
+        <Outlet />
       </>
     );
   }

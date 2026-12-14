@@ -185,3 +185,24 @@ describe("_app layout — pending onboarding questionnaire", () => {
     }
   });
 });
+
+describe("_app layout — immersive game tab (/jogos/$gameId/jogar)", () => {
+  it("allowed accounts see only the game page: no header, menu or modals", async () => {
+    for (const g of ["ok", "trial"]) {
+      await open("/jogos/abc/jogar", g);
+      expect(has("outlet")).toBe(true);
+      expect(has("app-top-nav")).toBe(false);
+    }
+  });
+  it("still runs the subscription gate: blocked accounts are redirected, nothing renders while loading", async () => {
+    await open("/jogos/abc/jogar", "subscription_required");
+    expect(navigations).toContain("/assinatura");
+    expect(has("outlet")).toBe(false);
+    await open("/jogos/abc/jogar", "pending");
+    expect(has("outlet")).toBe(false);
+  });
+  it("other game pages keep the platform shell", async () => {
+    await open("/jogos/abc/editar", "ok");
+    expect(has("app-top-nav")).toBe(true);
+  });
+});

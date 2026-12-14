@@ -6,7 +6,7 @@
  * on the server (`game_library_copy`). A missing migration surfaces as GameApiError("unavailable").
  */
 import { supabase } from "@/lib/supabase";
-import { classifyError, GameApiError } from "./api";
+import { classifyError, GameApiError, getGame } from "./api";
 import {
   LIBRARY_PAGE_SIZE,
   normalizeMeta,
@@ -15,7 +15,14 @@ import {
   type LibrarySearch,
   type Visibility,
 } from "./blueprint";
-import { isGameKind, type GameContent, type GameKind, type GameSettings, type GameStatus } from "./types";
+import {
+  isGameKind,
+  type GameContent,
+  type GameDraft,
+  type GameKind,
+  type GameSettings,
+  type GameStatus,
+} from "./types";
 
 type PgError = { code?: string; message?: string; details?: string | null } | null;
 const client = supabase as unknown as {
@@ -206,4 +213,29 @@ export async function moderateGame(gameId: string, action: "remove" | "dismiss",
     p_reason: reason ?? null,
   });
   if (error) fail(error);
+}
+
+/** A game ready to be rebuilt by the engines (play tab and printing). */
+export type LoadedGame =
+  | { source: "library"; game: LibraryGame }
+  | { source: "legacy"; game: GameDraft & { id: string; status: GameStatus } };
+
+/**
+ * Reads the blueprint of an own or community game through `game_library_get` (RLS/visibility and
+ * the read gate are enforced by the database; a private game of another teacher is null). Without
+ * the library migration, own games are read from the table under RLS as before. Read-only.
+ */
+export async function loadGameBlueprint(id: string): Promise<LoadedGame | null> {
+  try {
+    const game = await getLibraryGame(id);
+    return game ? { source: "library", game } : null;
+  } catch (e) {
+    if (!(e instanceof GameApiError && e.code === "unavailable")) throw e;
+    try {
+      return { source: "legacy", game: await getGame(id) };
+    } catch (inner) {
+      if (inner instanceof GameApiError && inner.code === "not_found") return null;
+      throw inner;
+    }
+  }
 }
