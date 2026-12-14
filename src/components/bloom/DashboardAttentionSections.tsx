@@ -11,8 +11,9 @@ interface DashboardAttentionSectionsProps {
   refreshKey: number;
 }
 
-/** Two-column dashboard grid (Priorities | right column). */
-const ATTENTION_GRID = "grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
+/** Two-column dashboard grid (Priorities | right column). On xl both columns stretch to the row, so the
+ *  Priorities card ends level with the right column; its content stays at the top (spare room is inside). */
+const ATTENTION_GRID = "grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-stretch";
 /** Upper bound for the fitted desktop height, so very tall screens keep a moderately sized panel. */
 const FIT_MAX_HEIGHT = 640;
 
