@@ -1,7 +1,7 @@
 import { formatOnboardingPaymentMethod, t as i18nT } from "@/lib/i18n";
 import { toUserMessage } from "@/lib/user-error";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLanguage } from "@/hooks/use-language";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
@@ -155,8 +155,14 @@ const FINANCE_TAB_PARAM: Record<FinanceTab, "packages" | "expenses" | undefined>
 
 export const Route = createFileRoute("/_app/finance")({
   // ?tab keeps the open tab across a refresh and makes it linkable (default: the ledger).
-  validateSearch: (search: Record<string, unknown>): { tab?: "packages" | "expenses" } =>
-    search.tab === "packages" || search.tab === "expenses" ? { tab: search.tab } : {},
+  // ?tab=packages&new=1 (e.g. "Criar pacote" in Students) also focuses the existing create-package form.
+  validateSearch: (search: Record<string, unknown>): { tab?: "packages" | "expenses"; new?: 1 } => {
+    const tab = search.tab === "packages" || search.tab === "expenses" ? search.tab : undefined;
+    if (!tab) return {};
+    return tab === "packages" && (search.new === 1 || search.new === "1" || search.new === true)
+      ? { tab, new: 1 }
+      : { tab };
+  },
   head: () => ({
     meta: [
       { title: "Finance · Bloom" },
@@ -411,7 +417,7 @@ function FinancePage() {
   const { user } = useAuth();
   const { lang, t: tr } = useLanguage();
   const t = translations[lang];
-  const { tab: requestedTab } = Route.useSearch();
+  const { tab: requestedTab, new: createPackageRequested } = Route.useSearch();
   const navigate = useNavigate();
   const tabFromUrl = (): FinanceTab => (requestedTab === "packages" ? "Packages" : requestedTab === "expenses" ? "Expenses" : "Ledger");
   const [activeTab, setActiveTab] = useState<FinanceTab>(tabFromUrl);
@@ -439,6 +445,18 @@ function FinancePage() {
 
   // Dialog States
   const [isPkgOpen, setIsPkgOpen] = useState(false);
+  const pkgNameRef = useRef<HTMLInputElement>(null);
+  // ?new=1 on the packages tab: bring the existing create form into view and focus its first field.
+  useEffect(() => {
+    if (activeTab !== "Packages" || createPackageRequested !== 1) return;
+    const frame = requestAnimationFrame(() => {
+      const input = pkgNameRef.current;
+      if (!input) return;
+      input.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      input.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeTab, createPackageRequested]);
   const [isExpOpen, setIsExpOpen] = useState(false);
 
   // Package Form State
@@ -1081,6 +1099,7 @@ function FinancePage() {
                   {t.packageName}
                 </Label>
                 <Input
+                  ref={pkgNameRef}
                   id="pkg-name"
                   value={pkgName}
                   onChange={(e) => setPkgName(e.target.value)}

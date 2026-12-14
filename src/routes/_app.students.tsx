@@ -3934,7 +3934,7 @@ function StudentsPage() {
               onClick={() => {
                 pendingNewStudentOpenRef.current = null;
                 setShowNoPackagesPrompt(false);
-                navigate({ to: "/finance" });
+                navigate({ to: "/finance", search: { tab: "packages", new: 1 } });
               }}
             >
               <Plus className="h-4 w-4" />
