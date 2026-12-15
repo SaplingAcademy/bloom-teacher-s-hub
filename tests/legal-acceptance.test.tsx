@@ -236,7 +236,7 @@ describe("public sign-up form", () => {
     vi.unstubAllEnvs();
   });
 
-  it("login never shows the chosen plan/price, but keeps the choice saved; sign-up still shows it", async () => {
+  it("neither login nor sign-up shows the chosen plan/price, and the choice stays saved for checkout", async () => {
     rememberReturnTo("/assinatura?metodo=cartao");
     m.search = { mode: "login" };
     try {
@@ -252,8 +252,14 @@ describe("public sign-up form", () => {
     }
     act(() => root.unmount());
     host.remove();
+    m.search = { mode: "signup" };
     await render();
-    expect(host.querySelector('[data-testid="auth-picked-plan"]')?.textContent).toContain("Plano escolhido");
+    expect(host.querySelector('[data-testid="auth-picked-plan"]')).toBeNull();
+    expect(host.textContent).not.toContain("Plano escolhido");
+    expect(host.textContent).not.toContain("sem esperar o e-mail de confirmação");
+    expect(host.textContent).not.toContain("R$");
+    expect(googleButton()).toBeTruthy();
+    expect(peekReturnTo()).toEqual({ to: "/assinatura", metodo: "cartao" });
   });
 
   it("keeps the sign-up-closed notice while the legal schema is not applied", async () => {
