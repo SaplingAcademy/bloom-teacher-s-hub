@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { Sprout } from "lucide-react";
@@ -17,20 +17,31 @@ import {
 import {
   TRIAL_WELCOME_QUERY_KEY,
   TRIAL_WELCOME_STORAGE_BASE,
+  claimTrialWelcome,
   fetchConfirmedTrial,
   shouldShowTrialWelcome,
 } from "@/lib/billing/trial-welcome";
 
 /**
- * Welcome pop-up for a free trial confirmed by the AbacatePay webhook (status 'trialing').
- * Shown once per trial (marked per account in browser storage when it opens, so a refresh does
- * not repeat it). Presentation only: no billing, permission or database writes.
+ * Welcome pop-up for a free trial confirmed by the AbacatePay webhook (status 'trialing'), only in
+ * the first 24 hours of the trial and at most once per account: it opens only after
+ * `claimTrialWelcome` marks settings.trial_welcome_seen_at (device storage is just a shortcut and
+ * the fallback while that column is not installed). No billing or permission changes.
  */
 export function TrialWelcomeModal({ teacherId }: { teacherId: string }) {
   const { t, lang } = useLanguage();
   const { plan, isSuperAdmin, isLoading: planLoading } = usePlan();
   const { pathname } = useLocation();
   const [openTrialId, setOpenTrialId] = useState<string | null>(null);
+  const claiming = useRef<string | null>(null);
+  // Unmount only (not every effect re-run): a claimed welcome must still open after a route change.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const { data: trial } = useQuery({
     queryKey: TRIAL_WELCOME_QUERY_KEY(teacherId),
@@ -51,9 +62,14 @@ export function TrialWelcomeModal({ teacherId }: { teacherId: string }) {
       seenTrialId: getUserItem(TRIAL_WELCOME_STORAGE_BASE, teacherId),
       now: new Date(),
     });
-    if (!show) return;
-    setUserItem(TRIAL_WELCOME_STORAGE_BASE, trial.id, teacherId);
-    setOpenTrialId(trial.id);
+    if (!show || claiming.current === trial.id) return;
+    claiming.current = trial.id;
+    void claimTrialWelcome(teacherId)
+      .catch(() => "error" as const)
+      .then((claim) => {
+        if (claim !== "error") setUserItem(TRIAL_WELCOME_STORAGE_BASE, trial.id, teacherId);
+        if (mounted.current && (claim === "claimed" || claim === "unavailable")) setOpenTrialId(trial.id);
+      });
   }, [trial, plan, isSuperAdmin, planLoading, pathname, teacherId, openTrialId]);
 
   const days = String(BLOOM_PRO_TRIAL_DAYS);

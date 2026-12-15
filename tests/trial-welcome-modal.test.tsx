@@ -8,18 +8,44 @@ const m = vi.hoisted(() => ({
   row: null as Record<string, unknown> | null,
   error: null as unknown,
   filters: [] as [string, unknown][],
+  // settings (persistent once-per-account record)
+  seenAt: null as string | null,
+  hasSettings: true,
+  claimError: null as unknown,
+  claimGate: null as Promise<void> | null,
+  claims: 0,
+  updates: [] as Record<string, unknown>[],
   plan: { plan: "free" as "free" | "pro" | null, isSuperAdmin: false, isLoading: false },
   pathname: "/",
 }));
 vi.mock("@/lib/supabase", () => ({
   supabase: {
-    from: () => {
+    from: (table: string) => {
       const chain: Record<string, unknown> = {};
-      chain.select = () => chain;
-      chain.eq = (col: string, value: unknown) => (m.filters.push([col, value]), chain);
+      let update: Record<string, unknown> | null = null;
+      let onlyUnseen = false;
+      chain.select = () => {
+        if (!update) return chain;
+        // UPDATE settings … WHERE trial_welcome_seen_at IS NULL RETURNING teacher_id
+        return (async () => {
+          m.claims += 1;
+          if (m.claimGate) await m.claimGate;
+          if (m.claimError) return { data: null, error: m.claimError };
+          m.updates.push(update!);
+          if (!m.hasSettings || (onlyUnseen && m.seenAt !== null)) return { data: [], error: null };
+          m.seenAt = String(update!.trial_welcome_seen_at);
+          return { data: [{ teacher_id: "t1" }], error: null };
+        })();
+      };
+      chain.update = (values: Record<string, unknown>) => ((update = values), chain);
+      chain.is = (col: string, value: unknown) => ((onlyUnseen = col === "trial_welcome_seen_at" && value === null), chain);
+      chain.eq = (col: string, value: unknown) => (table === "billing_subscriptions" && m.filters.push([col, value]), chain);
       chain.order = () => chain;
       chain.limit = () => chain;
-      chain.maybeSingle = async () => ({ data: m.row, error: m.error });
+      chain.maybeSingle = async () =>
+        table === "settings"
+          ? { data: m.hasSettings ? { teacher_id: "t1" } : null, error: null }
+          : { data: m.row, error: m.error };
       return chain;
     },
   },
@@ -102,6 +128,12 @@ describe("TrialWelcomeModal", () => {
     };
     m.error = null;
     m.filters = [];
+    m.seenAt = null;
+    m.hasSettings = true;
+    m.claimError = null;
+    m.claimGate = null;
+    m.claims = 0;
+    m.updates = [];
     m.plan = { plan: "free", isSuperAdmin: false, isLoading: false };
     m.pathname = "/";
     host = document.createElement("div");
@@ -176,5 +208,92 @@ describe("TrialWelcomeModal", () => {
     m.error = { code: "42703", message: "column does not exist" };
     await render();
     expect(dialog()).toBeNull();
+  });
+
+  const rerender = async () => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+  };
+  const trialRow = (startedAt: string, endsAt = "2027-01-05T12:00:00Z") => ({
+    id: "sub-1", status: "trialing", dev_mode: false, trial_ends_at: endsAt, created_at: startedAt,
+  });
+
+  it("new account (Google or e-mail): shows once on the first trial day and records it in the account", async () => {
+    m.row = trialRow("2027-01-01T11:30:00Z");
+    await render();
+    expect(dialog()).not.toBeNull();
+    expect(m.updates).toHaveLength(1);
+    expect(m.seenAt).not.toBeNull();
+  });
+
+  it("existing account in later trial days never sees it, whatever the sign-in route (Criar conta / Entrar)", async () => {
+    // Day 4 of 4, browser storage purged by logout: same result for signup or login with Google.
+    m.row = trialRow("2026-12-29T12:00:00Z", "2027-01-02T12:00:00Z");
+    await render();
+    expect(dialog()).toBeNull();
+    expect(m.claims).toBe(0);
+    // Last minutes of the trial, no created_at: start falls back to trial_ends_at − 4 days.
+    m.row = { id: "sub-1", status: "trialing", dev_mode: false, trial_ends_at: "2027-01-01T12:05:00Z" };
+    await rerender();
+    expect(dialog()).toBeNull();
+    expect(m.claims).toBe(0);
+  });
+
+  it("Pro ativa or no trialing row: never shown", async () => {
+    m.row = null;
+    m.plan = { plan: "pro", isSuperAdmin: false, isLoading: false };
+    await render();
+    expect(dialog()).toBeNull();
+    expect(m.claims).toBe(0);
+  });
+
+  it("logout/login, another device or a cleared browser on the first day: the account record wins", async () => {
+    m.row = trialRow("2027-01-01T11:00:00Z");
+    await render();
+    expect(dialog()).not.toBeNull();
+    // logout purges Bloom keys; another device has none
+    localStorage.clear();
+    await rerender();
+    expect(dialog()).toBeNull();
+    expect(m.claims).toBe(2);
+    expect(m.updates).toHaveLength(2); // second UPDATE matched nothing (already seen)
+    // page refresh keeps it closed too
+    await rerender();
+    expect(dialog()).toBeNull();
+  });
+
+  it("never opens before the account check finishes, and stays closed when it fails", async () => {
+    m.row = trialRow("2027-01-01T11:00:00Z");
+    let release!: () => void;
+    m.claimGate = new Promise<void>((r) => (release = r));
+    await render();
+    expect(m.claims).toBe(1);
+    expect(dialog()).toBeNull();
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(dialog()).not.toBeNull();
+
+    localStorage.clear();
+    m.seenAt = null;
+    m.claimGate = null;
+    m.claimError = { code: "42501", message: "permission denied" };
+    await rerender();
+    expect(dialog()).toBeNull();
+    expect(localStorage.getItem(`${TRIAL_WELCOME_STORAGE_BASE}:t1`)).toBeNull();
+  });
+
+  it("without the column (migration not applied) or a settings row, falls back to the first-day window + device", async () => {
+    m.row = trialRow("2027-01-01T11:00:00Z");
+    m.claimError = { code: "PGRST204", message: "Could not find the 'trial_welcome_seen_at' column" };
+    await render();
+    expect(dialog()).not.toBeNull();
+    await rerender();
+    expect(dialog()).toBeNull();
+
+    localStorage.clear();
+    m.claimError = null;
+    m.hasSettings = false;
+    await rerender();
+    expect(dialog()).not.toBeNull();
   });
 });
