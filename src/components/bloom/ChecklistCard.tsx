@@ -235,10 +235,12 @@ export function ChecklistCard({ expanded = false, onExpand }: { expanded?: boole
   return (
     <TooltipProvider delayDuration={350}>
       <section aria-label={t("checklist.title")} data-checklist-view={expanded ? "expanded" : "compact"}
-        className={expanded ? "flex h-full min-w-0 flex-col overflow-hidden bg-card" : "flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm xl:h-full"}>
-        <header className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-primary/10 bg-primary-soft/40 px-4 sm:px-5 ${expanded ? "py-4 pr-12" : "py-1"}`}>
+        // Compact (Today) card uses the approved "Premium" look (styles.css, .checklist-premium*): forest header
+        // with the Bloom pattern, cream body with a ~4% pattern texture. Presentation only; the modal keeps its look.
+        className={expanded ? "flex h-full min-w-0 flex-col overflow-hidden bg-card" : "checklist-premium flex min-w-0 flex-col overflow-hidden rounded-2xl border shadow-sm xl:h-full"}>
+        <header className={`flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 sm:px-5 ${expanded ? "border-b border-primary/10 bg-primary-soft/40 py-4 pr-12" : "checklist-premium-header py-2.5"}`}>
           <div className="flex min-w-0 items-center gap-1">
-            <h2 className={`flex items-center gap-2 font-display font-extrabold leading-none text-primary ${expanded ? "text-xl" : "text-lg"}`}>
+            <h2 className={`flex items-center gap-2 font-display font-extrabold leading-none ${expanded ? "text-xl text-primary" : "text-lg text-white [&_svg]:text-[#BFD98A]"}`}>
               {selected === 0 ? <ListChecks className="h-5 w-5 shrink-0" aria-hidden="true" /> : <History className="h-5 w-5 shrink-0" aria-hidden="true" />}
               {t(selected === 0 ? "checklist.title" : "checklist.history")}
             </h2>
@@ -246,21 +248,21 @@ export function ChecklistCard({ expanded = false, onExpand }: { expanded?: boole
               <InfoTooltip
                 label={`${t("globalUi.aboutPage")} ${t("checklist.title")}`}
                 text={t("checklist.info")}
-                className="text-muted-foreground"
+                className={expanded ? "text-muted-foreground" : "text-white/85"}
               />
             )}
           </div>
           <div className="flex items-center gap-1">
-            {!unavailable && <span aria-live="polite" className="text-xs font-semibold text-muted-foreground">
+            {!unavailable && <span aria-live="polite" className={expanded ? "text-xs font-semibold text-muted-foreground" : "checklist-premium-pill text-xs font-semibold"}>
               {selected === 0
                 ? t(pendingCount === 1 ? "checklist.pendingOne" : "checklist.pending").replace("{count}", String(pendingCount))
                 : t(history.length === 1 ? "checklist.overdueOne" : "checklist.overdueCount").replace("{count}", String(history.length))}
             </span>}
-            {onExpand && !expanded && <ExpandPanelButton label={t("checklist.expand")} onClick={onExpand} className="-mr-1.5 text-primary/70 hover:text-primary" />}
+            {onExpand && !expanded && <ExpandPanelButton label={t("checklist.expand")} onClick={onExpand} className="-mr-1.5 rounded-full bg-[#163020]/55 text-white/85 hover:bg-[#163020]/80 hover:text-white" />}
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className={`flex min-h-0 flex-1 flex-col ${expanded ? "" : "checklist-premium-body"}`}>
           {isLoading || !today ? <div role="status" aria-label={t("checklist.loading")} className="space-y-3 px-4 py-5 sm:px-5">
             <span className="sr-only">{t("checklist.loading")}</span>
             {[0, 1, 2, 3].map((id) => <div key={id} className="flex gap-3 py-1"><Skeleton className="h-4 w-4 shrink-0" /><Skeleton className="h-4 flex-1" /></div>)}
@@ -281,7 +283,8 @@ export function ChecklistCard({ expanded = false, onExpand }: { expanded?: boole
                         onChange={(event) => { setTitle(event.target.value); createId.current = null; }}
                         disabled={unavailable || adding} required className="h-9 min-w-0 flex-1 text-sm" />
                       <Tool label={t("checklist.add")}><Button type="submit" size="icon" aria-label={t("checklist.add")}
-                        disabled={unavailable || adding || !title.trim() || (newDeadline.deadline_type === "specific" && !newDeadline.due_date)} className="shrink-0">
+                        disabled={unavailable || adding || !title.trim() || (newDeadline.deadline_type === "specific" && !newDeadline.due_date)}
+                        className={expanded ? "shrink-0" : "shrink-0 bg-[#163020] text-white hover:bg-[#163020]/90"}>
                         {adding ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}
                       </Button></Tool>
                     </div>
