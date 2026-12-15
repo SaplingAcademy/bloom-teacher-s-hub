@@ -826,3 +826,23 @@ main::-webkit-scrollbar-thumb:hover {
   .auth-immersive-bg { bottom: auto; height: 260px; }
   .auth-immersive-bg::after { background: linear-gradient(180deg, rgb(24 34 10 / .55), rgb(24 34 10 / .2) 60%, #2f4114); }
 }
+
+/* Checklist card on Today: approved "Premium" look (presentation only). Forest header with the Bloom pattern
+   coming in from the right under a gradient, lime hairline, cream body with the same pattern at ~4%. */
+.checklist-premium { position: relative; isolation: isolate; background: #FBFAF6; border-color: #D9E0D3; box-shadow: 0 10px 30px -18px rgb(22 48 32 / .45); }
+.checklist-premium-header { position: relative; overflow: hidden; background: #163020; border-bottom: 1px solid #8FAE2B; }
+.checklist-premium-header::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(90deg, #163020 0%, #163020 36%, rgb(22 48 32 / .72) 62%, rgb(22 48 32 / .25) 100%),
+    url("/billing/bloom-signature-pattern.webp") right center / 380px auto repeat;
+}
+.checklist-premium-header > * { position: relative; z-index: 1; }
+.checklist-premium-pill { color: rgb(255 255 255 / .85); background: rgb(22 48 32 / .7); border: 1px solid rgb(255 255 255 / .22); border-radius: 999px; padding: 2px 9px; }
+.checklist-premium-body { position: relative; }
+.checklist-premium-body::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: url("/billing/bloom-signature-pattern.webp") 0 0 / 420px auto repeat; opacity: .04; filter: saturate(.5);
+}
+.checklist-premium-body > * { position: relative; z-index: 1; }
+:root:not(.dark) .checklist-premium-body input { background-color: #fff; }
+.dark .checklist-premium { background: var(--card); border-color: var(--border); }
