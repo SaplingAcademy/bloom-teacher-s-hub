@@ -62,7 +62,6 @@ export function TrialDayPill({ className }: { className?: string }) {
         className,
       )}
     >
-      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-sidebar-primary" />
       <span aria-hidden="true" className="hidden sm:inline">
         {t("billingCheckout.trialPill.short")}
       </span>

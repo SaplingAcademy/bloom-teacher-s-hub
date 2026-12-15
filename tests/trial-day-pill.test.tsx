@@ -173,6 +173,9 @@ describe("TrialDayPill in the header", () => {
     expect(pill()?.textContent).toContain("Teste grátis");
     expect(pill()?.textContent).toContain("2/4");
     expect(pill()?.getAttribute("aria-label")).toBe("Teste grátis: dia 2 de 4. Ver assinatura");
+    // no decorative dot before the text (only the text spans remain)
+    expect(pill()?.querySelector(".rounded-full")).toBeNull();
+    expect(pill()?.firstElementChild?.textContent?.trim()).toBe("Teste grátis");
     // only the teacher's own confirmed production trial is read
     expect(m.filters).toEqual(
       expect.arrayContaining([
