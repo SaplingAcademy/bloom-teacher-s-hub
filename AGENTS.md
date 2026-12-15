@@ -32,6 +32,7 @@
 - Links that should start a package use `/finance?tab=packages&new=1`: Finance only focuses its existing inline create-package form (no second form or modal), and the params survive a refresh.
 - The Finance student combobox consumes useStudentsQuery and filters RealInvoice.studentId through filterReceivables; the existing teacher-scoped cache and invoice relation prevent duplicate student sources and name-based financial matching.
 - Finance/Today share `calculateReceivedCentsForMonth` and `invoiceReceiptFields`; Today uses read-only `fetchTeacherReceivedInvoices` in its dashboard cache, never the Finance sync query, to avoid generating charges.
+- Today's "Termine de personalizar sua Bloom" reminder is the compact `FinishSetupHint` next to the values (eye) toggle (own row below the header under md), shown only while onboarding is not completed or was skipped. Its X only hides the reminder (never completes or changes onboarding): `settings.today_setup_hint_dismissed_at` (`src/lib/setup-hint.ts`, manual SQL `docs/migrations/20261230120000_today_setup_hint_manual.sql`) plus a per-account user-storage marker, the only fallback while the column is missing; it never shows before the account read resolves.
 - Today's lessons popover consumes the same `metrics.todayEvents` as the count and passes occurrence IDs to Calendar's existing `eventId` search handling; it performs no reads on open, keeping presentation separate from canonical daily discovery.
 
 ## Attendance priorities

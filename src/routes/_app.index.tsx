@@ -63,6 +63,7 @@ import { StatCard } from "@/components/bloom/StatCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TodayLessonsCard } from "@/components/bloom/TodayLessonsCard";
 import { FinancialPrivacyToggle } from "@/components/bloom/FinancialPrivacyToggle";
+import { FinishSetupHint } from "@/components/bloom/FinishSetupHint";
 import { useFinancialPrivacy } from "@/lib/financial-privacy";
 import {
   Dialog,
@@ -160,9 +161,6 @@ const translations = {
     greetingAfternoon: "Good afternoon",
     greetingEvening: "Good evening",
     greeting: "Good morning",
-    finishSetupTitle: "Finish personalizing your Bloom 🌱",
-    finishSetupSubtitle: "Complete a few details to get the most out of your schedule, finances, and insights.",
-    continueSetup: "Continue setup",
     prioritiesTitle: "Today's Priorities",
     prioritiesSubtitle:
       "Everything Bloom believes you should accomplish today, based on your students, classes and business.",
@@ -219,9 +217,6 @@ const translations = {
     greetingAfternoon: "Boa tarde",
     greetingEvening: "Boa noite",
     greeting: "Bom dia",
-    finishSetupTitle: "Termine de personalizar sua Bloom 🌱",
-    finishSetupSubtitle: "Complete algumas informações para aproveitar melhor sua agenda, finanças e recomendações.",
-    continueSetup: "Continuar configuração",
     prioritiesTitle: "Prioridades de Hoje",
     prioritiesSubtitle:
       "Tudo o que a Bloom acredita que você deve realizar hoje, com base em seus alunos, turmas e negócios.",
@@ -830,6 +825,14 @@ function TodayPage() {
         eyebrowClassName="text-accent/65"
         actions={
           <>
+            {user?.id && (
+              <FinishSetupHint
+                teacherId={user.id}
+                onboardingCompleted={profile?.onboarding_completed}
+                onboardingStatus={profile?.onboarding_status}
+                className="hidden md:flex"
+              />
+            )}
             <FinancialPrivacyToggle className="h-9 w-9" />
             {showAiDayPlanner && (
               <button className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-warm px-4 text-sm font-semibold text-accent-foreground shadow-[var(--shadow-sm)] transition-transform hover:-translate-y-0.5 cursor-pointer">
@@ -839,6 +842,15 @@ function TodayPage() {
           </>
         }
       />
+      {/* Small screens: the setup hint gets its own row so it never covers the title or the eye toggle. */}
+      {user?.id && (
+        <FinishSetupHint
+          teacherId={user.id}
+          onboardingCompleted={profile?.onboarding_completed}
+          onboardingStatus={profile?.onboarding_status}
+          className="-mt-3 w-fit max-w-full md:hidden"
+        />
+      )}
 
       {/* DAILY PRIORITIES AND CHECKLIST (right after the greeting, before the indicators) */}
       {/* Indicators (Aulas hoje + Receita deste mês) sit under the Checklist, in the right column. */}
@@ -887,32 +899,6 @@ function TodayPage() {
           </div>
           }
         />
-      )}
-
-      {/* Skipped Onboarding Completion Card */}
-      {(!profile?.onboarding_completed || profile?.onboarding_status === "skipped") && (
-        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in duration-300">
-          <div className="flex items-start gap-3.5">
-            <div className="h-10 w-10 rounded-xl bg-amber-100 flex items-center justify-center text-amber-800 shrink-0 shadow-inner">
-              <Settings className="h-5 w-5 text-amber-800" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="font-outfit font-extrabold text-base text-stone-900">
-                {t.finishSetupTitle}
-              </h4>
-              <p className="text-xs text-stone-600 font-medium leading-relaxed">
-                {t.finishSetupSubtitle}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate({ to: "/onboarding" })}
-            className="shrink-0 px-4 py-2.5 rounded-xl bg-[#163020] text-[#F4EBE1] hover:bg-emerald-950 font-bold text-xs shadow-sm transition-all cursor-pointer"
-          >
-            {t.continueSetup}
-          </button>
-        </div>
       )}
 
       {/* ADD/EDIT TASK MODAL */}
