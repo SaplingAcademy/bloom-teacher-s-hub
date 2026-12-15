@@ -124,16 +124,25 @@ describe("TrialWelcomeModal", () => {
       ]),
     );
     const text = (dialog()?.textContent ?? "").replace(/\s+/g, " ");
-    expect(text).toContain("Seu espaço para florescer começa agora! 🌱");
-    expect(text).toContain("Você tem 4 dias gratuitos para conhecer a Bloom");
-    expect(text).toContain("todos os recursos do Bloom Pro ficam liberados para você");
-    expect(text).toMatch(
-      /Nenhuma cobrança será feita hoje\. Após os 4 dias, sua assinatura será de R\$\s89,00\/mês/,
+    expect(text).toContain("Vamos florescer seu negócio!");
+    expect(text).toContain(
+      "Vamos te ajudar a gerenciar todo o seu negócio em um só lugar. Explore a Bloom pra organizar sua rotina com tranquilidade.",
     );
+    expect(text).not.toContain("Nenhuma cobrança será feita hoje");
+    // the lily asset replaces the old icon; order: image, title, main text, CTA, billing note
+    const image = dialog()!.querySelector<HTMLImageElement>('[data-testid="trial-welcome-image"]')!;
+    expect(image.getAttribute("src")).toBe("/billing/trial-welcome-lily.webp");
+    expect(image.getAttribute("alt")).toBe("Lírio da Bloom");
+    const billing = dialog()!.querySelector('[data-testid="trial-welcome-billing"]')!;
+    expect(billing.textContent?.replace(/\s+/g, " ")).toMatch(
+      /^Após os 4 dias, sua assinatura será de R\$\s89,00\/mês, a menos que você decida cancelar antes\.$/,
+    );
+    const cta = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Começar agora!")!;
+    expect(cta.compareDocumentPosition(billing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(localStorage.getItem(`${TRIAL_WELCOME_STORAGE_BASE}:t1`)).toBe("sub-1");
 
     const button = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent === "Começar a explorar a Bloom",
+      (b) => b.textContent === "Começar agora!",
     )!;
     await act(async () => button.click());
     await act(async () => new Promise((r) => setTimeout(r, 50)));
