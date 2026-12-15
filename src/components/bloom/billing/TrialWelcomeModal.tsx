@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { Sprout } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/hooks/use-language";
 import { usePlan } from "@/hooks/use-plan";
@@ -68,31 +67,41 @@ export function TrialWelcomeModal({ teacherId }: { teacherId: string }) {
     <Dialog open={openTrialId !== null} onOpenChange={(open) => !open && setOpenTrialId(null)}>
       <DialogContent
         data-testid="trial-welcome"
-        className="w-[calc(100%-2rem)] max-w-md gap-0 overflow-hidden rounded-3xl border-[#163020]/10 bg-[#FBF7F2] p-0 text-[#163020] shadow-2xl"
+        className="w-[calc(100%-2rem)] max-w-md gap-0 overflow-hidden rounded-[2rem] border-[#163020]/10 bg-[#FBF7F2] p-0 text-[#163020] shadow-2xl"
       >
-        <div className="flex max-h-[85dvh] flex-col items-center overflow-y-auto px-6 pb-6 pt-9 text-center sm:px-9">
-          <div className="mb-5 grid h-14 w-14 place-items-center rounded-full bg-[#163020]/[0.06] ring-1 ring-[#163020]/10">
-            <Sprout className="h-7 w-7 text-[#2F6B3F]" aria-hidden="true" />
+        {/* Soft warm glow behind the lily, presentation only. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(60%_100%_at_50%_0%,#FDE7CF_0%,rgba(251,247,242,0)_100%)]"
+        />
+        <div className="relative flex max-h-[85dvh] flex-col items-center overflow-y-auto px-6 pb-7 pt-10 text-center sm:px-10">
+          <div className="mb-6 grid h-28 w-28 place-items-center rounded-full bg-white/80 shadow-[0_12px_32px_-14px_rgba(255,147,30,0.55)] ring-1 ring-[#FF931E]/15">
+            <img
+              src="/billing/trial-welcome-lily.webp"
+              alt={t("trialWelcome.imageAlt")}
+              width={80}
+              height={80}
+              className="h-20 w-20 select-none object-contain"
+              draggable={false}
+              data-testid="trial-welcome-image"
+            />
           </div>
-          <DialogTitle className="font-outfit text-2xl font-extrabold leading-tight tracking-tight text-[#163020] sm:text-[1.65rem]">
+          <DialogTitle className="font-outfit text-[1.85rem] font-extrabold leading-[1.1] tracking-tight text-[#163020] sm:text-[2.15rem]">
             {fill("title")}
           </DialogTitle>
-          <DialogDescription asChild>
-            <div className="mt-4 space-y-3 text-sm leading-relaxed text-[#163020]/75">
-              <p>{fill("intro")}</p>
-              <p>{fill("limits")}</p>
-              <p className="rounded-2xl bg-[#F4EBE1] px-4 py-3 text-[#163020]/85">
-                {fill("billing")}
-              </p>
-            </div>
+          <DialogDescription className="mt-4 max-w-[22rem] text-[0.95rem] leading-relaxed text-[#163020]/75">
+            {fill("intro")}
           </DialogDescription>
           <button
             type="button"
             onClick={() => setOpenTrialId(null)}
-            className="mt-7 inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-[#163020] px-6 text-sm font-bold text-[#F4EBE1] transition-colors hover:bg-[#163020]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B3F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FBF7F2] sm:w-auto"
+            className="mt-8 inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-[#163020] px-9 text-base font-bold text-[#FBF7F2] shadow-[0_14px_28px_-14px_rgba(22,48,32,0.75)] transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-[#1E3F2A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B3F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FBF7F2] motion-reduce:hover:translate-y-0 sm:w-auto sm:min-w-[15rem]"
           >
             {fill("cta")}
           </button>
+          <p data-testid="trial-welcome-billing" className="mt-4 max-w-[20rem] text-xs leading-relaxed text-[#163020]/50">
+            {fill("billing")}
+          </p>
         </div>
       </DialogContent>
     </Dialog>
