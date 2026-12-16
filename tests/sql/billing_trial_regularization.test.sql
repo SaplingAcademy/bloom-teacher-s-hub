@@ -3,7 +3,9 @@
 -- NUNCA executar no Supabase de produção: este roteiro INSERE dados de teste.
 -- Rode com tests/sql/billing_trial_regularization.run.sh. Cada linha deve começar com OK.
 -- Professores: b1 regularização completa (Pix), b2 teste vigente, b3 pago após o teste,
--- b4 cancelamento NEXT_CYCLE sem período, b5 por que o registro do cancelamento é obrigatório.
+-- b4 cancelamento NEXT_CYCLE sem período, b5 por que o registro do cancelamento é obrigatório,
+-- b6/b7 nunca dois checkouts pagáveis (fim da janela de 30 min), b8 pagamento comprovado pela
+-- reconciliação existente (evento sintético reconcile:renewed:…).
 -- ============================================================================
 \set QUIET on
 set client_min_messages = warning;
@@ -46,9 +48,14 @@ begin
     jsonb_build_object('method', 'CARD', 'trial_ends_at', now() - p_ago), now() - p_ago - interval '4 days'));
 end $$;
 
+create function pg_temp.run_as_check(p_role text) returns boolean language plpgsql as $$
+begin
+  return not has_function_privilege(p_role, 'public.billing_retire_pending_checkout(uuid, boolean, text)', 'execute');
+end $$;
+
 \o /dev/null
-insert into auth.users (id) select pg_temp.u('b' || g) from generate_series(1, 5) g;
-insert into public.profiles (id) select pg_temp.u('b' || g) from generate_series(1, 5) g;
+insert into auth.users (id) select pg_temp.u('b' || g) from generate_series(1, 8) g;
+insert into public.profiles (id) select pg_temp.u('b' || g) from generate_series(1, 8) g;
 \o
 
 \echo '--- 1. Teste vencido sem pagamento: só a regularização segue'
@@ -86,8 +93,11 @@ select pg_temp.expect(pg_temp.checkout('b1', 'bill_b1_pix', 'PIX') = 'created', 
 select pg_temp.expect((pg_temp.row_of('bill_b1_pix')).status = 'pending' and not (pg_temp.row_of('bill_b1_pix')).with_trial,
   'Checkout pendente, sem teste');
 select pg_temp.expect(pg_temp.claim('b1', 'PIX') ->> 'action' = 'reuse', 'Novo clique no Pix: mesma página');
-select pg_temp.expect(pg_temp.claim('b1', 'CARD') ->> 'action' = 'pending_other_checkout',
-  'Cartão com Pix aberto há minutos: recusado (sem duas páginas pagáveis)');
+select pg_temp.expect((select v ->> 'action' = 'retire_required' and v ->> 'checkout_id' = 'bill_b1_pix'
+  from (select pg_temp.claim('b1', 'CARD') v) x),
+  'Cartão com Pix aberto: "retire_required" (o Pix precisa ser desativado antes; sem duas páginas pagáveis)');
+select pg_temp.expect(not exists (select 1 from public.billing_checkout_leases where teacher_id = pg_temp.u('b1')),
+  'Nenhuma reserva enquanto houver outro link pagável');
 select pg_temp.expect(not public.teacher_has_pro_access(pg_temp.u('b1')), 'Checkout criado não libera nada');
 
 \echo '--- 4. Pagamento confirmado pelo webhook restabelece o acesso'
@@ -127,3 +137,59 @@ select pg_temp.expect(pg_temp.apply(pg_temp.ev('ev_b5_paid', 'subscription.compl
     'period_start', now(), 'period_end', now() + interval '1 month'))) = 'duplicate_subscription'
   and not public.teacher_has_pro_access(pg_temp.u('b5')),
   'Sem o registro do cancelamento, o pagamento novo vira duplicata (por isso o claim exige a regularização)');
+
+\echo '--- 8. Fim da janela de 30 min: nunca dois checkouts pagáveis'
+select pg_temp.expect(pg_temp.checkout('b6', 'bill_b6_1') = 'created', 'Checkout de cartão criado (b6)');
+update public.billing_subscriptions set created_at = now() - interval '31 minutes' where provider_checkout_id = 'bill_b6_1';
+select pg_temp.expect((select v ->> 'action' = 'retire_required' and v ->> 'checkout_id' = 'bill_b6_1'
+  from (select pg_temp.claim('b6') v) x), 'Pendente com mais de 30 min: "retire_required" (antes: criava um segundo)');
+select pg_temp.expect(pg_temp.claim('b6', 'CARD', true) ->> 'action' = 'retire_required', 'Outro tipo também exige a desativação');
+select pg_temp.expect(not public.billing_retire_pending_checkout(pg_temp.u('b7'), false, 'bill_b6_1'),
+  'Retirar checkout de outro professor: nada muda');
+select pg_temp.expect(not public.billing_retire_pending_checkout(pg_temp.u('b6'), true, 'bill_b6_1'),
+  'Retirar no outro ambiente: nada muda');
+select pg_temp.expect(public.billing_retire_pending_checkout(pg_temp.u('b6'), false, 'bill_b6_1')
+  and (pg_temp.row_of('bill_b6_1')).checkout_retired_at is not null
+  and (pg_temp.row_of('bill_b6_1')).status = 'pending', 'Retirado: continua "pending" (um pagamento tardio ainda é processado)');
+select pg_temp.expect(not public.billing_retire_pending_checkout(pg_temp.u('b6'), false, 'bill_b6_1'), 'Retirar de novo: idempotente');
+select pg_temp.expect(pg_temp.checkout('b6', 'bill_b6_2') = 'created', 'Depois da desativação comprovada: novo checkout');
+select pg_temp.expect(pg_temp.claim('b6') ->> 'checkout_id' = 'bill_b6_2', 'O retirado nunca é reaproveitado');
+select pg_temp.expect(pg_temp.apply(pg_temp.ev('ev_b6_late', 'subscription.completed', 'bill_b6_1', 'subs_b6_1',
+  jsonb_build_object('method', 'CARD', 'amount_cents', 8900, 'payment_amount_cents', 8900,
+    'period_start', now(), 'period_end', now() + interval '1 month'))) = 'activated',
+  'Pagamento tardio no link retirado: processado normalmente (nada se perde)');
+select pg_temp.expect((select has_access from public.billing_teacher_access(pg_temp.u('b6'))),
+  'Pagamento tardio: acesso concedido pelo banco');
+select pg_temp.expect(pg_temp.claim('b6') ->> 'action' = 'already_subscribed', 'Pago: nenhum checkout novo');
+select pg_temp.expect((select count(*) from public.billing_subscriptions where teacher_id = pg_temp.u('b6')) = 2,
+  'Dados preservados');
+-- b7: um pendente recente reaproveitável E um antigo ainda pagável
+select pg_temp.expect(pg_temp.checkout('b7', 'bill_b7_1') = 'created', 'Checkout antigo (b7)');
+update public.billing_subscriptions set created_at = now() - interval '2 hours' where provider_checkout_id = 'bill_b7_1';
+\o /dev/null
+select public.billing_register_checkout(pg_temp.u('b7'), 'bill_b7_2', null, 'CARD', 8900, false, false);
+update public.billing_subscriptions set checkout_url = 'https://app.abacatepay.com/pay/bill_b7_2' where provider_checkout_id = 'bill_b7_2';
+\o
+select pg_temp.expect((select v ->> 'action' = 'retire_required' and v ->> 'checkout_id' = 'bill_b7_1'
+  from (select pg_temp.claim('b7') v) x), 'Com um recente e um antigo pagável: o antigo é desativado antes de reaproveitar');
+select pg_temp.expect(public.billing_retire_pending_checkout(pg_temp.u('b7'), false, 'bill_b7_1')
+  and pg_temp.claim('b7') ->> 'checkout_id' = 'bill_b7_2', 'Depois: reaproveita o recente (um único link pagável)');
+select pg_temp.expect(pg_temp.run_as_check('anon') and pg_temp.run_as_check('authenticated'),
+  'anon/authenticated não executam billing_retire_pending_checkout');
+
+\echo '--- 9. Pagamento comprovado na AbacatePay: reconciliação existente restaura o acesso'
+select pg_temp.expect(pg_temp.trial('b8', 'bill_b8_t', 'subs_b8_t', interval '1 day') = 'trial_started'
+  and not public.teacher_has_pro_access(pg_temp.u('b8')), 'Teste vencido sem webhook do pagamento (b8)');
+select now() + interval '29 days' as b8_end \gset
+-- o mesmo evento que decideReconciliation monta (subscription.renewed, ciclo pago, sem valor cobrado)
+select pg_temp.expect(pg_temp.apply(pg_temp.ev('reconcile:renewed:subs_b8_t:' || :'b8_end', 'subscription.renewed',
+  'bill_b8_t', 'subs_b8_t', jsonb_build_object('method', 'CARD', 'amount_cents', 8900,
+    'period_start', now() - interval '1 day', 'period_end', :'b8_end'::timestamptz, 'source', 'reconciliation'),
+  now() - interval '1 minute')) = 'activated', 'Evento sintético da reconciliação: "activated"');
+select pg_temp.expect(public.teacher_has_pro_access(pg_temp.u('b8'))
+  and (select gate from public.billing_access_gate(pg_temp.u('b8'))) = 'ok'
+  and (pg_temp.row_of('bill_b8_t')).activated_at is not null, 'Acesso restaurado sem o webhook');
+select pg_temp.expect(pg_temp.apply(pg_temp.ev('reconcile:renewed:subs_b8_t:' || :'b8_end', 'subscription.renewed',
+  'bill_b8_t', 'subs_b8_t', '{}'::jsonb)) = 'duplicate', 'Mesmo fato de novo (outro clique ou o cron): idempotente');
+select pg_temp.expect(pg_temp.claim('b8') ->> 'action' = 'already_subscribed', 'Pago: nenhuma regularização nem checkout novo');
+

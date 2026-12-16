@@ -23,6 +23,7 @@ import { ACCESS_GATE_QUERY_KEY, appShellMode } from "@/lib/billing/access-gate";
 import {
   cancelProSubscription,
   getBillingOverview,
+  restoreRegularizedAccess,
   startProCheckout,
 } from "@/lib/billing/checkout.functions";
 import {
@@ -92,6 +93,8 @@ export function ProCheckoutPage(
   // regularization (trial ended unpaid): method choice and the authorization to cancel the old one
   const [choosingMethod, setChoosingMethod] = useState(false);
   const [cancelAsk, setCancelAsk] = useState<BloomProPaymentMethod | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [noticeKey, setNoticeKey] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const overview = useQuery({
@@ -119,6 +122,32 @@ export function ProCheckoutPage(
       gate: accessGate.data?.gate,
       onSubscriptionRoute: true,
     }) === "isolated";
+
+  // access comes back from the database (reconciliation event): every access cache is re-read
+  const refreshAccess = () => {
+    void overview.refetch();
+    void queryClient.invalidateQueries({ queryKey: PLAN_QUERY_KEY(user?.id) });
+    void queryClient.invalidateQueries({ queryKey: ACCESS_GATE_QUERY_KEY(user?.id) });
+    void queryClient.invalidateQueries({ queryKey: TRIAL_WELCOME_QUERY_KEY(user?.id) });
+  };
+
+  // "Atualizar meu acesso": the server checks AbacatePay now; only a proven paid cycle restores it
+  const restore = async () => {
+    setRestoring(true);
+    setErrorKey(null);
+    setNoticeKey(null);
+    try {
+      const result = await restoreRegularizedAccess();
+      if (result.restored) setNoticeKey("billingCheckout.regularize.restored");
+      else if (result.state === "payment_confirmed")
+        setErrorKey("billingCheckout.regularize.restoreFailed");
+      refreshAccess();
+    } catch (error) {
+      setErrorKey(checkoutErrorKey(error));
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   const cancel = async () => {
     setCancelling(true);
@@ -174,6 +203,13 @@ export function ProCheckoutPage(
         setPending(false);
         starting.current = false;
         const code = error instanceof Error ? error.message : "";
+        if (request.regularize && code === "CHECKOUT_ACCESS_RESTORED") {
+          // the payment was proven at AbacatePay and recorded: nothing to pay
+          setChoosingMethod(false);
+          setNoticeKey("billingCheckout.regularize.restored");
+          refreshAccess();
+          return;
+        }
         if (request.regularize && code === "CHECKOUT_CANCEL_CONFIRMATION_REQUIRED") {
           // the server found the old subscription still able to charge: ask before cancelling it
           setCancelAsk(request.method);
@@ -210,7 +246,10 @@ export function ProCheckoutPage(
         <span
           data-testid="subscription-status"
           data-kind={kind}
-          className={cn("rounded-full px-2.5 py-0.5 text-[0.75rem] font-semibold", STATUS_PILL[kind])}
+          className={cn(
+            "rounded-full px-2.5 py-0.5 text-[0.75rem] font-semibold",
+            STATUS_PILL[kind],
+          )}
         >
           {t(subscriptionStatusKey(subscription))}
         </span>
@@ -266,22 +305,54 @@ export function ProCheckoutPage(
 
   const regularizationPanel = regularization && (
     <div data-testid="regularization-panel" data-state={regularization.state}>
-      <p className="text-[0.8125rem] font-semibold text-[#3f6b52]">
-        {t("billingCheckout.regularize.title")}
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[0.8125rem] font-semibold text-[#3f6b52]">
+          {t("billingCheckout.regularize.title")}
+        </p>
+        {subscription && (
+          <span
+            data-testid="regularization-status"
+            className={cn(
+              "rounded-full px-2.5 py-0.5 text-[0.75rem] font-semibold",
+              subscription.paymentState === "failed"
+                ? "bg-red-100 text-red-900"
+                : STATUS_PILL.pending,
+            )}
+          >
+            {t(subscriptionStatusKey(subscription))}
+          </span>
+        )}
+      </div>
       <p className="mt-3 text-[0.9375rem] leading-snug text-[#233229]">
         {t("billingCheckout.regularize.body")}
       </p>
+      {regularization.state === "payment_confirmed" && (
+        <>
+          <p role="status" className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
+            {t("billingCheckout.regularize.paymentConfirmed")}
+          </p>
+          <button
+            type="button"
+            data-testid="regularize-restore"
+            className={cn(PILL_CTA, "mt-4")}
+            disabled={restoring}
+            onClick={() => void restore()}
+          >
+            {restoring && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+            {t("billingCheckout.regularize.restore")}
+          </button>
+        </>
+      )}
       {(regularization.state === "processing" ||
-        regularization.state === "payment_confirmed" ||
+        regularization.state === "awaiting_result" ||
         regularization.state === "unavailable") && (
         <>
           <p role="status" className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
             {t(
               regularization.state === "processing"
                 ? "billingCheckout.regularize.processing"
-                : regularization.state === "payment_confirmed"
-                  ? "billingCheckout.regularize.paymentConfirmed"
+                : regularization.state === "awaiting_result"
+                  ? "billingCheckout.regularize.awaiting"
                   : "billingCheckout.regularize.unavailable",
             )}
           </p>
@@ -310,7 +381,9 @@ export function ProCheckoutPage(
           </button>
         ) : (
           <div className="mt-5" role="group" aria-label={t("billingCheckout.regularize.choose")}>
-            <p className="text-[0.875rem] font-semibold">{t("billingCheckout.regularize.choose")}</p>
+            <p className="text-[0.875rem] font-semibold">
+              {t("billingCheckout.regularize.choose")}
+            </p>
             <div className="mt-3 space-y-2.5">
               {regularization.options.map((option) => (
                 <button
@@ -367,7 +440,9 @@ export function ProCheckoutPage(
         <AlertDialogContent data-testid="regularize-cancel-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>{t("billingCheckout.regularize.cancelTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("billingCheckout.regularize.cancelBody")}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t("billingCheckout.regularize.cancelBody")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("billingCheckout.regularize.cancelKeep")}</AlertDialogCancel>
@@ -398,20 +473,30 @@ export function ProCheckoutPage(
         // Trial first: today's total is R$ 0,00; the struck price is only what is NOT charged today
         // (no permanent discount) and the monthly price after the trial stays on one line.
         <>
-          <p className="mt-3 text-[1.125rem] font-medium text-[#8c9890] tabular-nums" data-testid="price-not-charged">
+          <p
+            className="mt-3 text-[1.125rem] font-medium text-[#8c9890] tabular-nums"
+            data-testid="price-not-charged"
+          >
             <span className="sr-only">{t("billingSignature.notChargedToday")} </span>
             <del className="decoration-[#8c9890] decoration-[1.5px]">{price}</del>
           </p>
           <dl className="mt-3">
-            <dt className="text-[1rem] font-semibold text-[#233229]">{t("billingSignature.dueToday")}</dt>
+            <dt className="text-[1rem] font-semibold text-[#233229]">
+              {t("billingSignature.dueToday")}
+            </dt>
             <dd
               className="mt-1 font-display text-[2.5rem] font-bold leading-none tracking-tight tabular-nums text-[#163020]"
               data-testid="price-due-today"
             >
               {formatPriceCents(0, locale)}
             </dd>
-            <dt className="mt-4 text-[0.8125rem] text-[#5b6a60]">{t("billingSignature.afterTrial")}</dt>
-            <dd className="whitespace-nowrap text-[0.875rem] font-medium tabular-nums text-[#233229]" data-testid="price-after-trial">
+            <dt className="mt-4 text-[0.8125rem] text-[#5b6a60]">
+              {t("billingSignature.afterTrial")}
+            </dt>
+            <dd
+              className="whitespace-nowrap text-[0.875rem] font-medium tabular-nums text-[#233229]"
+              data-testid="price-after-trial"
+            >
               {price}
               {t("billingCheckout.perMonth")}
             </dd>
@@ -423,7 +508,9 @@ export function ProCheckoutPage(
             <span className="font-display text-[2.125rem] font-bold leading-none tracking-tight tabular-nums">
               {price}
             </span>
-            <span className="text-[0.875rem] text-[#5b6a60]">{t("billingSignature.perMonthLong")}</span>
+            <span className="text-[0.875rem] text-[#5b6a60]">
+              {t("billingSignature.perMonthLong")}
+            </span>
           </p>
           <p className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
             {t("billingCheckout.cardHint")}
@@ -581,6 +668,11 @@ export function ProCheckoutPage(
               {t(busyWaiting)}
             </p>
           )}
+          {noticeKey && (
+            <p role="status" className="mt-4 text-[#2f5a43]" data-testid="checkout-notice">
+              {t(noticeKey)}
+            </p>
+          )}
           {errorKey && (
             <p role="alert" className="mt-4 text-destructive">
               {t(errorKey)}
@@ -599,11 +691,7 @@ function TrialConditions({ title, lines }: { title: string; lines: string[] }) {
       <ul className="mt-5 space-y-4 text-[0.9375rem] leading-relaxed text-[#3b4a40]">
         {lines.map((line) => (
           <li key={line} className="flex gap-3">
-            <Check
-              className="mt-1 h-4 w-4 shrink-0 text-[#c4683f]"
-              strokeWidth={2.5}
-              aria-hidden
-            />
+            <Check className="mt-1 h-4 w-4 shrink-0 text-[#c4683f]" strokeWidth={2.5} aria-hidden />
             {line}
           </li>
         ))}

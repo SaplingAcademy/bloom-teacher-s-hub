@@ -1,9 +1,13 @@
 -- ============================================================================================
 -- Desfaz 20270105120000_billing_trial_regularization_manual.sql (aplicação MANUAL).
--- Restaura public.billing_claim_checkout exatamente como em 20261214120000. Idempotente.
--- Nenhum dado muda. Atenção: sem a migration, o servidor volta a receber 'already_subscribed'
+-- Restaura public.billing_claim_checkout exatamente como em 20261214120000 e remove a função
+-- public.billing_retire_pending_checkout. Idempotente.
+-- A coluna billing_subscriptions.checkout_retired_at é MANTIDA (nenhum dado é apagado; nada mais a
+-- lê depois do rollback). Atenção: sem a migration, o servidor volta a receber 'already_subscribed'
 -- para testes vencidos e a regularização fica indisponível (falha fechada, nada é cobrado).
 -- ============================================================================================
+
+drop function if exists public.billing_retire_pending_checkout(uuid, boolean, text);
 
 create or replace function public.billing_claim_checkout(
   p_teacher_id uuid, p_dev_mode boolean, p_method text, p_with_trial boolean,

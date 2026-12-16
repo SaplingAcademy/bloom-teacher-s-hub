@@ -40,13 +40,21 @@ import type { GatewaySubscription } from "./reconcile";
 import { gatewayReaderFor } from "./reconcile.server";
 import {
   decideRegularization,
+  hasConfirmedFailure,
   isEndedUnpaidTrial,
   regularizationCancelEvent,
+  regularizationPaymentCorrection,
   REGULARIZATION_SYNC_OK,
   type GatewayRead,
   type RegularizationEventParams,
   type RegularizationState,
 } from "./regularization";
+import { decideRetireAfter, decideRetireBefore } from "./checkout-retirement";
+import {
+  CORRECTION_OK_OUTCOMES,
+  type GatewayCheckout,
+  type ReconcileEventParams,
+} from "./reconcile";
 import {
   BILLING_GRACE_DAYS,
   BLOOM_PRO_MONTHLY_PRICE_CENTS,
@@ -77,14 +85,18 @@ export type CheckoutErrorCode =
   | "CHECKOUT_REGULARIZATION_REQUIRED"
   /** AbacatePay may still be processing the first charge after the trial */
   | "CHECKOUT_PAYMENT_PROCESSING"
-  /** AbacatePay already shows the payment: access arrives with the webhook */
+  /** AbacatePay shows a paid cycle that could not be recorded yet: never pay again */
   | "CHECKOUT_PAYMENT_CONFIRMED"
+  /** AbacatePay proved the payment and the reconciliation restored access in Bloom */
+  | "CHECKOUT_ACCESS_RESTORED"
+  /** the financial state of the previous subscription is uncertain: nothing cancelled or created */
+  | "CHECKOUT_PAYMENT_UNCONFIRMED"
   /** the previous subscription can still charge: the teacher must authorize its cancellation */
   | "CHECKOUT_CANCEL_CONFIRMATION_REQUIRED"
   /** the previous subscription was not confirmed as cancelled at AbacatePay: nothing created */
   | "CHECKOUT_PREVIOUS_NOT_CANCELLED"
-  /** a payment page with another method was opened minutes ago (one payable checkout at a time) */
-  | "CHECKOUT_PENDING_OTHER_METHOD"
+  /** an older payment link could not be proven unable to take a payment: nothing created */
+  | "CHECKOUT_PREVIOUS_PENDING"
   | "CANCEL_NOT_ALLOWED"
   | "CANCEL_PROVIDER_ERROR";
 
@@ -254,8 +266,8 @@ export type CheckoutClaim =
   | { action: "regularization_required" }
   /** a trial checkout for an account that already had its trial */
   | { action: "trial_used" }
-  /** a recent pending checkout of another method/type is still payable */
-  | { action: "pending_other_checkout" }
+  /** another pending checkout is still payable at AbacatePay: retire it before creating one */
+  | { action: "retire_required"; checkoutId: string }
   | { action: "legacy" };
 
 /** Concurrent request creating the checkout: wait up to ~6 s for it, then ask to retry. */
@@ -279,7 +291,12 @@ export function parseCheckoutClaim(data: unknown): CheckoutClaim {
   if (d.action === "already_subscribed") return { action: "already_subscribed" };
   if (d.action === "regularization_required") return { action: "regularization_required" };
   if (d.action === "trial_used") return { action: "trial_used" };
-  if (d.action === "pending_other_checkout") return { action: "pending_other_checkout" };
+  if (
+    d.action === "retire_required" &&
+    typeof d.checkout_id === "string" &&
+    d.checkout_id.startsWith("bill_")
+  )
+    return { action: "retire_required", checkoutId: d.checkout_id };
   throw new CheckoutError("CHECKOUT_UNAVAILABLE");
 }
 
@@ -359,6 +376,12 @@ export interface SubscriptionSummary {
   accessUntil: string | null;
   cancelRequested: boolean;
   canCancel: boolean;
+  /**
+   * Card trial that ended without a confirmed payment (display only): "failed" when a verified
+   * webhook reported a declined charge after the trial end, otherwise "pending"; null for any other
+   * subscription (including trials the teacher cancelled).
+   */
+  paymentState: "pending" | "failed" | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -392,6 +415,22 @@ export function summarizeSubscription(sub: CurrentSubscription, now: Date): Subs
     status === "grace" ||
     (status === "cancelled" && end !== null && t < end);
   const cancelRequested = sub.cancelRequestedAt !== null || sub.status === "cancelled";
+  const unpaidTrialEnded =
+    !inTrial &&
+    !sub.activatedAt &&
+    trialEnd !== null &&
+    t >= trialEnd &&
+    (sub.status === "trialing" || (sub.status === "cancelled" && sub.cancelRequestedAt === null));
+  const paymentState: SubscriptionSummary["paymentState"] = unpaidTrialEnded
+    ? hasConfirmedFailure({
+        trialEndsAt: sub.trialEndsAt ?? null,
+        lastPaymentFailedAt: sub.lastPaymentFailedAt ?? null,
+      })
+      ? "failed"
+      : "pending"
+    : null;
+  // the date shown for an unpaid ended trial is the trial end
+  if (unpaidTrialEnded) accessUntil = trialEnd;
   return {
     status,
     inTrial,
@@ -408,6 +447,7 @@ export function summarizeSubscription(sub: CurrentSubscription, now: Date): Subs
       sub.providerSubscriptionId !== null &&
       (((sub.status === "active" || sub.status === "grace") && hasAccess) ||
         (sub.status === "trialing" && inTrial)),
+    paymentState,
   };
 }
 
@@ -474,11 +514,26 @@ export interface CheckoutDeps {
     providerSubscriptionId: string,
     config: CheckoutConfig,
   ) => Promise<GatewaySubscription | "not_found">;
-  /** public.billing_apply_event with the gateway's cancellation (same path as webhooks). */
+  /**
+   * public.billing_apply_event (same path as webhooks): the gateway's cancellation, or the
+   * reconciliation's synthetic payment event.
+   */
   applyRegularizationEvent: (
-    params: RegularizationEventParams,
+    params: RegularizationEventParams | ReconcileEventParams,
     config: CheckoutConfig,
   ) => Promise<{ outcome: string }>;
+  /** GET /subscriptions/checkouts/get + /subscriptions/list?checkoutId (read only; throws). */
+  gatewayCheckout: (
+    checkoutId: string,
+    config: CheckoutConfig,
+  ) => Promise<{ checkout: GatewayCheckout | null; subscriptions: GatewaySubscription[] }>;
+  /** POST /subscriptions/checkouts/delete (the link stops accepting payment). */
+  deleteCheckout: (checkoutId: string, config: CheckoutConfig) => Promise<{ ok: boolean }>;
+  /** public.billing_retire_pending_checkout: the claim stops offering this pending checkout. */
+  retirePendingCheckout: (
+    input: { teacherId: string; checkoutId: string },
+    config: CheckoutConfig,
+  ) => Promise<boolean>;
 }
 
 /** Same "migration not applied" signals the app uses for the legal schema (legal-documents.ts). */
@@ -744,6 +799,29 @@ const defaultDeps: Omit<CheckoutDeps, "config"> = {
   async gatewaySubscription(providerSubscriptionId, config) {
     return gatewayReaderFor(config.apiKey).getSubscription(providerSubscriptionId);
   },
+  async gatewayCheckout(checkoutId, config) {
+    const reader = gatewayReaderFor(config.apiKey);
+    const [checkout, subscriptions] = await Promise.all([
+      reader.getCheckout(checkoutId),
+      reader.listCheckoutSubscriptions(checkoutId),
+    ]);
+    return { checkout, subscriptions };
+  },
+  async deleteCheckout(checkoutId, config) {
+    return deleteCheckoutAtProvider(checkoutId, config);
+  },
+  async retirePendingCheckout({ teacherId, checkoutId }, config) {
+    const { data, error } = await adminClient(config).rpc("billing_retire_pending_checkout", {
+      p_teacher_id: teacherId,
+      p_dev_mode: config.devMode,
+      p_checkout_id: checkoutId,
+    });
+    if (error) {
+      console.error("[billing] checkout retire failed", error.code ?? "");
+      throw new CheckoutError("CHECKOUT_UNAVAILABLE");
+    }
+    return data === true;
+  },
   async applyRegularizationEvent(params, config) {
     const billing = {
       apiKey: config.apiKey,
@@ -1004,6 +1082,43 @@ async function readGateway(
 }
 
 /**
+ * A payment AbacatePay proves (a current paid cycle after the trial; ACTIVE alone never counts),
+ * recorded through the EXISTING reconciliation: decideReconciliation's synthetic
+ * `subscription.renewed` event (deterministic id, idempotent) goes to billing_apply_event, the same
+ * database path as the webhook and the cron, which activates the row and restores access. On
+ * demand only (the teacher's request); never a direct row update. True = recorded.
+ */
+async function restoreProvenPayment(
+  current: CurrentSubscription,
+  teacherId: string,
+  gateway: GatewayRead,
+  config: CheckoutConfig,
+  deps: CheckoutDeps,
+): Promise<boolean> {
+  if (gateway === "error" || gateway === "not_found") return false;
+  const correction = regularizationPaymentCorrection(
+    {
+      ...regularizationRow(current),
+      id: current.id,
+      teacherId,
+      method: current.method,
+      currentPeriodEnd: current.currentPeriodEnd,
+      cancelRequestedAt: current.cancelRequestedAt,
+    },
+    gateway,
+    config.devMode,
+    deps.now(),
+  );
+  if (!correction) return false;
+  try {
+    const { outcome } = await deps.applyRegularizationEvent(correction, config);
+    return CORRECTION_OK_OUTCOMES.has(outcome);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Makes sure the previous subscription can no longer charge the teacher, from the REAL AbacatePay
  * state, before any new checkout: refuses while a payment may be processing or already exists,
  * cancels an overdue one only with the teacher's explicit authorization (and reads it back as
@@ -1012,6 +1127,7 @@ async function readGateway(
  */
 async function settlePreviousSubscription(
   current: CurrentSubscription,
+  teacherId: string,
   config: CheckoutConfig,
   deps: CheckoutDeps,
   confirmCancel: boolean,
@@ -1019,8 +1135,13 @@ async function settlePreviousSubscription(
   const row = regularizationRow(current);
   let gateway = await readGateway(row.providerSubscriptionId, config, deps);
   const state = decideRegularization(row, gateway, config.devMode, deps.now());
-  if (state === "payment_confirmed") throw new CheckoutError("CHECKOUT_PAYMENT_CONFIRMED");
+  if (state === "payment_confirmed") {
+    // proven paid at AbacatePay: restore access instead of charging again
+    const restored = await restoreProvenPayment(current, teacherId, gateway, config, deps);
+    throw new CheckoutError(restored ? "CHECKOUT_ACCESS_RESTORED" : "CHECKOUT_PAYMENT_CONFIRMED");
+  }
   if (state === "processing") throw new CheckoutError("CHECKOUT_PAYMENT_PROCESSING");
+  if (state === "awaiting_result") throw new CheckoutError("CHECKOUT_PAYMENT_UNCONFIRMED");
   if (state === "unavailable") throw new CheckoutError("CHECKOUT_UNAVAILABLE");
 
   let knownPolicy: "NOW" | null = null;
@@ -1032,7 +1153,9 @@ async function settlePreviousSubscription(
     // only AbacatePay's own answer counts: read it back
     gateway = await readGateway(row.providerSubscriptionId, config, deps);
     const after = decideRegularization(row, gateway, config.devMode, deps.now());
-    if (after === "payment_confirmed") throw new CheckoutError("CHECKOUT_PAYMENT_CONFIRMED");
+    if (after === "payment_confirmed" || after === "awaiting_result")
+      // paid (or possibly paid) right before the cancellation: never charged again here
+      throw new CheckoutError("CHECKOUT_PAYMENT_UNCONFIRMED");
     if (after !== "ready") throw new CheckoutError("CHECKOUT_PREVIOUS_NOT_CANCELLED");
     // POST /subscriptions/cancel is documented as immediate (cancelPolicy NOW)
     knownPolicy = "NOW";
@@ -1095,7 +1218,8 @@ export async function getBillingOverview(
     await assertLegalAcceptance(checks);
     await assertCanSubscribe(checks, deps, { allowEndedTrial: true });
     if (current && isEndedUnpaidTrial(regularizationRow(current), deps.now())) {
-      // read only: the page shows "Regularizar pagamento" with the state AbacatePay reports now
+      // read only: the page shows the state AbacatePay reports now; a proven payment is recorded only
+      // when the teacher asks (restoreRegularizedAccess / the regularization request)
       const row = regularizationRow(current);
       const gateway = await readGateway(row.providerSubscriptionId, config, deps);
       return {
@@ -1249,6 +1373,69 @@ export async function startProCheckout(
   }
 }
 
+/** Pending checkouts retired in one request at most (normally one: older links are retired as found). */
+export const CHECKOUT_RETIRE_LIMIT = 3;
+
+/**
+ * Retires one older pending checkout only once AbacatePay proves it can no longer take a payment
+ * (see checkout-retirement.ts); a payment found or in progress, or any doubt, refuses the request.
+ */
+async function retirePendingCheckout(
+  teacherId: string,
+  checkoutId: string,
+  config: CheckoutConfig,
+  deps: CheckoutDeps,
+) {
+  let before: Awaited<ReturnType<CheckoutDeps["gatewayCheckout"]>>;
+  try {
+    before = await deps.gatewayCheckout(checkoutId, config);
+  } catch {
+    throw new CheckoutError("CHECKOUT_PREVIOUS_PENDING");
+  }
+  const decision = decideRetireBefore(before.checkout, before.subscriptions, config.devMode);
+  if (decision === "paid") throw new CheckoutError("CHECKOUT_PAYMENT_PROCESSING");
+  if (decision === "unconfirmed") throw new CheckoutError("CHECKOUT_PREVIOUS_PENDING");
+  if (decision === "delete") {
+    const deleted = await deps.deleteCheckout(checkoutId, config);
+    let after: Awaited<ReturnType<CheckoutDeps["gatewayCheckout"]>> | null = null;
+    try {
+      after = await deps.gatewayCheckout(checkoutId, config);
+    } catch {
+      after = null;
+    }
+    const result = decideRetireAfter(
+      deleted,
+      after ? after.checkout : "error",
+      after ? after.subscriptions : "error",
+    );
+    if (result === "paid") throw new CheckoutError("CHECKOUT_PAYMENT_PROCESSING");
+    if (result !== "retired") throw new CheckoutError("CHECKOUT_PREVIOUS_PENDING");
+  }
+  await deps.retirePendingCheckout({ teacherId, checkoutId }, config);
+}
+
+/**
+ * "Já paguei": the teacher asks Bloom to check AbacatePay now. When the payment is proven (a current
+ * paid cycle after the trial), the existing reconciliation event restores access; otherwise nothing
+ * changes and the current regularization state is returned.
+ */
+export async function restoreRegularizedAccess(
+  authorization: string | undefined,
+  overrides: Partial<CheckoutDeps> = {},
+): Promise<{ restored: boolean; state: RegularizationState }> {
+  const deps = resolveDeps(overrides);
+  const { config, teacherId } = await identifyTeacher(authorization, deps);
+  const current = await deps.currentSubscription(teacherId, config);
+  if (!current || !isEndedUnpaidTrial(regularizationRow(current), deps.now()))
+    return { restored: false, state: "unavailable" };
+  const row = regularizationRow(current);
+  const gateway = await readGateway(row.providerSubscriptionId, config, deps);
+  const state = decideRegularization(row, gateway, config.devMode, deps.now());
+  if (state !== "payment_confirmed") return { restored: false, state };
+  const restored = await restoreProvenPayment(current, teacherId, gateway, config, deps);
+  return { restored, state };
+}
+
 type Timed = <T>(
   stage: "auth" | "checks" | "claim" | "provider" | "register",
   run: () => Promise<T>,
@@ -1280,7 +1467,13 @@ async function runCheckout(
       const current = await unwrap(checks.current);
       if (!current || !isEndedUnpaidTrial(regularizationRow(current), deps.now()))
         throw new CheckoutError("CHECKOUT_UNAVAILABLE");
-      await settlePreviousSubscription(current, config, deps, request.confirmCancel === true);
+      await settlePreviousSubscription(
+        current,
+        teacherId,
+        config,
+        deps,
+        request.confirmCancel === true,
+      );
       return false; // never a second trial
     }
     if (method !== NEW_SUBSCRIPTION_METHOD) throw new CheckoutError("CHECKOUT_INVALID_METHOD");
@@ -1292,11 +1485,20 @@ async function runCheckout(
 
   // one checkout per teacher: decided in the database under a per-teacher lock
   const claim = await timed("claim", async () => {
-    let result = await deps.claimCheckout({ teacherId, method, withTrial }, config);
-    for (let i = 0; result.action === "busy" && i < CHECKOUT_CLAIM_RETRIES; i++) {
-      await deps.sleep(CHECKOUT_CLAIM_RETRY_MS);
-      timings.claimRetries++;
-      result = await deps.claimCheckout({ teacherId, method, withTrial }, config);
+    const claimOnce = async () => {
+      let result = await deps.claimCheckout({ teacherId, method, withTrial }, config);
+      for (let i = 0; result.action === "busy" && i < CHECKOUT_CLAIM_RETRIES; i++) {
+        await deps.sleep(CHECKOUT_CLAIM_RETRY_MS);
+        timings.claimRetries++;
+        result = await deps.claimCheckout({ teacherId, method, withTrial }, config);
+      }
+      return result;
+    };
+    let result = await claimOnce();
+    // older payable links are retired (proven unpayable at AbacatePay) before anything is created
+    for (let i = 0; result.action === "retire_required" && i < CHECKOUT_RETIRE_LIMIT; i++) {
+      await retirePendingCheckout(teacherId, result.checkoutId, config, deps);
+      result = await claimOnce();
     }
     return result;
   });
@@ -1304,8 +1506,7 @@ async function runCheckout(
   if (claim.action === "already_subscribed") throw new CheckoutError("CHECKOUT_ALREADY_SUBSCRIBED");
   if (claim.action === "regularization_required")
     throw new CheckoutError("CHECKOUT_REGULARIZATION_REQUIRED");
-  if (claim.action === "pending_other_checkout")
-    throw new CheckoutError("CHECKOUT_PENDING_OTHER_METHOD");
+  if (claim.action === "retire_required") throw new CheckoutError("CHECKOUT_PREVIOUS_PENDING");
   if (claim.action === "trial_used") throw new CheckoutError("CHECKOUT_UNAVAILABLE");
   if (claim.action === "reuse") return { url: claim.url, reused: true };
   const lease = claim.action === "create" ? claim.lease : null;

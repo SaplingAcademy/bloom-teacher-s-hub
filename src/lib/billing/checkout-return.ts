@@ -57,7 +57,9 @@ const CHECKOUT_ERROR_KEYS: Record<string, string> = {
   CHECKOUT_PAYMENT_CONFIRMED: "billingCheckout.errors.paymentConfirmed",
   CHECKOUT_CANCEL_CONFIRMATION_REQUIRED: "billingCheckout.errors.cancelConfirmationRequired",
   CHECKOUT_PREVIOUS_NOT_CANCELLED: "billingCheckout.errors.previousNotCancelled",
-  CHECKOUT_PENDING_OTHER_METHOD: "billingCheckout.errors.pendingOtherMethod",
+  CHECKOUT_PREVIOUS_PENDING: "billingCheckout.errors.previousPending",
+  CHECKOUT_PAYMENT_UNCONFIRMED: "billingCheckout.errors.paymentUnconfirmed",
+  CHECKOUT_ACCESS_RESTORED: "billingCheckout.errors.accessRestored",
 };
 
 /**

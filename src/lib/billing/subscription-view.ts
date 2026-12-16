@@ -23,8 +23,14 @@ export function subscriptionViewKind(subscription: Summary | null): Subscription
 
 /** Status label key (existing billingCheckout.subscription.status.* dictionary). */
 export function subscriptionStatusKey(subscription: Summary): string {
-  // a trial that ended without a confirmed payment is never shown as "Teste grátis"
-  if (!subscription.inTrial && subscription.status === "trialing")
+  // a trial that ended without a confirmed payment is never shown as "Teste grátis": "Pagamento
+  // não aprovado" after a declined charge confirmed by a verified webhook, else "Pagamento pendente"
+  if (subscription.paymentState === "failed")
+    return "billingCheckout.subscription.status.paymentDeclined";
+  if (
+    subscription.paymentState === "pending" ||
+    (!subscription.inTrial && subscription.status === "trialing")
+  )
     return "billingCheckout.subscription.status.trialEnded";
   return `billingCheckout.subscription.status.${subscription.inTrial ? "trialing" : subscription.status}`;
 }
@@ -35,7 +41,11 @@ export function subscriptionLineKey(subscription: Summary): string {
     return subscription.cancelRequested
       ? "billingCheckout.subscription.trialCancelled"
       : "billingCheckout.subscription.trialUntil";
-  if (!subscription.hasAccess && subscription.status === "trialing")
+  if (subscription.paymentState === "failed") return "billingCheckout.subscription.paymentDeclined";
+  if (
+    subscription.paymentState === "pending" ||
+    (!subscription.hasAccess && subscription.status === "trialing")
+  )
     return "billingCheckout.subscription.trialEnded";
   if (!subscription.hasAccess) return "billingCheckout.subscription.ended";
   return subscription.cancelRequested

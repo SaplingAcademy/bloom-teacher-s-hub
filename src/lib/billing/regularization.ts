@@ -4,34 +4,51 @@
  *
  * A new subscription (card or Pix, never a new trial) may only be created once the previous one can
  * no longer charge the teacher, which is decided from the REAL AbacatePay state (GET
- * /v2/subscriptions/get), never from the age of the Bloom row:
- * - CANCELLED at AbacatePay: ready (the Bloom row is synced through billing_apply_event first).
- * - ACTIVE with a paid cycle after the trial: the payment exists (the webhook will grant access):
- *   no new subscription.
- * - ACTIVE, no paid cycle, within PAYMENT_PROCESSING_WINDOW_MS of the trial end and no failure seen:
- *   the first charge may still be processing: no new subscription.
- * - ACTIVE, no paid cycle, a failure seen, a retry scheduled or the window passed: overdue, and
- *   AbacatePay may still retry; the teacher must authorize cancelling it first (POST
- *   /subscriptions/cancel, then read back as CANCELLED).
+ * /v2/subscriptions/get), never from the age of the Bloom row. ACTIVE alone never proves a payment
+ * (the subscription is ACTIVE during the trial and while retries are pending); only a paid cycle
+ * after the trial does (`currentPeriodStart`/`currentPeriodEnd`, documented as "o ciclo pago"):
+ * - CANCELLED at AbacatePay, no sign of a paid cycle: ready (the Bloom row is synced through
+ *   billing_apply_event first).
+ * - ACTIVE with a current paid cycle that starts after the trial: payment_confirmed — the existing
+ *   reconciliation decision (decideReconciliation) turns it into the same synthetic event the cron
+ *   would apply, so access is restored without waiting for the webhook.
+ * - ACTIVE, no paid cycle, a FAILURE CONFIRMED by a verified webhook after the trial end AND the next
+ *   attempt known and more than CHARGE_SAFETY_MARGIN_MS away: needs_cancel (the teacher may authorize
+ *   cancelling it; no charge can be running at that moment).
+ * - ACTIVE, no paid cycle, within PAYMENT_PROCESSING_WINDOW_MS of the trial end: processing.
+ * - Any other doubt about the financial state (no confirmed failure, next attempt unknown, past or
+ *   imminent, a cycle that looks paid but cannot be proven): awaiting_result — nothing is cancelled
+ *   and nothing is created; AbacatePay finishes its retries and, if they fail, cancels the
+ *   subscription itself (max_payment_retries_exceeded), which makes it ready.
  * - Anything unreadable, unknown, from the other environment or another checkout: unavailable
  *   (fail closed).
  */
 import { normalizeCancelPolicy, type CancelPolicy } from "./cancel-policy";
-import type { GatewaySubscription } from "./reconcile";
+import {
+  decideReconciliation,
+  type GatewaySubscription,
+  type ReconcileCandidate,
+  type ReconcileEventParams,
+} from "./reconcile";
 
 /** AbacatePay charges at the end of the trial; `retryPolicy.retryEvery` is 1 day. */
 export const PAYMENT_PROCESSING_WINDOW_MS = 24 * 60 * 60_000;
-/** A paid cycle ends well after the trial (a month); tolerance for clock and rounding. */
-const PAID_CYCLE_MARGIN_MS = 60 * 60_000;
+/**
+ * Tolerance for clocks and rounding (a paid cycle lasts a month), and the minimum distance to the
+ * next charge attempt for a cancellation: closer than this a charge may be starting.
+ */
+export const CHARGE_SAFETY_MARGIN_MS = 60 * 60_000;
 
 export type RegularizationState =
   /** previous subscription cancelled at AbacatePay: a new checkout may be created */
   | "ready"
-  /** overdue and still able to charge: needs the teacher's authorization to cancel it first */
+  /** confirmed failure, next attempt far away: cancelling it needs the teacher's authorization */
   | "needs_cancel"
   /** the first charge after the trial may still be processing */
   | "processing"
-  /** AbacatePay already shows a paid cycle: access arrives with the webhook */
+  /** the financial state is not certain: nothing is cancelled or created until it is */
+  | "awaiting_result"
+  /** AbacatePay shows a paid cycle after the trial: access is restored by the reconciliation */
   | "payment_confirmed"
   /** gateway unreadable or inconsistent: nothing is created (fail closed) */
   | "unavailable";
@@ -67,6 +84,48 @@ export function isEndedUnpaidTrial(
   );
 }
 
+/** A failure reported by a verified webhook after the trial ended (the charge was declined). */
+export function hasConfirmedFailure(
+  row: Pick<RegularizationRow, "trialEndsAt" | "lastPaymentFailedAt">,
+): boolean {
+  const trialEnd = ms(row.trialEndsAt);
+  const failedAt = ms(row.lastPaymentFailedAt);
+  return trialEnd !== null && failedAt !== null && failedAt >= trialEnd;
+}
+
+/**
+ * Proof of payment: a CURRENT paid cycle that starts after the trial (documented: currentPeriodStart
+ * and currentPeriodEnd are the paid cycle). ACTIVE alone, nextChargeAt or the amount never count.
+ */
+export function hasPaidCycleAfterTrial(
+  trialEndsAt: string | null,
+  gateway: GatewaySubscription,
+  now: Date,
+): boolean {
+  const trialEnd = ms(trialEndsAt);
+  const start = ms(gateway.periodStart);
+  const end = ms(gateway.periodEnd);
+  return (
+    gateway.status === "ACTIVE" &&
+    trialEnd !== null &&
+    start !== null &&
+    end !== null &&
+    start >= trialEnd - CHARGE_SAFETY_MARGIN_MS &&
+    end > now.getTime() &&
+    end > trialEnd + CHARGE_SAFETY_MARGIN_MS
+  );
+}
+
+/** Any hint of a cycle after the trial (proven or not): never cancel or charge again on it. */
+function cycleAfterTrialHint(trialEnd: number, gateway: GatewaySubscription): boolean {
+  const start = ms(gateway.periodStart);
+  const end = ms(gateway.periodEnd);
+  return (
+    (end !== null && end > trialEnd + CHARGE_SAFETY_MARGIN_MS) ||
+    (start !== null && start > trialEnd + CHARGE_SAFETY_MARGIN_MS)
+  );
+}
+
 export type GatewayRead = GatewaySubscription | "not_found" | "error";
 
 export function decideRegularization(
@@ -82,21 +141,79 @@ export function decideRegularization(
   if (gateway.checkoutId && row.providerCheckoutId && gateway.checkoutId !== row.providerCheckoutId)
     return "unavailable";
 
-  if (gateway.status === "CANCELLED") return "ready";
-  if (gateway.status !== "ACTIVE") return "unavailable";
-
   const t = now.getTime();
   const trialEnd = ms(row.trialEndsAt)!;
-  const periodEnd = ms(gateway.periodEnd);
-  if (periodEnd !== null && periodEnd > t && periodEnd > trialEnd + PAID_CYCLE_MARGIN_MS)
-    return "payment_confirmed";
-  const failedAt = ms(row.lastPaymentFailedAt);
-  if (failedAt !== null && failedAt >= trialEnd) return "needs_cancel";
+  if (gateway.status === "CANCELLED")
+    // cancelled after a cycle that looks paid: a new charge could bill the same month twice
+    return cycleAfterTrialHint(trialEnd, gateway) ? "unavailable" : "ready";
+  if (gateway.status !== "ACTIVE") return "unavailable";
+
+  if (hasPaidCycleAfterTrial(row.trialEndsAt, gateway, now)) return "payment_confirmed";
+  if (cycleAfterTrialHint(trialEnd, gateway)) return "awaiting_result";
   const nextCharge = ms(gateway.nextChargeAt);
-  if (nextCharge !== null && nextCharge > t && nextCharge > trialEnd + PAID_CYCLE_MARGIN_MS)
-    return "needs_cancel"; // a later attempt is scheduled: the charge at the trial end did not pay
+  if (hasConfirmedFailure(row) && nextCharge !== null && nextCharge > t + CHARGE_SAFETY_MARGIN_MS)
+    return "needs_cancel";
   if (t < trialEnd + PAYMENT_PROCESSING_WINDOW_MS) return "processing";
-  return "needs_cancel";
+  return "awaiting_result";
+}
+
+/** Fields of public.billing_subscriptions the payment recovery needs (the current trial row). */
+export interface RecoveryRow extends RegularizationRow {
+  id: string;
+  teacherId: string;
+  method: "PIX" | "CARD";
+  currentPeriodEnd: string | null;
+  cancelRequestedAt: string | null;
+}
+
+/**
+ * The payment proven at AbacatePay, as the EXISTING reconciliation decides it: the same
+ * ReconcileCandidate → decideReconciliation → synthetic `subscription.renewed` event (deterministic
+ * id `reconcile:renewed:<subs>:<periodEnd>`) the cron would apply through billing_apply_event. It is
+ * returned only when the reconciliation recovers the payment AND the cycle is proven paid after the
+ * trial (hasPaidCycleAfterTrial); anything else is null (nothing applied).
+ */
+export function regularizationPaymentCorrection(
+  row: RecoveryRow,
+  gateway: GatewaySubscription,
+  devMode: boolean,
+  now: Date,
+): ReconcileEventParams | null {
+  if (row.status !== "trialing" || !isEndedUnpaidTrial(row, now)) return null;
+  if (!hasPaidCycleAfterTrial(row.trialEndsAt, gateway, now)) return null;
+  const candidate: ReconcileCandidate = {
+    id: row.id,
+    teacher_id: row.teacherId,
+    dev_mode: devMode,
+    status: "trialing",
+    method: row.method,
+    with_trial: true,
+    provider_checkout_id: row.providerCheckoutId,
+    provider_subscription_id: row.providerSubscriptionId,
+    current_period_end: row.currentPeriodEnd,
+    trial_ends_at: row.trialEndsAt,
+    cancel_requested_at: row.cancelRequestedAt,
+    cancelled_at: null,
+    last_event_at: null,
+    created_at: row.trialEndsAt!,
+    duplicate_id: null,
+    duplicate_cancel_status: null,
+    duplicate_refund_status: null,
+  };
+  const decision = decideReconciliation(
+    candidate,
+    { kind: "subscription", subscription: gateway },
+    now,
+  );
+  const correction = decision.correction;
+  if (
+    decision.result !== "payment_recovered" ||
+    !correction ||
+    correction.event_type !== "subscription.renewed" ||
+    correction.subscription_id !== row.providerSubscriptionId
+  )
+    return null;
+  return correction;
 }
 
 /** Outcomes of billing_apply_event meaning the previous trial row is cancelled in Bloom. */

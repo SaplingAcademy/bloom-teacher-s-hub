@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   getBillingOverview,
   readCheckoutConfig,
+  restoreRegularizedAccess,
   startProCheckout,
+  summarizeSubscription,
   type CheckoutClaim,
   type CheckoutConfig,
   type CheckoutDeps,
@@ -10,12 +12,14 @@ import {
   type CurrentSubscription,
 } from "@/lib/billing/abacatepay-checkout.server";
 import { checkoutErrorKey } from "@/lib/billing/checkout-return";
-import type { GatewaySubscription } from "@/lib/billing/reconcile";
+import { decideRetireAfter, decideRetireBefore } from "@/lib/billing/checkout-retirement";
+import type { GatewayCheckout, GatewaySubscription } from "@/lib/billing/reconcile";
 import {
   decideRegularization,
   isEndedUnpaidTrial,
   PAYMENT_PROCESSING_WINDOW_MS,
   regularizationCancelEvent,
+  regularizationPaymentCorrection,
   type RegularizationRow,
 } from "@/lib/billing/regularization";
 import { subscriptionLineKey, subscriptionStatusKey } from "@/lib/billing/subscription-view";
@@ -25,6 +29,9 @@ const TEACHER = "11111111-1111-4111-8111-111111111111";
 const LEASE = "22222222-2222-4222-8222-222222222222";
 const NOW = new Date("2027-01-10T12:00:00Z");
 const TRIAL_END = "2027-01-08T12:00:00.000Z"; // ended 2 days ago
+const FAILED_AT = "2027-01-09T12:00:00.000Z"; // declined charge reported by a verified webhook
+const NEXT_RETRY = "2027-01-11T12:00:00.000Z"; // next attempt, a day away
+const PAID_END = "2027-02-08T12:00:00.000Z";
 const config = (
   readCheckoutConfig({
     BILLING_CHECKOUT_ENABLED: "true",
@@ -50,7 +57,7 @@ const endedTrial = (overrides: Partial<CurrentSubscription> = {}): CurrentSubscr
   cancelRequestedAt: null,
   trialEndsAt: TRIAL_END,
   activatedAt: null,
-  lastPaymentFailedAt: null,
+  lastPaymentFailedAt: FAILED_AT,
   ...overrides,
 });
 const gw = (overrides: Partial<GatewaySubscription> = {}): GatewaySubscription => ({
@@ -63,13 +70,15 @@ const gw = (overrides: Partial<GatewaySubscription> = {}): GatewaySubscription =
   trialEndsAt: TRIAL_END,
   periodStart: null,
   periodEnd: TRIAL_END,
-  nextChargeAt: TRIAL_END,
+  nextChargeAt: NEXT_RETRY,
   canceledAt: null,
   cancelPolicy: null,
   cancelledDueTo: null,
   updatedAt: "2027-01-08T12:00:00.000Z",
   ...overrides,
 });
+const paidGw = (overrides: Partial<GatewaySubscription> = {}) =>
+  gw({ periodStart: TRIAL_END, periodEnd: PAID_END, nextChargeAt: PAID_END, ...overrides });
 const cancelledGw = (overrides: Partial<GatewaySubscription> = {}) =>
   gw({
     status: "CANCELLED",
@@ -120,9 +129,29 @@ function deps(overrides: Partial<CheckoutDeps> = {}, order: string[] = []) {
       order.push("read");
       return gw();
     }),
-    applyRegularizationEvent: vi.fn(async () => {
-      order.push("sync");
-      return { outcome: "cancelled" };
+    applyRegularizationEvent: vi.fn(async (params: { event_type: string }) => {
+      order.push(params.event_type === "subscription.renewed" ? "reconcile" : "sync");
+      return { outcome: params.event_type === "subscription.renewed" ? "activated" : "cancelled" };
+    }),
+    gatewayCheckout: vi.fn(
+      async (): Promise<{
+        checkout: GatewayCheckout | null;
+        subscriptions: GatewaySubscription[];
+      }> => {
+        order.push("checkout-read");
+        return {
+          checkout: { id: "bill_old", status: "PENDING", paidAmountCents: null, devMode: true },
+          subscriptions: [],
+        };
+      },
+    ),
+    deleteCheckout: vi.fn(async () => {
+      order.push("checkout-delete");
+      return { ok: true };
+    }),
+    retirePendingCheckout: vi.fn(async () => {
+      order.push("retire");
+      return true;
     }),
     reportTimings: () => undefined,
     ...overrides,
@@ -158,22 +187,123 @@ describe("regularization decision (pure)", () => {
   });
 
   it("reads the real AbacatePay state", () => {
+    const failed = row({ lastPaymentFailedAt: FAILED_AT });
     expect(decideRegularization(row(), cancelledGw(), true, NOW)).toBe("ready");
-    // a paid cycle after the trial: the payment exists, never a second subscription
-    expect(
-      decideRegularization(row(), gw({ periodEnd: "2027-02-08T12:00:00Z" }), true, NOW),
-    ).toBe("payment_confirmed");
-    // failure seen, a later retry scheduled, or the window passed: overdue
-    expect(decideRegularization(row({ lastPaymentFailedAt: TRIAL_END }), gw(), true, NOW)).toBe(
-      "needs_cancel",
-    );
-    expect(
-      decideRegularization(row(), gw({ nextChargeAt: "2027-01-11T12:00:00Z" }), true, NOW),
-    ).toBe("needs_cancel");
-    expect(decideRegularization(row(), gw(), true, NOW)).toBe("needs_cancel");
+    // a current paid cycle after the trial: the payment exists, never a second subscription
+    expect(decideRegularization(row(), paidGw(), true, NOW)).toBe("payment_confirmed");
+    // confirmed failure and the next attempt far away: cancellable with authorization
+    expect(decideRegularization(failed, gw(), true, NOW)).toBe("needs_cancel");
     // right after the trial, no failure seen: the first charge may be processing
     const justEnded = new Date(Date.parse(TRIAL_END) + PAYMENT_PROCESSING_WINDOW_MS - 60_000);
     expect(decideRegularization(row(), gw(), true, justEnded)).toBe("processing");
+  });
+
+  it("never cancels while the financial state is in doubt", () => {
+    const failed = row({ lastPaymentFailedAt: FAILED_AT });
+    // ACTIVE alone proves nothing, and without a confirmed failure nothing is cancelled
+    expect(decideRegularization(row(), gw(), true, NOW)).toBe("awaiting_result");
+    // a failure from before the trial end is not a failure of the charge after it
+    expect(
+      decideRegularization(row({ lastPaymentFailedAt: "2027-01-07T00:00:00Z" }), gw(), true, NOW),
+    ).toBe("awaiting_result");
+    // next attempt unknown, past (may be running) or imminent: no cancellation
+    expect(decideRegularization(failed, gw({ nextChargeAt: null }), true, NOW)).toBe(
+      "awaiting_result",
+    );
+    expect(
+      decideRegularization(failed, gw({ nextChargeAt: "2027-01-10T11:00:00Z" }), true, NOW),
+    ).toBe("awaiting_result");
+    expect(
+      decideRegularization(failed, gw({ nextChargeAt: "2027-01-10T12:30:00Z" }), true, NOW),
+    ).toBe("awaiting_result");
+    // a cycle that looks paid but cannot be proven (past end, start before the trial)
+    expect(
+      decideRegularization(
+        failed,
+        gw({ periodStart: TRIAL_END, periodEnd: "2027-01-10T00:00:00Z" }),
+        true,
+        NOW,
+      ),
+    ).toBe("awaiting_result");
+    expect(
+      decideRegularization(
+        failed,
+        gw({ periodStart: "2027-01-01T00:00:00Z", periodEnd: PAID_END }),
+        true,
+        NOW,
+      ),
+    ).toBe("awaiting_result");
+    // cancelled after a cycle that looks paid: a new charge could bill the same month twice
+    expect(decideRegularization(row(), cancelledGw({ periodEnd: PAID_END }), true, NOW)).toBe(
+      "unavailable",
+    );
+  });
+
+  it("proven payment uses the existing reconciliation decision; ACTIVE alone never does", () => {
+    const recovery = {
+      ...row(),
+      id: "44444444-4444-4444-8444-444444444444",
+      teacherId: TEACHER,
+      method: "CARD" as const,
+      currentPeriodEnd: null,
+      cancelRequestedAt: null,
+    };
+    const correction = regularizationPaymentCorrection(recovery, paidGw(), true, NOW)!;
+    expect(correction).toMatchObject({
+      event_id: `reconcile:renewed:subs_trial:${PAID_END}`,
+      event_type: "subscription.renewed",
+      checkout_id: "bill_trial",
+      subscription_id: "subs_trial",
+      period_end: PAID_END,
+      source: "reconciliation",
+      dev_mode: true,
+    });
+    expect(regularizationPaymentCorrection(recovery, paidGw(), true, NOW)).toEqual(correction);
+    expect(regularizationPaymentCorrection(recovery, gw(), true, NOW)).toBeNull();
+    expect(
+      regularizationPaymentCorrection(
+        recovery,
+        paidGw({ periodStart: "2027-01-01T00:00:00Z" }),
+        true,
+        NOW,
+      ),
+    ).toBeNull();
+    expect(
+      regularizationPaymentCorrection(recovery, paidGw({ periodStart: null }), true, NOW),
+    ).toBeNull();
+    expect(
+      regularizationPaymentCorrection(recovery, paidGw({ devMode: false }), true, NOW),
+    ).toBeNull();
+    expect(
+      regularizationPaymentCorrection(recovery, paidGw({ id: "subs_x" }), true, NOW),
+    ).toBeNull();
+    // a row cancelled in Bloom is never reactivated here (reconciliation raises an alert instead)
+    expect(
+      regularizationPaymentCorrection({ ...recovery, status: "cancelled" }, paidGw(), true, NOW),
+    ).toBeNull();
+  });
+
+  it("an older pending checkout is retired only when AbacatePay proves it unpayable", () => {
+    const co = (status: string, devMode: boolean | null = true): GatewayCheckout => ({
+      id: "bill_old",
+      status,
+      paidAmountCents: null,
+      devMode,
+    });
+    expect(decideRetireBefore(co("PENDING"), [], true)).toBe("delete");
+    expect(decideRetireBefore(co("EXPIRED"), [], true)).toBe("closed");
+    expect(decideRetireBefore(co("PAID"), [], true)).toBe("paid");
+    expect(decideRetireBefore(co("PENDING"), [gw()], true)).toBe("paid");
+    expect(decideRetireBefore(co("PENDING"), [cancelledGw()], true)).toBe("unconfirmed");
+    expect(decideRetireBefore(null, [], true)).toBe("unconfirmed");
+    expect(decideRetireBefore(co("PENDING", false), [], true)).toBe("unconfirmed");
+    expect(decideRetireBefore(co("WHATEVER"), [], true)).toBe("unconfirmed");
+    expect(decideRetireAfter({ ok: true }, co("PENDING"), [])).toBe("retired");
+    expect(decideRetireAfter({ ok: true }, co("PENDING"), [gw()])).toBe("paid");
+    expect(decideRetireAfter({ ok: true }, co("PAID"), [])).toBe("paid");
+    expect(decideRetireAfter({ ok: false }, co("CANCELLED"), [])).toBe("retired");
+    expect(decideRetireAfter({ ok: false }, co("PENDING"), [])).toBe("unconfirmed");
+    expect(decideRetireAfter({ ok: true }, "error", "error")).toBe("unconfirmed");
   });
 
   it("fails closed on anything it cannot trust", () => {
@@ -207,13 +337,16 @@ describe("regularization decision (pure)", () => {
     });
     expect(regularizationCancelEvent(row(), cancelledGw(), true, NOW)).toEqual(event);
     // an undocumented policy is never guessed, unless Bloom itself just cancelled (documented NOW)
-    expect(regularizationCancelEvent(row(), cancelledGw({ cancelPolicy: "LATER" }), true, NOW)).toBeNull();
+    expect(
+      regularizationCancelEvent(row(), cancelledGw({ cancelPolicy: "LATER" }), true, NOW),
+    ).toBeNull();
     expect(
       regularizationCancelEvent(row(), cancelledGw({ cancelPolicy: "LATER" }), true, NOW, "NOW")
         ?.cancel_policy,
     ).toBe("NOW");
     expect(
-      regularizationCancelEvent(row(), cancelledGw({ cancelPolicy: null }), true, NOW)?.cancel_policy,
+      regularizationCancelEvent(row(), cancelledGw({ cancelPolicy: null }), true, NOW)
+        ?.cancel_policy,
     ).toBeNull();
     expect(
       regularizationCancelEvent(row(), cancelledGw({ cancelPolicy: null }), true, NOW, "NOW")
@@ -238,17 +371,69 @@ describe("regularization checkout (server)", () => {
     );
   });
 
-  it("payment processing or already confirmed: nothing is cancelled or created", async () => {
-    const processing = deps({ now: () => new Date(Date.parse(TRIAL_END) + 60 * 60_000) });
-    expect(await code(regularize("CARD", processing, true))).toBe("CHECKOUT_PAYMENT_PROCESSING");
-    const paid = deps({
-      gatewaySubscription: vi.fn(async () => gw({ periodEnd: "2027-02-08T12:00:00Z" })),
+  it("processing or uncertain: nothing is cancelled or created", async () => {
+    const processing = deps({
+      now: () => new Date(Date.parse(TRIAL_END) + 60 * 60_000),
+      currentSubscription: vi.fn(async () => endedTrial({ lastPaymentFailedAt: null })),
     });
-    expect(await code(regularize("PIX", paid, true))).toBe("CHECKOUT_PAYMENT_CONFIRMED");
-    for (const d of [processing, paid]) {
+    expect(await code(regularize("CARD", processing, true))).toBe("CHECKOUT_PAYMENT_PROCESSING");
+    const noFailure = deps({
+      currentSubscription: vi.fn(async () => endedTrial({ lastPaymentFailedAt: null })),
+    });
+    expect(await code(regularize("CARD", noFailure, true))).toBe("CHECKOUT_PAYMENT_UNCONFIRMED");
+    const retryRunning = deps({
+      gatewaySubscription: vi.fn(async () => gw({ nextChargeAt: "2027-01-10T11:00:00Z" })),
+    });
+    expect(await code(regularize("PIX", retryRunning, true))).toBe("CHECKOUT_PAYMENT_UNCONFIRMED");
+    for (const d of [processing, noFailure, retryRunning]) {
       expect(d.cancelAtProvider).not.toHaveBeenCalled();
       expect(d.applyRegularizationEvent).not.toHaveBeenCalled();
       expect(d.claimCheckout).not.toHaveBeenCalled();
+      expect(d.createCheckout).not.toHaveBeenCalled();
+    }
+  });
+
+  it("payment proven at AbacatePay: the reconciliation event restores access, nothing is charged", async () => {
+    const order: string[] = [];
+    const paid = deps({ gatewaySubscription: vi.fn(async () => paidGw()) }, order);
+    expect(await code(regularize("PIX", paid, true))).toBe("CHECKOUT_ACCESS_RESTORED");
+    expect(order).toEqual(["reconcile"]);
+    expect(paid.applyRegularizationEvent.mock.calls[0][0]).toMatchObject({
+      event_id: `reconcile:renewed:subs_trial:${PAID_END}`,
+      event_type: "subscription.renewed",
+      source: "reconciliation",
+    });
+    const notRecorded = deps({
+      gatewaySubscription: vi.fn(async () => paidGw()),
+      applyRegularizationEvent: vi.fn(async () => ({ outcome: "ignored_stale" })),
+    });
+    expect(await code(regularize("PIX", notRecorded, true))).toBe("CHECKOUT_PAYMENT_CONFIRMED");
+    for (const d of [paid, notRecorded]) {
+      expect(d.cancelAtProvider).not.toHaveBeenCalled();
+      expect(d.claimCheckout).not.toHaveBeenCalled();
+      expect(d.createCheckout).not.toHaveBeenCalled();
+    }
+  });
+
+  it("'Atualizar meu acesso' applies only a proven payment", async () => {
+    const paid = deps({ gatewaySubscription: vi.fn(async () => paidGw()) });
+    await expect(restoreRegularizedAccess(AUTH, paid)).resolves.toEqual({
+      restored: true,
+      state: "payment_confirmed",
+    });
+    const activeOnly = deps();
+    await expect(restoreRegularizedAccess(AUTH, activeOnly)).resolves.toEqual({
+      restored: false,
+      state: "needs_cancel",
+    });
+    expect(activeOnly.applyRegularizationEvent).not.toHaveBeenCalled();
+    const notTrial = deps({ currentSubscription: vi.fn(async () => null) });
+    await expect(restoreRegularizedAccess(AUTH, notTrial)).resolves.toEqual({
+      restored: false,
+      state: "unavailable",
+    });
+    for (const d of [paid, activeOnly, notTrial]) {
+      expect(d.cancelAtProvider).not.toHaveBeenCalled();
       expect(d.createCheckout).not.toHaveBeenCalled();
     }
   });
@@ -303,6 +488,14 @@ describe("regularization checkout (server)", () => {
     expect(await code(regularize("CARD", stillActive, true))).toBe(
       "CHECKOUT_PREVIOUS_NOT_CANCELLED",
     );
+    // paid right before the cancellation landed: never charged again
+    let reads = 0;
+    const paidMeanwhile = deps({
+      gatewaySubscription: vi.fn(async () => (reads++ === 0 ? gw() : paidGw())),
+    });
+    expect(await code(regularize("CARD", paidMeanwhile, true))).toBe(
+      "CHECKOUT_PAYMENT_UNCONFIRMED",
+    );
     const refused = deps({
       cancelAtProvider: vi.fn(async () => ({
         ok: false as const,
@@ -322,7 +515,7 @@ describe("regularization checkout (server)", () => {
       applyRegularizationEvent: vi.fn(async () => ({ outcome: "subscription_mismatch" })),
     });
     expect(await code(regularize("CARD", notSynced, true))).toBe("CHECKOUT_UNAVAILABLE");
-    for (const d of [stillActive, refused, unreadable, notSynced]) {
+    for (const d of [stillActive, paidMeanwhile, refused, unreadable, notSynced]) {
       expect(d.claimCheckout).not.toHaveBeenCalled();
       expect(d.createCheckout).not.toHaveBeenCalled();
     }
@@ -346,16 +539,12 @@ describe("regularization checkout (server)", () => {
     expect(synced.applyRegularizationEvent).not.toHaveBeenCalled();
   });
 
-  it("keeps the database decisions: one payable page, live subscriptions, running trials", async () => {
-    const other = deps({
-      gatewaySubscription: vi.fn(async () => cancelledGw()),
-      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "pending_other_checkout" })),
-    });
-    expect(await code(regularize("CARD", other))).toBe("CHECKOUT_PENDING_OTHER_METHOD");
-    expect(other.createCheckout).not.toHaveBeenCalled();
+  it("keeps the database decisions: live subscriptions, running trials", async () => {
     const stillTrialing = deps({
       gatewaySubscription: vi.fn(async () => cancelledGw()),
-      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "regularization_required" })),
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({
+        action: "regularization_required",
+      })),
     });
     expect(await code(regularize("CARD", stillTrialing))).toBe("CHECKOUT_REGULARIZATION_REQUIRED");
     const running = deps({
@@ -374,6 +563,100 @@ describe("regularization checkout (server)", () => {
     });
     expect(await code(regularize("CARD", paid, true))).toBe("CHECKOUT_ALREADY_SUBSCRIBED");
     expect(paid.gatewaySubscription).not.toHaveBeenCalled();
+  });
+});
+
+describe("never two payable checkouts (end of the 30-minute window)", () => {
+  const retireThenCreate = (order: string[], overrides: Partial<CheckoutDeps> = {}) => {
+    let claims = 0;
+    return deps(
+      {
+        gatewaySubscription: vi.fn(async () => cancelledGw()),
+        currentSubscription: vi.fn(async () => endedTrial({ status: "cancelled" })),
+        claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => {
+          order.push("claim");
+          return claims++ === 0
+            ? { action: "retire_required", checkoutId: "bill_old" }
+            : { action: "create", lease: LEASE };
+        }),
+        ...overrides,
+      },
+      order,
+    );
+  };
+
+  it("an older payable link is deleted at AbacatePay, read back and retired before creating", async () => {
+    const order: string[] = [];
+    const d = retireThenCreate(order);
+    expect(await code(regularize("CARD", d))).toBe("ok");
+    expect(order).toEqual([
+      "claim",
+      "checkout-read",
+      "checkout-delete",
+      "checkout-read",
+      "retire",
+      "claim",
+      "create",
+      "register",
+    ]);
+    expect(d.deleteCheckout).toHaveBeenCalledWith("bill_old", config);
+    expect(d.retirePendingCheckout).toHaveBeenCalledWith(
+      { teacherId: TEACHER, checkoutId: "bill_old" },
+      config,
+    );
+    // the same rule protects the normal first checkout
+    const order2: string[] = [];
+    const first = retireThenCreate(order2, {
+      currentSubscription: vi.fn(async () => null),
+      trialEligible: vi.fn(async () => true),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", first))).toBe("ok");
+    expect(first.retirePendingCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it("paid, possibly paid or unreadable: refused, nothing created", async () => {
+    const sub = gw({ id: "subs_old", checkoutId: "bill_old" });
+    const paidBefore = retireThenCreate([], {
+      gatewayCheckout: vi.fn(async () => ({
+        checkout: { id: "bill_old", status: "PENDING", paidAmountCents: null, devMode: true },
+        subscriptions: [sub],
+      })),
+    });
+    expect(await code(regularize("CARD", paidBefore))).toBe("CHECKOUT_PAYMENT_PROCESSING");
+    expect(paidBefore.deleteCheckout).not.toHaveBeenCalled();
+    let reads = 0;
+    const paidDuring = retireThenCreate([], {
+      gatewayCheckout: vi.fn(async () => ({
+        checkout: { id: "bill_old", status: "PENDING", paidAmountCents: null, devMode: true },
+        subscriptions: reads++ === 0 ? [] : [sub],
+      })),
+    });
+    expect(await code(regularize("CARD", paidDuring))).toBe("CHECKOUT_PAYMENT_PROCESSING");
+    const unreadable = retireThenCreate([], {
+      gatewayCheckout: vi.fn(async () => {
+        throw new Error("down");
+      }),
+    });
+    expect(await code(regularize("CARD", unreadable))).toBe("CHECKOUT_PREVIOUS_PENDING");
+    const notDeleted = retireThenCreate([], {
+      deleteCheckout: vi.fn(async () => ({ ok: false })),
+    });
+    expect(await code(regularize("CARD", notDeleted))).toBe("CHECKOUT_PREVIOUS_PENDING");
+    const endless = deps({
+      gatewaySubscription: vi.fn(async () => cancelledGw()),
+      currentSubscription: vi.fn(async () => endedTrial({ status: "cancelled" })),
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({
+        action: "retire_required",
+        checkoutId: "bill_old",
+      })),
+    });
+    expect(await code(regularize("CARD", endless))).toBe("CHECKOUT_PREVIOUS_PENDING");
+    for (const d of [paidBefore, paidDuring, unreadable, notDeleted, endless]) {
+      expect(d.createCheckout).not.toHaveBeenCalled();
+      expect(d.registerCheckout).not.toHaveBeenCalled();
+    }
+    for (const d of [paidBefore, paidDuring, unreadable, notDeleted])
+      expect(d.retirePendingCheckout).not.toHaveBeenCalled();
   });
 });
 
@@ -407,18 +690,41 @@ describe("overview and page texts", () => {
     ).toBeUndefined();
   });
 
-  it("an ended trial is never labelled 'Teste grátis'", () => {
-    const summary = {
-      status: "trialing" as const,
-      inTrial: false,
-      method: "CARD" as const,
-      hasAccess: false,
-      accessUntil: TRIAL_END,
-      cancelRequested: false,
-      canCancel: false,
-    };
-    expect(subscriptionStatusKey(summary)).toBe("billingCheckout.subscription.status.trialEnded");
-    expect(subscriptionLineKey(summary)).toBe("billingCheckout.subscription.trialEnded");
+  it("an ended trial is never labelled 'Teste grátis': 'Pagamento pendente' or 'Pagamento não aprovado'", () => {
+    const pending = summarizeSubscription(endedTrial({ lastPaymentFailedAt: null }), NOW);
+    expect(pending.paymentState).toBe("pending");
+    expect(pending.accessUntil).toBe(TRIAL_END);
+    expect(subscriptionStatusKey(pending)).toBe("billingCheckout.subscription.status.trialEnded");
+    expect(subscriptionLineKey(pending)).toBe("billingCheckout.subscription.trialEnded");
+    const declined = summarizeSubscription(endedTrial(), NOW);
+    expect(declined.paymentState).toBe("failed");
+    expect(subscriptionStatusKey(declined)).toBe(
+      "billingCheckout.subscription.status.paymentDeclined",
+    );
+    expect(subscriptionLineKey(declined)).toBe("billingCheckout.subscription.paymentDeclined");
+    // a failure before the trial end does not count; AbacatePay cancelled it after the retries
+    expect(
+      summarizeSubscription(endedTrial({ lastPaymentFailedAt: "2027-01-07T00:00:00Z" }), NOW)
+        .paymentState,
+    ).toBe("pending");
+    expect(summarizeSubscription(endedTrial({ status: "cancelled" }), NOW).paymentState).toBe(
+      "failed",
+    );
+    // the teacher cancelled during the trial, a running trial, a paid row: no payment label
+    expect(
+      summarizeSubscription(endedTrial({ status: "cancelled", cancelRequestedAt: TRIAL_END }), NOW)
+        .paymentState,
+    ).toBeNull();
+    expect(
+      summarizeSubscription(endedTrial({ trialEndsAt: "2027-01-12T00:00:00Z" }), NOW).paymentState,
+    ).toBeNull();
+    expect(
+      summarizeSubscription(
+        endedTrial({ status: "active", activatedAt: TRIAL_END, currentPeriodEnd: PAID_END }),
+        NOW,
+      ).paymentState,
+    ).toBeNull();
+    const summary = { ...pending, paymentState: null };
     expect(subscriptionStatusKey({ ...summary, inTrial: true, hasAccess: true })).toBe(
       "billingCheckout.subscription.status.trialing",
     );
@@ -431,14 +737,27 @@ describe("overview and page texts", () => {
       "CHECKOUT_PAYMENT_CONFIRMED",
       "CHECKOUT_CANCEL_CONFIRMATION_REQUIRED",
       "CHECKOUT_PREVIOUS_NOT_CANCELLED",
-      "CHECKOUT_PENDING_OTHER_METHOD",
+      "CHECKOUT_PREVIOUS_PENDING",
+      "CHECKOUT_PAYMENT_UNCONFIRMED",
+      "CHECKOUT_ACCESS_RESTORED",
     ])
       expect(checkoutErrorKey(new Error(c))).not.toBe("billingCheckout.errors.generic");
     const pick = (lang: "pt" | "en") =>
-      (uiTranslations[lang] as unknown as { billingCheckout: Record<string, Record<string, unknown>> })
-        .billingCheckout;
-    expect(Object.keys(pick("pt").regularize).sort()).toEqual(Object.keys(pick("en").regularize).sort());
+      (
+        uiTranslations[lang] as unknown as {
+          billingCheckout: Record<string, Record<string, unknown>>;
+        }
+      ).billingCheckout;
+    expect(Object.keys(pick("pt").regularize).sort()).toEqual(
+      Object.keys(pick("en").regularize).sort(),
+    );
     expect(Object.keys(pick("pt").errors).sort()).toEqual(Object.keys(pick("en").errors).sort());
     expect(pick("pt").regularize.button).toBe("Regularizar pagamento");
+    const status = (lang: "pt" | "en") =>
+      (pick(lang).subscription as { status: Record<string, string> }).status;
+    expect(status("pt").trialEnded).toBe("Pagamento pendente");
+    expect(status("pt").paymentDeclined).toBe("Pagamento não aprovado");
+    expect(status("en").trialEnded).toBe("Payment pending");
+    expect(status("en").paymentDeclined).toBe("Payment not approved");
   });
 });
