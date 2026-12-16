@@ -68,6 +68,16 @@ const gateway = (over: Partial<GatewaySubscription> = {}): GatewaySubscription =
   ...over,
 });
 
+/** Cancelled at AbacatePay (NOW): a fact the reconciliation may apply (it only reduces access). */
+const cancelledGateway = (over: Partial<GatewaySubscription> = {}) =>
+  gateway({
+    status: "CANCELLED",
+    cancelPolicy: "NOW",
+    canceledAt: at(-0.5),
+    updatedAt: at(-0.5),
+    ...over,
+  });
+
 const sub = (over: Partial<GatewaySubscription> = {}) => ({
   kind: "subscription" as const,
   subscription: gateway(over),
@@ -111,25 +121,32 @@ describe("parse do gateway (tolerante)", () => {
 });
 
 describe("decisão da conciliação", () => {
-  it("webhook perdido após pagamento: renovação com período novo confirmado", () => {
+  it("período novo no gateway (só datas/ACTIVE) nunca comprova pagamento: só pendência", () => {
     const d = decideReconciliation(candidate(), sub(), NOW);
-    expect(d.result).toBe("payment_recovered");
-    expect(d.correction).toMatchObject({
-      event_type: "subscription.renewed",
-      subscription_id: "subs_1",
-      checkout_id: "bill_1",
-      dev_mode: true,
-      period_end: at(30),
-      source: "reconciliation",
-    });
-    expect(d.correction!.event_id).toBe(reconcileEventId("subscription.renewed", "subs_1", at(30)));
+    expect(d.result).toBe("payment_unconfirmed");
+    expect(d.correction).toBeNull();
+    expect(d.divergences.map((x) => x.reason)).toEqual(["gateway_period_without_payment_proof"]);
   });
 
-  it("mesmo fato do gateway → mesmo id (idempotente entre execuções)", () => {
-    const a = decideReconciliation(candidate(), sub(), NOW).correction!.event_id;
-    const b = decideReconciliation(candidate(), sub(), new Date(NOW.getTime() + 3_600_000))
-      .correction!.event_id;
-    expect(a).toBe(b);
+  it("cancelamento no gateway sem webhook: aplicado; mesmo fato → mesmo id (idempotente)", () => {
+    const d = decideReconciliation(candidate(), sub(cancelledGateway()), NOW);
+    expect(d.result).toBe("cancellation_recovered");
+    expect(d.correction).toMatchObject({
+      event_type: "subscription.cancelled",
+      subscription_id: "subs_1",
+      checkout_id: "bill_1",
+      cancel_policy: "NOW",
+      source: "reconciliation",
+    });
+    expect(d.correction!.event_id).toBe(
+      reconcileEventId("subscription.cancelled", "subs_1", at(-0.5)),
+    );
+    const later = decideReconciliation(
+      candidate(),
+      sub(cancelledGateway()),
+      new Date(NOW.getTime() + 3_600_000),
+    );
+    expect(later.correction!.event_id).toBe(d.correction!.event_id);
   });
 
   it("sem período no gateway nada é concedido (somente pendência quando vencido)", () => {
@@ -171,7 +188,10 @@ describe("decisão da conciliação", () => {
       NOW,
     );
     expect(d.correction).toBeNull();
-    expect(d.divergences[0]).toMatchObject({ reason: "unknown_cancel_policy", severity: "critical" });
+    expect(d.divergences[0]).toMatchObject({
+      reason: "unknown_cancel_policy",
+      severity: "critical",
+    });
   });
 
   it("cancelPolicy em minúsculas é normalizada antes de aplicar", () => {
@@ -211,15 +231,16 @@ describe("decisão da conciliação", () => {
     expect(d.divergences[0].reason).toBe("not_found_at_gateway");
   });
 
-  it("teste grátis encerrado com 1º ciclo pago no gateway: ativa; sem ciclo: pendência", () => {
+  it("teste grátis encerrado com ciclo no gateway: nunca ativa por datas; sem ciclo: pendência", () => {
     const trialing = candidate({
       status: "trialing",
       trial_ends_at: at(-0.5),
       current_period_end: null,
     });
-    expect(decideReconciliation(trialing, sub(), NOW).correction?.event_type).toBe(
-      "subscription.renewed",
-    );
+    const ended = decideReconciliation(trialing, sub(), NOW);
+    expect(ended.correction).toBeNull();
+    expect(ended.result).toBe("payment_unconfirmed");
+    expect(ended.divergences[0].reason).toBe("gateway_period_without_payment_proof");
     const late = candidate({ status: "trialing", trial_ends_at: at(-2), current_period_end: null });
     expect(decideReconciliation(late, sub({ periodEnd: null }), NOW).divergences[0].reason).toBe(
       "trial_ended_without_charge",
@@ -400,10 +421,10 @@ function deps(over: Partial<ReconcileDeps> = {}) {
     candidates: vi.fn(async () => [candidate()]),
     recordCheck: vi.fn(async () => undefined),
     raiseAlert: vi.fn(async () => undefined),
-    getSubscription: vi.fn(async () => gateway() as GatewaySubscription | "not_found"),
+    getSubscription: vi.fn(async () => cancelledGateway() as GatewaySubscription | "not_found"),
     listCheckoutSubscriptions: vi.fn(async () => [] as GatewaySubscription[]),
     getCheckout: vi.fn(async () => null),
-    applyEvent: vi.fn(async () => ({ outcome: "renewed" })),
+    applyEvent: vi.fn(async () => ({ outcome: "cancelled" })),
     duplicateCancel: {
       duplicateCancelTarget: vi.fn(async () => ({
         duplicateId: "dup-1",
@@ -436,18 +457,18 @@ describe("execução da conciliação", () => {
     );
     expect(r).toMatchObject({ status: "ok", checked: 1, corrected: 1, errors: 0 });
     expect(d.applyEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ event_type: "subscription.renewed" }),
+      expect.objectContaining({ event_type: "subscription.cancelled" }),
       expect.anything(),
     );
     expect(d.raiseAlert).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "lost_webhook",
-        details: expect.objectContaining({ outcome: "renewed" }),
+        details: expect.objectContaining({ outcome: "cancelled" }),
       }),
       expect.anything(),
     );
     expect(d.recordCheck).toHaveBeenCalledWith(
-      expect.objectContaining({ result: "payment_recovered", error: false }),
+      expect.objectContaining({ result: "cancellation_recovered", error: false }),
       expect.anything(),
     );
     expect(d.finish).toHaveBeenCalledWith(
@@ -571,7 +592,7 @@ describe("execução da conciliação", () => {
       getSubscription: vi.fn(async (id: string) =>
         id === "subs_x"
           ? gateway({ id: "subs_x", checkoutId: "bill_x", devMode: false })
-          : gateway(),
+          : cancelledGateway(),
       ),
     });
     await runBillingReconciliation({ trigger: "cron" }, { ...d, config: reconcileConfig() });

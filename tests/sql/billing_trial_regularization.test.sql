@@ -4,8 +4,8 @@
 -- Rode com tests/sql/billing_trial_regularization.run.sh. Cada linha deve começar com OK.
 -- Professores: b1 regularização completa (Pix), b2 teste vigente, b3 pago após o teste,
 -- b4 cancelamento NEXT_CYCLE sem período, b5 por que o registro do cancelamento é obrigatório,
--- b6/b7 nunca dois checkouts pagáveis (fim da janela de 30 min), b8 pagamento comprovado pela
--- reconciliação existente (evento sintético reconcile:renewed:…).
+-- b6/b7 nunca dois checkouts pagáveis (fim da janela de 30 min), b8 cancelamento automático da
+-- AbacatePay sem webhook, b9 compatibilidade com o código em produção (claim original intacto).
 -- ============================================================================
 \set QUIET on
 set client_min_messages = warning;
@@ -17,7 +17,7 @@ create function pg_temp.expect(p_ok boolean, p_label text) returns text language
 create function pg_temp.u(p text) returns uuid language sql as $$
   select ('00000000-0000-0000-0000-0000000000' || p)::uuid $$;
 create function pg_temp.claim(p text, p_method text default 'CARD', p_trial boolean default false) returns jsonb language sql as $$
-  select public.billing_claim_checkout(pg_temp.u(p), false, p_method, p_trial) $$;
+  select public.billing_claim_checkout_v2(pg_temp.u(p), false, p_method, p_trial) $$;
 create function pg_temp.checkout(p text, p_checkout text, p_method text default 'CARD', p_trial boolean default false) returns text language plpgsql as $$
 declare v jsonb;
 begin
@@ -54,8 +54,8 @@ begin
 end $$;
 
 \o /dev/null
-insert into auth.users (id) select pg_temp.u('b' || g) from generate_series(1, 8) g;
-insert into public.profiles (id) select pg_temp.u('b' || g) from generate_series(1, 8) g;
+insert into auth.users (id) select pg_temp.u('b' || g) from generate_series(1, 9) g;
+insert into public.profiles (id) select pg_temp.u('b' || g) from generate_series(1, 9) g;
 \o
 
 \echo '--- 1. Teste vencido sem pagamento: só a regularização segue'
@@ -177,19 +177,40 @@ select pg_temp.expect(public.billing_retire_pending_checkout(pg_temp.u('b7'), fa
 select pg_temp.expect(pg_temp.run_as_check('anon') and pg_temp.run_as_check('authenticated'),
   'anon/authenticated não executam billing_retire_pending_checkout');
 
-\echo '--- 9. Pagamento comprovado na AbacatePay: reconciliação existente restaura o acesso'
-select pg_temp.expect(pg_temp.trial('b8', 'bill_b8_t', 'subs_b8_t', interval '1 day') = 'trial_started'
-  and not public.teacher_has_pro_access(pg_temp.u('b8')), 'Teste vencido sem webhook do pagamento (b8)');
-select now() + interval '29 days' as b8_end \gset
--- o mesmo evento que decideReconciliation monta (subscription.renewed, ciclo pago, sem valor cobrado)
-select pg_temp.expect(pg_temp.apply(pg_temp.ev('reconcile:renewed:subs_b8_t:' || :'b8_end', 'subscription.renewed',
-  'bill_b8_t', 'subs_b8_t', jsonb_build_object('method', 'CARD', 'amount_cents', 8900,
-    'period_start', now() - interval '1 day', 'period_end', :'b8_end'::timestamptz, 'source', 'reconciliation'),
-  now() - interval '1 minute')) = 'activated', 'Evento sintético da reconciliação: "activated"');
-select pg_temp.expect(public.teacher_has_pro_access(pg_temp.u('b8'))
-  and (select gate from public.billing_access_gate(pg_temp.u('b8'))) = 'ok'
-  and (pg_temp.row_of('bill_b8_t')).activated_at is not null, 'Acesso restaurado sem o webhook');
-select pg_temp.expect(pg_temp.apply(pg_temp.ev('reconcile:renewed:subs_b8_t:' || :'b8_end', 'subscription.renewed',
-  'bill_b8_t', 'subs_b8_t', '{}'::jsonb)) = 'duplicate', 'Mesmo fato de novo (outro clique ou o cron): idempotente');
-select pg_temp.expect(pg_temp.claim('b8') ->> 'action' = 'already_subscribed', 'Pago: nenhuma regularização nem checkout novo');
+\echo '--- 9. Cancelamento automático (retentativas esgotadas) sem o webhook de cancelamento'
+select pg_temp.expect(pg_temp.trial('b8', 'bill_b8_t', 'subs_b8_t', interval '3 days') = 'trial_started'
+  and pg_temp.claim('b8') ->> 'action' = 'regularization_required', 'Teste vencido, AbacatePay ainda sem resposta: nada é criado');
+select now() - interval '1 hour' as b8_cancel \gset
+-- o servidor leu CANCELLED na API (max_payment_retries_exceeded) e registra pelo caminho do webhook
+select pg_temp.expect(pg_temp.apply(pg_temp.ev('regularize:cancelled:subs_b8_t:' || :'b8_cancel', 'subscription.cancelled',
+  'bill_b8_t', 'subs_b8_t', jsonb_build_object('cancel_policy', null, 'cancelled_due_to', 'max_payment_retries_exceeded',
+    'canceled_at', :'b8_cancel'::timestamptz, 'period_start', null, 'period_end', null, 'source', 'regularization'),
+  :'b8_cancel'::timestamptz)) = 'cancelled', 'Cancelamento lido na API registrado sem o webhook (sem política, sem ciclo)');
+select pg_temp.expect(not public.teacher_has_pro_access(pg_temp.u('b8'))
+  and (pg_temp.row_of('bill_b8_t')).activated_at is null, 'Nenhum acesso concedido pelo cancelamento');
+select pg_temp.expect(pg_temp.claim('b8', 'CARD', true) ->> 'action' = 'trial_used', 'Sem outro teste grátis');
+select pg_temp.expect(pg_temp.checkout('b8', 'bill_b8_card') = 'created', 'Novo checkout de cartão liberado');
+select pg_temp.expect(pg_temp.apply(pg_temp.ev('ev_b8_hook_late', 'subscription.cancelled', 'bill_b8_t', 'subs_b8_t',
+  jsonb_build_object('cancel_policy', 'NOW', 'cancelled_due_to', 'max_payment_retries_exceeded', 'canceled_at', :'b8_cancel'::timestamptz))) = 'already_cancelled',
+  'Webhook de cancelamento que chega depois: "already_cancelled"');
+select pg_temp.expect(pg_temp.apply(pg_temp.ev('ev_b8_paid', 'subscription.completed', 'bill_b8_card', 'subs_b8_card',
+  jsonb_build_object('method', 'CARD', 'amount_cents', 8900, 'payment_amount_cents', 8900,
+    'period_start', now(), 'period_end', now() + interval '1 month'))) = 'activated',
+  'Pagamento aprovado (webhook verificado): "activated", não duplicata');
+select pg_temp.expect(public.teacher_has_pro_access(pg_temp.u('b8')), 'Acesso volta só com o pagamento confirmado');
+select pg_temp.expect(pg_temp.claim('b8') ->> 'action' = 'already_subscribed'
+  and public.billing_claim_checkout(pg_temp.u('b8'), false, 'CARD', false) ->> 'action' = 'already_subscribed',
+  'Contratação duplicada depois do pagamento: recusada (v2 e claim original)');
 
+\echo '--- 10. Compatibilidade com o código em produção'
+select pg_temp.expect(public.billing_checkout_contract() = 20270105, 'Contrato 20270105 disponível para o servidor novo');
+select pg_temp.expect(not has_function_privilege('anon', 'public.billing_checkout_contract()', 'execute')
+  and not has_function_privilege('authenticated', 'public.billing_checkout_contract()', 'execute')
+  and not has_function_privilege('anon', 'public.billing_claim_checkout_v2(uuid, boolean, text, boolean, integer)', 'execute')
+  and not has_function_privilege('authenticated', 'public.billing_claim_checkout_v2(uuid, boolean, text, boolean, integer)', 'execute'),
+  'Funções novas fechadas para anon/authenticated');
+select pg_temp.expect(position('retire_required' in pg_get_functiondef('public.billing_claim_checkout(uuid, boolean, text, boolean, integer)'::regprocedure)) = 0
+  and position('regularization_required' in pg_get_functiondef('public.billing_claim_checkout(uuid, boolean, text, boolean, integer)'::regprocedure)) = 0,
+  'Claim original (usado pelo código atual) não foi alterado');
+select pg_temp.expect(public.billing_claim_checkout(pg_temp.u('b1'), false, 'CARD', false) ->> 'action' in ('create', 'already_subscribed', 'busy', 'reuse'),
+  'Claim original só devolve ações que o código atual entende');

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const overview = vi.fn();
 const start = vi.fn();
-const restore = vi.fn();
 vi.mock("@/hooks/use-language", () => ({
   useLanguage: () => ({ t: (key: string) => key, lang: "pt", setLang: vi.fn() }),
 }));
@@ -21,7 +20,6 @@ vi.mock("@/hooks/use-access-gate", () => ({
 vi.mock("@/lib/billing/checkout.functions", () => ({
   getBillingOverview: () => overview(),
   startProCheckout: (arg: unknown) => start(arg),
-  restoreRegularizedAccess: () => restore(),
   cancelProSubscription: vi.fn(),
 }));
 import { ProCheckoutPage } from "../src/components/bloom/billing/ProCheckoutPage";
@@ -33,7 +31,6 @@ beforeEach(() => {
   document.body.innerHTML = "";
   overview.mockReset();
   start.mockReset();
-  restore.mockReset();
   assign = vi.fn();
   Object.defineProperty(window, "location", {
     value: { ...window.location, assign },
@@ -142,17 +139,19 @@ describe("/assinatura — regularização de pagamento", () => {
     );
   });
 
-  it("processing, uncertain or unreadable: no payment button, only a check-again action", async () => {
-    for (const state of ["processing", "awaiting_result", "unavailable"]) {
+  it("ACTIVE without confirmed failure, or unreadable: the button stays visible but disabled", async () => {
+    for (const state of ["awaiting_confirmation", "unavailable"]) {
       const b = await render(state);
-      expect(byTestId("regularize-button")).toBeNull();
-      expect(byTestId("regularize-restore")).toBeNull();
-      expect(b.textContent).toContain(
-        state === "processing"
-          ? "billingCheckout.regularize.processing"
-          : state === "awaiting_result"
-            ? "billingCheckout.regularize.awaiting"
-            : "billingCheckout.regularize.unavailable",
+      const button = byTestId("regularize-button") as HTMLButtonElement | null;
+      expect(button?.textContent).toBe("billingCheckout.regularize.button");
+      expect(button?.disabled).toBe(true);
+      await click(button);
+      expect(byTestId("regularize-card")).toBeNull();
+      expect(start).not.toHaveBeenCalled();
+      expect(byTestId("regularization-message")?.textContent).toBe(
+        state === "awaiting_confirmation"
+          ? "billingCheckout.regularize.awaiting"
+          : "billingCheckout.regularize.unavailable",
       );
       expect(b.textContent).toContain("billingCheckout.regularize.retry");
       await act(async () => root!.unmount());
@@ -161,24 +160,14 @@ describe("/assinatura — regularização de pagamento", () => {
     }
   });
 
-  it("payment proven at AbacatePay: 'Atualizar meu acesso' restores it, never a payment button", async () => {
-    restore.mockResolvedValue({ restored: true, state: "payment_confirmed" });
-    const b = await render("payment_confirmed");
-    expect(byTestId("regularize-button")).toBeNull();
-    expect(b.textContent).toContain("billingCheckout.regularize.paymentConfirmed");
-    await click(byTestId("regularize-restore"));
-    expect(restore).toHaveBeenCalledTimes(1);
-    expect(byTestId("checkout-notice")?.textContent).toBe("billingCheckout.regularize.restored");
-    expect(start).not.toHaveBeenCalled();
-  });
-
-  it("the regularization request finds the payment: access restored, no error, no redirect", async () => {
-    start.mockRejectedValueOnce(new Error("CHECKOUT_ACCESS_RESTORED"));
+  it("migration not applied: safe error, no redirect", async () => {
+    start.mockRejectedValueOnce(new Error("CHECKOUT_MIGRATION_REQUIRED"));
     await render("ready");
     await click(byTestId("regularize-button"));
     await click(byTestId("regularize-card"));
-    expect(byTestId("checkout-notice")?.textContent).toBe("billingCheckout.regularize.restored");
-    expect(document.querySelector("[role=alert]")).toBeNull();
+    expect(document.querySelector("[role=alert]")?.textContent).toContain(
+      "billingCheckout.errors.migrationRequired",
+    );
     expect(assign).not.toHaveBeenCalled();
   });
 

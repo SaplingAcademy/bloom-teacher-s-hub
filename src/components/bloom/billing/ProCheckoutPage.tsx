@@ -23,7 +23,6 @@ import { ACCESS_GATE_QUERY_KEY, appShellMode } from "@/lib/billing/access-gate";
 import {
   cancelProSubscription,
   getBillingOverview,
-  restoreRegularizedAccess,
   startProCheckout,
 } from "@/lib/billing/checkout.functions";
 import {
@@ -93,8 +92,6 @@ export function ProCheckoutPage(
   // regularization (trial ended unpaid): method choice and the authorization to cancel the old one
   const [choosingMethod, setChoosingMethod] = useState(false);
   const [cancelAsk, setCancelAsk] = useState<BloomProPaymentMethod | null>(null);
-  const [restoring, setRestoring] = useState(false);
-  const [noticeKey, setNoticeKey] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const overview = useQuery({
@@ -122,32 +119,6 @@ export function ProCheckoutPage(
       gate: accessGate.data?.gate,
       onSubscriptionRoute: true,
     }) === "isolated";
-
-  // access comes back from the database (reconciliation event): every access cache is re-read
-  const refreshAccess = () => {
-    void overview.refetch();
-    void queryClient.invalidateQueries({ queryKey: PLAN_QUERY_KEY(user?.id) });
-    void queryClient.invalidateQueries({ queryKey: ACCESS_GATE_QUERY_KEY(user?.id) });
-    void queryClient.invalidateQueries({ queryKey: TRIAL_WELCOME_QUERY_KEY(user?.id) });
-  };
-
-  // "Atualizar meu acesso": the server checks AbacatePay now; only a proven paid cycle restores it
-  const restore = async () => {
-    setRestoring(true);
-    setErrorKey(null);
-    setNoticeKey(null);
-    try {
-      const result = await restoreRegularizedAccess();
-      if (result.restored) setNoticeKey("billingCheckout.regularize.restored");
-      else if (result.state === "payment_confirmed")
-        setErrorKey("billingCheckout.regularize.restoreFailed");
-      refreshAccess();
-    } catch (error) {
-      setErrorKey(checkoutErrorKey(error));
-    } finally {
-      setRestoring(false);
-    }
-  };
 
   const cancel = async () => {
     setCancelling(true);
@@ -203,13 +174,6 @@ export function ProCheckoutPage(
         setPending(false);
         starting.current = false;
         const code = error instanceof Error ? error.message : "";
-        if (request.regularize && code === "CHECKOUT_ACCESS_RESTORED") {
-          // the payment was proven at AbacatePay and recorded: nothing to pay
-          setChoosingMethod(false);
-          setNoticeKey("billingCheckout.regularize.restored");
-          refreshAccess();
-          return;
-        }
         if (request.regularize && code === "CHECKOUT_CANCEL_CONFIRMATION_REQUIRED") {
           // the server found the old subscription still able to charge: ask before cancelling it
           setCancelAsk(request.method);
@@ -326,39 +290,33 @@ export function ProCheckoutPage(
       <p className="mt-3 text-[0.9375rem] leading-snug text-[#233229]">
         {t("billingCheckout.regularize.body")}
       </p>
-      {regularization.state === "payment_confirmed" && (
-        <>
-          <p role="status" className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
-            {t("billingCheckout.regularize.paymentConfirmed")}
-          </p>
-          <button
-            type="button"
-            data-testid="regularize-restore"
-            className={cn(PILL_CTA, "mt-4")}
-            disabled={restoring}
-            onClick={() => void restore()}
-          >
-            {restoring && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
-            {t("billingCheckout.regularize.restore")}
-          </button>
-        </>
-      )}
-      {(regularization.state === "processing" ||
-        regularization.state === "awaiting_result" ||
+      {(regularization.state === "awaiting_confirmation" ||
         regularization.state === "unavailable") && (
         <>
-          <p role="status" className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
+          <p
+            role="status"
+            data-testid="regularization-message"
+            className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]"
+          >
             {t(
-              regularization.state === "processing"
-                ? "billingCheckout.regularize.processing"
-                : regularization.state === "awaiting_result"
-                  ? "billingCheckout.regularize.awaiting"
-                  : "billingCheckout.regularize.unavailable",
+              regularization.state === "awaiting_confirmation"
+                ? "billingCheckout.regularize.awaiting"
+                : "billingCheckout.regularize.unavailable",
             )}
           </p>
+          {/* the button stays visible, but only AbacatePay's confirmation enables it */}
           <button
             type="button"
-            className="mt-4 inline-flex h-10 items-center justify-center rounded-full border border-[#c9d3cb] bg-white px-5 text-[0.875rem] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70"
+            data-testid="regularize-button"
+            className={cn(PILL_CTA, "mt-6")}
+            disabled
+            aria-disabled
+          >
+            {t("billingCheckout.regularize.button")}
+          </button>
+          <button
+            type="button"
+            className="mt-3 inline-flex h-10 items-center justify-center rounded-full border border-[#c9d3cb] bg-white px-5 text-[0.875rem] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70"
             disabled={overview.isFetching}
             onClick={() => void overview.refetch()}
           >
@@ -666,11 +624,6 @@ export function ProCheckoutPage(
           {busyWaiting && pending && (
             <p role="status" className="mt-4 text-muted-foreground" data-testid="checkout-busy">
               {t(busyWaiting)}
-            </p>
-          )}
-          {noticeKey && (
-            <p role="status" className="mt-4 text-[#2f5a43]" data-testid="checkout-notice">
-              {t(noticeKey)}
             </p>
           )}
           {errorKey && (

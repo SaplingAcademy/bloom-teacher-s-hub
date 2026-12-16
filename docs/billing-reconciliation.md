@@ -37,8 +37,6 @@ endpoint), `reconcile-admin.server.ts` + `reconcile.functions.ts` (ações admin
 
 | Situação | Evidência exigida do gateway | Correção |
 | --- | --- | --- |
-| Renovação sem webhook | assinatura `ACTIVE` com `currentPeriodEnd` futuro e posterior ao do Bloom | `subscription.renewed` |
-| 1º pagamento após o teste grátis | `ACTIVE`, teste encerrado e ciclo pago atual além do fim do teste | `subscription.renewed` |
 | Checkout pendente pago | assinatura `ACTIVE` + checkout `PAID` com `paidAmount` > 0 + ciclo atual | `subscription.completed` |
 | Teste grátis sem webhook | checkout registrado com teste + `ACTIVE` + checkout `PAID` + `trialEndsAt` futuro | `subscription.trial_started` |
 | Cancelamento sem webhook | assinatura `CANCELLED` | `subscription.cancelled` (só reduz acesso) |
@@ -46,6 +44,15 @@ endpoint), `reconcile-admin.server.ts` + `reconcile.functions.ts` (ações admin
 
 Sem os campos de ciclo, que a documentação da AbacatePay não garante no schema, **nada é
 concedido**: o caso vira pendência para o administrador.
+
+**Renovações e o 1º pagamento após o teste grátis nunca são concedidos pela conciliação.** O
+`GET /v2/subscriptions/get` não traz nenhum dado de cobrança (status, valor, tentativas):
+`currentPeriodStart`/`currentPeriodEnd`/`nextChargeAt` são datas fora do schema da resposta, e
+a assinatura fica `ACTIVE` também durante as retentativas de uma cobrança recusada. Um período
+novo no gateway vira só a pendência `gateway_period_without_payment_proof` (resultado
+`payment_unconfirmed`). O acesso volta pelo webhook assinado (`subscription.renewed` com
+`payment.status = APPROVED`), inclusive pelo **Reenviar** de uma entrega que falhou, no dashboard
+da AbacatePay (Webhooks → logs).
 
 ### O que nunca é feito
 

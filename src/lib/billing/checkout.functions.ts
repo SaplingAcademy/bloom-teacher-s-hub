@@ -38,23 +38,6 @@ export const cancelProSubscription = createServerFn({ method: "POST" })
   });
 
 /**
- * "Atualizar meu acesso" after a trial that ended unpaid: checks AbacatePay now and, when a paid
- * cycle after the trial is proven, records it through the existing reconciliation event.
- */
-export const restoreRegularizedAccess = createServerFn({ method: "POST" })
-  .middleware([billingBearer])
-  .handler(async () => {
-    setResponseHeader("Cache-Control", "no-store");
-    const { restoreRegularizedAccess: restore, CheckoutError } =
-      await import("./abacatepay-checkout.server");
-    try {
-      return await restore(getRequestHeader("Authorization"));
-    } catch (error) {
-      throw new Error(error instanceof CheckoutError ? error.code : "CHECKOUT_UNAVAILABLE");
-    }
-  });
-
-/**
  * Creates the AbacatePay checkout for the authenticated teacher and returns its URL. With
  * `regularize` (trial ended unpaid) card or Pix, never a new trial; `confirmCancel` = the teacher
  * authorized cancelling the previous overdue subscription first.

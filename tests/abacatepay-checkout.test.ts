@@ -77,6 +77,8 @@ function deps(overrides: Partial<CheckoutDeps> = {}) {
     createCheckout: vi.fn(async () => created({ amount: 8900 })),
     registerCheckout: vi.fn(async () => undefined),
     claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "create", lease: LEASE })),
+    // database contract of migration 20270105120000 (checked before any cancellation/creation)
+    checkoutContract: vi.fn(async (): Promise<number | null> => 20270105),
     releaseClaim: vi.fn(async () => undefined),
     sleep: vi.fn(async () => undefined),
     trialEligible: vi.fn(async () => false),

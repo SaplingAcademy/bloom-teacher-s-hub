@@ -47,14 +47,8 @@ OUT="$WORK/out"
 PSQL=("${RUN_AS[@]}" "$BIN/psql" -X -q -A -t -h "$WORK" -p "$PORT" -U postgres -d postgres)
 {
   echo "--- Regressão: testes de 20261214120000 com a função nova"
-  # Mudança intencional (nunca dois checkouts pagáveis): onde 20261214 criava um segundo checkout com
-  # outro pendente ainda pagável, a função nova pede a desativação comprovada ('retire_required').
-  sed -e "s/'action' = 'create', 'Checkout de outro tipo (teste) não reaproveita o pendente'/'action' = 'retire_required', 'Checkout de outro tipo (teste) exige desativar o pendente [20270105]'/" \
-      -e "s/'action' = 'create', 'Pendente com mais de 30 min: não é reaproveitado (novo checkout)'/'action' = 'retire_required', 'Pendente com mais de 30 min: desativação comprovada antes de outro [20270105]'/" \
-      -e "s/^update public.billing_checkout_leases set expires_at = now() - interval '1 second' where teacher_id = pg_temp.u('a1');/&\\nupdate public.billing_subscriptions set checkout_retired_at = now() where provider_checkout_id = 'bill_a1_1';/" \
-      "$T/billing_single_subscription.test.sql" > "$WORK/regression.sql"
-  grep -c '\[20270105\]' "$WORK/regression.sql" | awk '{ print ($1 == 2 ? "OK    " : "FAIL  ") "regressão: 2 expectativas trocadas de propósito" }'
-  psql_file "$WORK/regression.sql"
+  # o claim original não muda: a suíte de 20261214 roda sem nenhuma alteração
+  psql_file "$T/billing_single_subscription.test.sql"
   echo "--- Regularização"
   psql_file "$T/billing_trial_regularization.test.sql"
 
@@ -69,9 +63,11 @@ PSQL=("${RUN_AS[@]}" "$BIN/psql" -X -q -A -t -h "$WORK" -p "$PORT" -U postgres -
     select case when position('regularization_required' in pg_get_functiondef('public.billing_claim_checkout(uuid, boolean, text, boolean, integer)'::regprocedure)) = 0
       and (select count(*) from public.billing_subscriptions where teacher_id::text like '00000000-0000-0000-0000-0000000000b%') >= 5
       and to_regprocedure('public.billing_retire_pending_checkout(uuid, boolean, text)') is null
+      and to_regprocedure('public.billing_claim_checkout_v2(uuid, boolean, text, boolean, integer)') is null
+      and to_regprocedure('public.billing_checkout_contract()') is null
       and exists (select 1 from information_schema.columns where table_schema = 'public'
                     and table_name = 'billing_subscriptions' and column_name = 'checkout_retired_at')
-      then 'OK    rollback: função anterior restaurada, retire removida, coluna e assinaturas mantidas'
+      then 'OK    rollback: funções novas removidas, claim original, coluna e assinaturas mantidas'
       else 'FAIL  rollback' end"
 } 2>&1 | tee "$OUT"
 

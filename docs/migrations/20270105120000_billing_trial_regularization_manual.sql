@@ -1,39 +1,51 @@
 -- ============================================================================================
 -- Bloom — Regularização de pagamento após teste grátis vencido (AbacatePay)
 -- Arquivo: docs/migrations/20270105120000_billing_trial_regularization_manual.sql
--- Aplicação MANUAL no SQL Editor do Supabase, DEPOIS de 20261214120000 (billing_claim_checkout).
+-- Aplicação MANUAL no SQL Editor do Supabase, DEPOIS de 20261214120000 e ANTES do deploy do código.
 -- Idempotente: pode ser aplicada mais de uma vez. Verificação: ..._verify.sql. Desfazer: ..._rollback.sql.
 --
--- O que muda:
--- 1. public.billing_claim_checkout (mesma assinatura, mesmas permissões: só service_role):
+-- Compatível com o código que está em produção: public.billing_claim_checkout NÃO é alterada (o
+-- código atual continua chamando a mesma função, com o mesmo comportamento). Tudo o que é novo fica
+-- em objetos novos, que só o código novo usa:
+-- 1. public.billing_checkout_contract() → 20270105 (só service_role). O servidor novo lê esse valor
+--    ANTES de qualquer cancelamento na AbacatePay ou criação de checkout; sem ele (migration não
+--    aplicada ou desfeita), a operação é interrompida sem cancelar nem cobrar nada.
+-- 2. public.billing_claim_checkout_v2 (mesmos parâmetros e permissões da original):
 --    a) Teste grátis que terminou SEM pagamento confirmado (status 'trialing', activated_at nulo,
---       trial_ends_at no passado) devolve 'regularization_required' em vez de 'already_subscribed'.
---       Nenhum checkout novo é criado enquanto a linha seguir 'trialing': o servidor confirma na
---       AbacatePay que a assinatura anterior está cancelada (cancelando-a só com autorização do
---       professor e só com falha confirmada e nenhuma cobrança em andamento) e registra o
+--       trial_ends_at no passado): 'regularization_required'. Nenhum checkout novo enquanto a linha
+--       seguir 'trialing': o servidor só segue quando a AbacatePay mostra a assinatura anterior
+--       CANCELLED (cancelada pela própria AbacatePay ao esgotar as retentativas, ou por Bloom com
+--       autorização do professor e falha confirmada por webhook verificado) e registra esse
 --       cancelamento pelo mesmo caminho dos webhooks (billing_apply_event).
 --    b) Checkout com teste grátis para conta que já teve teste: 'trial_used'.
---    c) Nunca dois checkouts pagáveis ao mesmo tempo: o pendente do mesmo tipo dos últimos 30 min
---       continua sendo reaproveitado; QUALQUER outro pendente ainda não retirado (mais antigo que
---       30 min ou de outra forma/tipo) devolve 'retire_required' + checkout_id. O servidor só cria
---       um novo depois de provar na AbacatePay que aquele link não aceita mais pagamento (PENDING sem
---       assinatura → excluído com POST /subscriptions/checkouts/delete e relido; PAID ou com
---       assinatura → recusa) e marcá-lo com billing_retire_pending_checkout.
--- 2. Nova coluna billing_subscriptions.checkout_retired_at (nula = ainda pode ser oferecido). A linha
---    continua 'pending': se um pagamento chegar mesmo assim, o webhook o processa normalmente (as
---    regras de duplicidade de 20261214120000 seguem valendo). Nenhum dado existente muda.
--- 3. Nova função public.billing_retire_pending_checkout(teacher, dev_mode, checkout_id) (só
---    service_role): marca checkout_retired_at do pendente daquele professor/ambiente.
--- Nada é apagado; nenhuma tabela, RLS ou grant existente muda; acesso continua vindo só do banco
--- (webhook ou o evento sintético da reconciliação existente, billing_apply_event).
+--    c) Nunca dois checkouts pagáveis: o pendente do mesmo tipo dos últimos 30 min é reaproveitado;
+--       QUALQUER outro pendente ainda não retirado devolve 'retire_required' + checkout_id, e o
+--       servidor só segue depois de provar na AbacatePay que aquele link não aceita mais pagamento.
+-- 3. Coluna nula billing_subscriptions.checkout_retired_at e função
+--    public.billing_retire_pending_checkout (só service_role). A linha retirada continua 'pending':
+--    um pagamento tardio ainda é processado pelo webhook.
+-- Nada é apagado; nenhuma tabela, RLS, grant ou regra de acesso existente muda; o acesso continua
+-- vindo só de eventos confirmados (webhook verificado).
 -- ============================================================================================
 
 alter table public.billing_subscriptions add column if not exists checkout_retired_at timestamptz;
 
 comment on column public.billing_subscriptions.checkout_retired_at is
-  'Checkout pendente comprovadamente desativado na AbacatePay (não é mais oferecido pelo claim).';
+  'Checkout pendente comprovadamente desativado na AbacatePay (não é mais oferecido pelo claim v2).';
 
-create or replace function public.billing_claim_checkout(
+-- Versão do contrato de checkout que o servidor exige antes de cancelar ou criar qualquer coisa.
+create or replace function public.billing_checkout_contract()
+returns integer
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$ select 20270105 $$;
+
+revoke all on function public.billing_checkout_contract() from public, anon, authenticated;
+grant execute on function public.billing_checkout_contract() to service_role;
+
+create or replace function public.billing_claim_checkout_v2(
   p_teacher_id uuid, p_dev_mode boolean, p_method text, p_with_trial boolean,
   p_reuse_seconds integer default 1800)
 returns jsonb
@@ -131,8 +143,8 @@ begin
 end;
 $$;
 
-revoke all on function public.billing_claim_checkout(uuid, boolean, text, boolean, integer) from public, anon, authenticated;
-grant execute on function public.billing_claim_checkout(uuid, boolean, text, boolean, integer) to service_role;
+revoke all on function public.billing_claim_checkout_v2(uuid, boolean, text, boolean, integer) from public, anon, authenticated;
+grant execute on function public.billing_claim_checkout_v2(uuid, boolean, text, boolean, integer) to service_role;
 
 -- Marca um checkout pendente como desativado (o servidor só chama depois de comprovar na AbacatePay
 -- que ele não aceita mais pagamento). Não muda status, valores nem acesso.

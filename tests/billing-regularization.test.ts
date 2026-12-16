@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   getBillingOverview,
   readCheckoutConfig,
-  restoreRegularizedAccess,
   startProCheckout,
   summarizeSubscription,
   type CheckoutClaim,
@@ -17,9 +16,7 @@ import type { GatewayCheckout, GatewaySubscription } from "@/lib/billing/reconci
 import {
   decideRegularization,
   isEndedUnpaidTrial,
-  PAYMENT_PROCESSING_WINDOW_MS,
   regularizationCancelEvent,
-  regularizationPaymentCorrection,
   type RegularizationRow,
 } from "@/lib/billing/regularization";
 import { subscriptionLineKey, subscriptionStatusKey } from "@/lib/billing/subscription-view";
@@ -129,9 +126,13 @@ function deps(overrides: Partial<CheckoutDeps> = {}, order: string[] = []) {
       order.push("read");
       return gw();
     }),
-    applyRegularizationEvent: vi.fn(async (params: { event_type: string }) => {
-      order.push(params.event_type === "subscription.renewed" ? "reconcile" : "sync");
-      return { outcome: params.event_type === "subscription.renewed" ? "activated" : "cancelled" };
+    applyRegularizationEvent: vi.fn(async (_params: { event_type: string }) => {
+      order.push("sync");
+      return { outcome: "cancelled" };
+    }),
+    checkoutContract: vi.fn(async (): Promise<number | null> => {
+      order.push("contract");
+      return 20270105;
     }),
     gatewayCheckout: vi.fn(
       async (): Promise<{
@@ -189,98 +190,65 @@ describe("regularization decision (pure)", () => {
   it("reads the real AbacatePay state", () => {
     const failed = row({ lastPaymentFailedAt: FAILED_AT });
     expect(decideRegularization(row(), cancelledGw(), true, NOW)).toBe("ready");
-    // a current paid cycle after the trial: the payment exists, never a second subscription
-    expect(decideRegularization(row(), paidGw(), true, NOW)).toBe("payment_confirmed");
-    // confirmed failure and the next attempt far away: cancellable with authorization
+    // confirmed failure (verified webhook) and the next attempt far away: cancellable with consent
     expect(decideRegularization(failed, gw(), true, NOW)).toBe("needs_cancel");
-    // right after the trial, no failure seen: the first charge may be processing
-    const justEnded = new Date(Date.parse(TRIAL_END) + PAYMENT_PROCESSING_WINDOW_MS - 60_000);
-    expect(decideRegularization(row(), gw(), true, justEnded)).toBe("processing");
   });
 
-  it("never cancels while the financial state is in doubt", () => {
+  it("ACTIVE without enough confirmation, or with cycle dates: waits, never cancels or charges", () => {
     const failed = row({ lastPaymentFailedAt: FAILED_AT });
-    // ACTIVE alone proves nothing, and without a confirmed failure nothing is cancelled
-    expect(decideRegularization(row(), gw(), true, NOW)).toBe("awaiting_result");
+    // the real case: declined at AbacatePay, no payment_failed webhook → the API cannot prove it
+    expect(decideRegularization(row(), gw(), true, NOW)).toBe("awaiting_confirmation");
+    const justEnded = new Date(Date.parse(TRIAL_END) + 60_000);
+    expect(decideRegularization(row(), gw(), true, justEnded)).toBe("awaiting_confirmation");
     // a failure from before the trial end is not a failure of the charge after it
     expect(
       decideRegularization(row({ lastPaymentFailedAt: "2027-01-07T00:00:00Z" }), gw(), true, NOW),
-    ).toBe("awaiting_result");
-    // next attempt unknown, past (may be running) or imminent: no cancellation
-    expect(decideRegularization(failed, gw({ nextChargeAt: null }), true, NOW)).toBe(
-      "awaiting_result",
-    );
-    expect(
-      decideRegularization(failed, gw({ nextChargeAt: "2027-01-10T11:00:00Z" }), true, NOW),
-    ).toBe("awaiting_result");
-    expect(
-      decideRegularization(failed, gw({ nextChargeAt: "2027-01-10T12:30:00Z" }), true, NOW),
-    ).toBe("awaiting_result");
-    // a cycle that looks paid but cannot be proven (past end, start before the trial)
-    expect(
-      decideRegularization(
-        failed,
-        gw({ periodStart: TRIAL_END, periodEnd: "2027-01-10T00:00:00Z" }),
-        true,
-        NOW,
-      ),
-    ).toBe("awaiting_result");
-    expect(
-      decideRegularization(
-        failed,
-        gw({ periodStart: "2027-01-01T00:00:00Z", periodEnd: PAID_END }),
-        true,
-        NOW,
-      ),
-    ).toBe("awaiting_result");
-    // cancelled after a cycle that looks paid: a new charge could bill the same month twice
-    expect(decideRegularization(row(), cancelledGw({ periodEnd: PAID_END }), true, NOW)).toBe(
-      "unavailable",
-    );
+    ).toBe("awaiting_confirmation");
+    // next attempt unknown, past (may be running) or imminent
+    for (const nextChargeAt of [null, "2027-01-10T11:00:00Z", "2027-01-10T12:30:00Z"])
+      expect(decideRegularization(failed, gw({ nextChargeAt }), true, NOW)).toBe(
+        "awaiting_confirmation",
+      );
+    // cycle dates after the trial (possible payment): never cancelled, never charged again
+    expect(decideRegularization(failed, paidGw(), true, NOW)).toBe("awaiting_confirmation");
+    expect(decideRegularization(row(), paidGw(), true, NOW)).toBe("awaiting_confirmation");
   });
 
-  it("proven payment uses the existing reconciliation decision; ACTIVE alone never does", () => {
-    const recovery = {
-      ...row(),
-      id: "44444444-4444-4444-8444-444444444444",
-      teacherId: TEACHER,
-      method: "CARD" as const,
-      currentPeriodEnd: null,
-      cancelRequestedAt: null,
-    };
-    const correction = regularizationPaymentCorrection(recovery, paidGw(), true, NOW)!;
-    expect(correction).toMatchObject({
-      event_id: `reconcile:renewed:subs_trial:${PAID_END}`,
-      event_type: "subscription.renewed",
-      checkout_id: "bill_trial",
-      subscription_id: "subs_trial",
-      period_end: PAID_END,
-      source: "reconciliation",
-      dev_mode: true,
-    });
-    expect(regularizationPaymentCorrection(recovery, paidGw(), true, NOW)).toEqual(correction);
-    expect(regularizationPaymentCorrection(recovery, gw(), true, NOW)).toBeNull();
+  it("CANCELLED at the API is final: ready unless there is a sign of a paid cycle", () => {
+    // retries exhausted, no webhook at all: ready
     expect(
-      regularizationPaymentCorrection(
-        recovery,
-        paidGw({ periodStart: "2027-01-01T00:00:00Z" }),
+      decideRegularization(
+        row(),
+        cancelledGw({ cancelPolicy: null, cancelledDueTo: "max_payment_retries_exceeded" }),
         true,
         NOW,
       ),
-    ).toBeNull();
+    ).toBe("ready");
+    // cycle dates moved but AbacatePay reports the documented "retries exhausted" in the 1st cycle
     expect(
-      regularizationPaymentCorrection(recovery, paidGw({ periodStart: null }), true, NOW),
-    ).toBeNull();
+      decideRegularization(
+        row(),
+        cancelledGw({ periodEnd: PAID_END, cancelledDueTo: "max_payment_retries_exceeded" }),
+        true,
+        NOW,
+      ),
+    ).toBe("ready");
+    // cycle dates moved and no such cause: a payment may exist → wait
+    expect(decideRegularization(row(), cancelledGw({ periodEnd: PAID_END }), true, NOW)).toBe(
+      "awaiting_confirmation",
+    );
     expect(
-      regularizationPaymentCorrection(recovery, paidGw({ devMode: false }), true, NOW),
-    ).toBeNull();
-    expect(
-      regularizationPaymentCorrection(recovery, paidGw({ id: "subs_x" }), true, NOW),
-    ).toBeNull();
-    // a row cancelled in Bloom is never reactivated here (reconciliation raises an alert instead)
-    expect(
-      regularizationPaymentCorrection({ ...recovery, status: "cancelled" }, paidGw(), true, NOW),
-    ).toBeNull();
+      decideRegularization(
+        row(),
+        cancelledGw({
+          periodEnd: PAID_END,
+          cancelledDueTo: "max_payment_retries_exceeded",
+          canceledAt: "2027-03-01T00:00:00Z",
+        }),
+        true,
+        new Date("2027-03-02T00:00:00Z"),
+      ),
+    ).toBe("awaiting_confirmation");
   });
 
   it("an older pending checkout is retired only when AbacatePay proves it unpayable", () => {
@@ -371,73 +339,6 @@ describe("regularization checkout (server)", () => {
     );
   });
 
-  it("processing or uncertain: nothing is cancelled or created", async () => {
-    const processing = deps({
-      now: () => new Date(Date.parse(TRIAL_END) + 60 * 60_000),
-      currentSubscription: vi.fn(async () => endedTrial({ lastPaymentFailedAt: null })),
-    });
-    expect(await code(regularize("CARD", processing, true))).toBe("CHECKOUT_PAYMENT_PROCESSING");
-    const noFailure = deps({
-      currentSubscription: vi.fn(async () => endedTrial({ lastPaymentFailedAt: null })),
-    });
-    expect(await code(regularize("CARD", noFailure, true))).toBe("CHECKOUT_PAYMENT_UNCONFIRMED");
-    const retryRunning = deps({
-      gatewaySubscription: vi.fn(async () => gw({ nextChargeAt: "2027-01-10T11:00:00Z" })),
-    });
-    expect(await code(regularize("PIX", retryRunning, true))).toBe("CHECKOUT_PAYMENT_UNCONFIRMED");
-    for (const d of [processing, noFailure, retryRunning]) {
-      expect(d.cancelAtProvider).not.toHaveBeenCalled();
-      expect(d.applyRegularizationEvent).not.toHaveBeenCalled();
-      expect(d.claimCheckout).not.toHaveBeenCalled();
-      expect(d.createCheckout).not.toHaveBeenCalled();
-    }
-  });
-
-  it("payment proven at AbacatePay: the reconciliation event restores access, nothing is charged", async () => {
-    const order: string[] = [];
-    const paid = deps({ gatewaySubscription: vi.fn(async () => paidGw()) }, order);
-    expect(await code(regularize("PIX", paid, true))).toBe("CHECKOUT_ACCESS_RESTORED");
-    expect(order).toEqual(["reconcile"]);
-    expect(paid.applyRegularizationEvent.mock.calls[0][0]).toMatchObject({
-      event_id: `reconcile:renewed:subs_trial:${PAID_END}`,
-      event_type: "subscription.renewed",
-      source: "reconciliation",
-    });
-    const notRecorded = deps({
-      gatewaySubscription: vi.fn(async () => paidGw()),
-      applyRegularizationEvent: vi.fn(async () => ({ outcome: "ignored_stale" })),
-    });
-    expect(await code(regularize("PIX", notRecorded, true))).toBe("CHECKOUT_PAYMENT_CONFIRMED");
-    for (const d of [paid, notRecorded]) {
-      expect(d.cancelAtProvider).not.toHaveBeenCalled();
-      expect(d.claimCheckout).not.toHaveBeenCalled();
-      expect(d.createCheckout).not.toHaveBeenCalled();
-    }
-  });
-
-  it("'Atualizar meu acesso' applies only a proven payment", async () => {
-    const paid = deps({ gatewaySubscription: vi.fn(async () => paidGw()) });
-    await expect(restoreRegularizedAccess(AUTH, paid)).resolves.toEqual({
-      restored: true,
-      state: "payment_confirmed",
-    });
-    const activeOnly = deps();
-    await expect(restoreRegularizedAccess(AUTH, activeOnly)).resolves.toEqual({
-      restored: false,
-      state: "needs_cancel",
-    });
-    expect(activeOnly.applyRegularizationEvent).not.toHaveBeenCalled();
-    const notTrial = deps({ currentSubscription: vi.fn(async () => null) });
-    await expect(restoreRegularizedAccess(AUTH, notTrial)).resolves.toEqual({
-      restored: false,
-      state: "unavailable",
-    });
-    for (const d of [paid, activeOnly, notTrial]) {
-      expect(d.cancelAtProvider).not.toHaveBeenCalled();
-      expect(d.createCheckout).not.toHaveBeenCalled();
-    }
-  });
-
   it("an overdue subscription is cancelled only with the teacher's authorization", async () => {
     const d = deps();
     expect(await code(regularize("PIX", d))).toBe("CHECKOUT_CANCEL_CONFIRMATION_REQUIRED");
@@ -460,7 +361,16 @@ describe("regularization checkout (server)", () => {
     await expect(regularize("PIX", d, true)).resolves.toEqual({
       url: "https://app.abacatepay.com/pay/bill_new",
     });
-    expect(order).toEqual(["read", "cancel", "read", "sync", "claim", "create", "register"]);
+    expect(order).toEqual([
+      "contract",
+      "read",
+      "cancel",
+      "read",
+      "sync",
+      "claim",
+      "create",
+      "register",
+    ]);
     expect(d.cancelAtProvider).toHaveBeenCalledWith("subs_trial", config);
     expect(d.applyRegularizationEvent.mock.calls[0][0]).toMatchObject({
       event_type: "subscription.cancelled",
@@ -566,6 +476,129 @@ describe("regularization checkout (server)", () => {
   });
 });
 
+describe("real scenarios (PR #270 review)", () => {
+  const untouched = (d: ReturnType<typeof deps>) => {
+    expect(d.cancelAtProvider).not.toHaveBeenCalled();
+    expect(d.applyRegularizationEvent).not.toHaveBeenCalled();
+    expect(d.claimCheckout).not.toHaveBeenCalled();
+    expect(d.createCheckout).not.toHaveBeenCalled();
+  };
+
+  it("trial ended, card declined, subscription still ACTIVE, no payment_failed webhook: waits", async () => {
+    const noWebhook = () =>
+      deps({ currentSubscription: vi.fn(async () => endedTrial({ lastPaymentFailedAt: null })) });
+    const overview = await getBillingOverview(AUTH, noWebhook());
+    expect(overview.regularization?.state).toBe("awaiting_confirmation");
+    expect(overview.subscription?.paymentState).toBe("pending");
+    for (const confirmCancel of [false, true]) {
+      const d = noWebhook();
+      expect(await code(regularize("CARD", d, confirmCancel))).toBe("CHECKOUT_PAYMENT_UNCONFIRMED");
+      untouched(d);
+    }
+  });
+
+  it("automatic cancellation after the retries, without any webhook: new checkout, no trial", async () => {
+    const order: string[] = [];
+    const d = deps(
+      {
+        currentSubscription: vi.fn(async () => endedTrial({ lastPaymentFailedAt: null })),
+        gatewaySubscription: vi.fn(async () => {
+          order.push("read");
+          return cancelledGw({
+            cancelPolicy: null,
+            cancelledDueTo: "max_payment_retries_exceeded",
+          });
+        }),
+      },
+      order,
+    );
+    expect((await getBillingOverview(AUTH, d)).regularization?.state).toBe("ready");
+    order.length = 0;
+    expect(await code(regularize("CARD", d))).toBe("ok");
+    expect(order).toEqual(["contract", "read", "sync", "claim", "create", "register"]);
+    expect(d.cancelAtProvider).not.toHaveBeenCalled();
+    expect(d.applyRegularizationEvent.mock.calls[0][0]).toMatchObject({
+      event_type: "subscription.cancelled",
+      cancelled_due_to: "max_payment_retries_exceeded",
+      period_start: null,
+      period_end: null,
+    });
+    expect(d.claimCheckout).toHaveBeenCalledWith(
+      { teacherId: TEACHER, method: "CARD", withTrial: false },
+      config,
+    );
+  });
+
+  it("approved payment: cycle dates or ACTIVE never restore access nor allow a second charge", async () => {
+    for (const d of [
+      deps({ gatewaySubscription: vi.fn(async () => paidGw()) }),
+      deps({
+        currentSubscription: vi.fn(async () => endedTrial({ lastPaymentFailedAt: null })),
+        gatewaySubscription: vi.fn(async () => paidGw()),
+      }),
+    ]) {
+      expect((await getBillingOverview(AUTH, d)).regularization?.state).toBe(
+        "awaiting_confirmation",
+      );
+      expect(await code(regularize("PIX", d, true))).toBe("CHECKOUT_PAYMENT_UNCONFIRMED");
+      untouched(d);
+    }
+    // once the signed webhook activates the row, it is a paid subscription: nothing to regularize
+    const paid = deps({
+      currentSubscription: vi.fn(async () =>
+        endedTrial({ status: "active", activatedAt: FAILED_AT, currentPeriodEnd: PAID_END }),
+      ),
+    });
+    expect(await code(regularize("CARD", paid, true))).toBe("CHECKOUT_ALREADY_SUBSCRIBED");
+    expect((await getBillingOverview(AUTH, paid)).regularization).toBeUndefined();
+    untouched(paid);
+  });
+
+  it("duplicate subscription attempt: refused by the database decision, nothing created", async () => {
+    const live = deps({
+      gatewaySubscription: vi.fn(async () => cancelledGw()),
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "already_subscribed" })),
+    });
+    expect(await code(regularize("CARD", live))).toBe("CHECKOUT_ALREADY_SUBSCRIBED");
+    expect(live.createCheckout).not.toHaveBeenCalled();
+    const secondTrial = deps({
+      currentSubscription: vi.fn(async () => null),
+      trialEligible: vi.fn(async () => true),
+      claimCheckout: vi.fn(async (): Promise<CheckoutClaim> => ({ action: "trial_used" })),
+    });
+    expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", secondTrial))).toBe(
+      "CHECKOUT_UNAVAILABLE",
+    );
+    expect(secondTrial.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("migration not applied: stops before any cancellation, claim or creation", async () => {
+    for (const contract of [
+      vi.fn(async () => null),
+      vi.fn(async () => 20261214),
+      vi.fn(async () => {
+        throw new Error("db down");
+      }),
+    ]) {
+      const regularizing = deps({ checkoutContract: contract });
+      expect(await code(regularize("CARD", regularizing, true))).toBe(
+        "CHECKOUT_MIGRATION_REQUIRED",
+      );
+      expect(regularizing.gatewaySubscription).not.toHaveBeenCalled();
+      untouched(regularizing);
+      const first = deps({
+        checkoutContract: contract,
+        currentSubscription: vi.fn(async () => null),
+        trialEligible: vi.fn(async () => true),
+      });
+      expect(await code(startProCheckout(AUTH, "CARD", "https://bloom.example", first))).toBe(
+        "CHECKOUT_MIGRATION_REQUIRED",
+      );
+      untouched(first);
+    }
+  });
+});
+
 describe("never two payable checkouts (end of the 30-minute window)", () => {
   const retireThenCreate = (order: string[], overrides: Partial<CheckoutDeps> = {}) => {
     let claims = 0;
@@ -590,6 +623,7 @@ describe("never two payable checkouts (end of the 30-minute window)", () => {
     const d = retireThenCreate(order);
     expect(await code(regularize("CARD", d))).toBe("ok");
     expect(order).toEqual([
+      "contract",
       "claim",
       "checkout-read",
       "checkout-delete",
@@ -684,6 +718,11 @@ describe("overview and page texts", () => {
       }),
     );
     expect(down.regularization?.state).toBe("unavailable");
+    const noMigration = await getBillingOverview(
+      AUTH,
+      deps({ checkoutContract: vi.fn(async () => null) }),
+    );
+    expect(noMigration.regularization?.state).toBe("unavailable");
     expect(
       (await getBillingOverview(AUTH, deps({ currentSubscription: vi.fn(async () => null) })))
         .regularization,
@@ -734,12 +773,11 @@ describe("overview and page texts", () => {
     for (const c of [
       "CHECKOUT_REGULARIZATION_REQUIRED",
       "CHECKOUT_PAYMENT_PROCESSING",
-      "CHECKOUT_PAYMENT_CONFIRMED",
       "CHECKOUT_CANCEL_CONFIRMATION_REQUIRED",
       "CHECKOUT_PREVIOUS_NOT_CANCELLED",
       "CHECKOUT_PREVIOUS_PENDING",
       "CHECKOUT_PAYMENT_UNCONFIRMED",
-      "CHECKOUT_ACCESS_RESTORED",
+      "CHECKOUT_MIGRATION_REQUIRED",
     ])
       expect(checkoutErrorKey(new Error(c))).not.toBe("billingCheckout.errors.generic");
     const pick = (lang: "pt" | "en") =>
@@ -759,5 +797,9 @@ describe("overview and page texts", () => {
     expect(status("pt").paymentDeclined).toBe("Pagamento não aprovado");
     expect(status("en").trialEnded).toBe("Payment pending");
     expect(status("en").paymentDeclined).toBe("Payment not approved");
+    const waiting =
+      "Estamos aguardando a confirmação do seu pagamento. Você poderá regularizar sua assinatura assim que essa verificação for concluída.";
+    expect(pick("pt").regularize.awaiting).toBe(waiting);
+    expect(pick("pt").errors.paymentUnconfirmed).toBe(waiting);
   });
 });

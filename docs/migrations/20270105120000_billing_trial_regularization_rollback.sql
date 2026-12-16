@@ -1,12 +1,19 @@
 -- ============================================================================================
--- Desfaz 20270105120000_billing_trial_regularization_manual.sql (aplicação MANUAL).
--- Restaura public.billing_claim_checkout exatamente como em 20261214120000 e remove a função
--- public.billing_retire_pending_checkout. Idempotente.
--- A coluna billing_subscriptions.checkout_retired_at é MANTIDA (nenhum dado é apagado; nada mais a
--- lê depois do rollback). Atenção: sem a migration, o servidor volta a receber 'already_subscribed'
--- para testes vencidos e a regularização fica indisponível (falha fechada, nada é cobrado).
+-- Desfaz 20270105120000_billing_trial_regularization_manual.sql (aplicação MANUAL). Idempotente.
+--
+-- ORDEM: primeiro reverta o deploy do código (git revert do PR + deploy na Vercel); depois rode este
+-- arquivo. Se o código novo continuar no ar sem a migration, ele detecta a ausência de
+-- billing_checkout_contract() e interrompe regularizações e novos checkouts com segurança (nada é
+-- cancelado nem cobrado), mas ninguém consegue assinar até o código ser revertido.
+--
+-- Remove: billing_checkout_contract, billing_claim_checkout_v2, billing_retire_pending_checkout.
+-- Reafirma public.billing_claim_checkout exatamente como em 20261214120000 (a migration não a altera;
+-- isto só desfaz uma versão de rascunho deste PR, se tiver sido aplicada).
+-- MANTÉM a coluna billing_subscriptions.checkout_retired_at (nenhum dado é apagado; nada mais a lê).
 -- ============================================================================================
 
+drop function if exists public.billing_checkout_contract();
+drop function if exists public.billing_claim_checkout_v2(uuid, boolean, text, boolean, integer);
 drop function if exists public.billing_retire_pending_checkout(uuid, boolean, text);
 
 create or replace function public.billing_claim_checkout(
