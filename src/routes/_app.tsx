@@ -7,6 +7,7 @@ import { useScheduledContractActivation } from "@/hooks/use-scheduled-contract-a
 import { visitorRedirectTarget } from "@/lib/public-landing";
 import { onboardingGate } from "@/lib/onboarding-status";
 import { consumeReturnTo, formatReturnTo, parseReturnTo } from "@/lib/post-auth-redirect";
+import { needsEmailVerification } from "@/lib/email-otp";
 import { PlanUpgradeCelebration } from "@/components/bloom/PlanUpgradeCelebration";
 import { TrialWelcomeModal } from "@/components/bloom/billing/TrialWelcomeModal";
 import { useAccessGate } from "@/hooks/use-access-gate";
@@ -114,6 +115,10 @@ function AppLayout() {
     if (resume) return <Navigate to="/auth" search={{ next: formatReturnTo(resume) }} replace />;
     return <Navigate to={target} replace />;
   }
+
+  // E-mail/password account without a Supabase-confirmed address: the code screen on /auth, never
+  // the app, terms, onboarding or checkout (Google sign-ins come confirmed by the provider).
+  if (needsEmailVerification(user)) return <Navigate to="/auth" replace />;
 
   if (legalGate.state === "loading") return loadingScreen;
   if (legalGate.state !== "ok") {

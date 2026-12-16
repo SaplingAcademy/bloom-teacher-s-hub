@@ -1,4 +1,5 @@
 import { OnboardingWelcome } from "@/components/onboarding/OnboardingWelcome";
+import { needsEmailVerification } from "@/lib/email-otp";
 import { fmt } from "@/lib/i18n";
 import { mergeOnboardingNotificationPreferences } from "@/lib/unusual-hour-reminders";
 import { focusFirstOnboardingError } from "@/lib/onboarding-validation-feedback";
@@ -350,7 +351,8 @@ export function OnboardingPage() {
 
   // Redirect to login if user session is invalid
   useEffect(() => {
-    if (!authLoading && !user) {
+    // No session, or an e-mail/password account whose address is not confirmed yet (code screen).
+    if (!authLoading && (!user || needsEmailVerification(user))) {
       navigate({ to: "/auth" });
     }
   }, [user, authLoading, navigate]);
@@ -749,7 +751,7 @@ export function OnboardingPage() {
     }
   };
 
-  if (authLoading || (Boolean(user) && gate === "loading") || leaveOnboarding || (awaitingSubscription && !isSubmitting && !isSuccessView)) {
+  if (authLoading || needsEmailVerification(user) || (Boolean(user) && gate === "loading") || leaveOnboarding || (awaitingSubscription && !isSubmitting && !isSuccessView)) {
     return (
       <div className="flex h-screen w-full flex-col items-center justify-center bg-[#163020]">
         <div className="h-16 w-16 rounded-2xl bg-[#F4EBE1] flex items-center justify-center shadow-lg animate-pulse">
