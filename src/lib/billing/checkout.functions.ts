@@ -37,13 +37,19 @@ export const cancelProSubscription = createServerFn({ method: "POST" })
     }
   });
 
-/** Creates the AbacatePay checkout for the authenticated teacher and returns its URL. */
+/**
+ * Creates the AbacatePay checkout for the authenticated teacher and returns its URL. With
+ * `regularize` (trial ended unpaid) card or Pix, never a new trial; `confirmCancel` = the teacher
+ * authorized cancelling the previous overdue subscription first.
+ */
 export const startProCheckout = createServerFn({ method: "POST" })
   .middleware([billingBearer])
   .inputValidator((input: unknown) => {
-    const method = (input as { method?: unknown } | null)?.method;
+    const body = (input ?? {}) as { method?: unknown; regularize?: unknown; confirmCancel?: unknown };
+    const method = body.method;
     if (method !== "PIX" && method !== "CARD") throw new Error("CHECKOUT_INVALID_METHOD");
-    return { method };
+    // only booleans: the server re-checks everything (gateway state, claim, no second trial)
+    return { method, regularize: body.regularize === true, confirmCancel: body.confirmCancel === true };
   })
   .handler(async ({ data }) => {
     setResponseHeader("Cache-Control", "no-store");
@@ -59,7 +65,7 @@ export const startProCheckout = createServerFn({ method: "POST" })
           console.info("[billing] checkout timings", JSON.stringify(timings));
           setResponseHeader("Server-Timing", serverTimingHeader(timings));
         },
-      });
+      }, { regularize: data.regularize, confirmCancel: data.confirmCancel });
     } catch (error) {
       // stable codes only: no provider payloads, keys or stack traces reach the browser
       throw new Error(error instanceof CheckoutError ? error.code : "CHECKOUT_PROVIDER_ERROR");

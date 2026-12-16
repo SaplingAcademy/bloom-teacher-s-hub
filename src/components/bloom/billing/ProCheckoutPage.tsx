@@ -89,6 +89,9 @@ export function ProCheckoutPage(
     };
   }, []);
   const [cancelling, setCancelling] = useState(false);
+  // regularization (trial ended unpaid): method choice and the authorization to cancel the old one
+  const [choosingMethod, setChoosingMethod] = useState(false);
+  const [cancelAsk, setCancelAsk] = useState<BloomProPaymentMethod | null>(null);
   const queryClient = useQueryClient();
 
   const overview = useQuery({
@@ -102,6 +105,7 @@ export function ProCheckoutPage(
     queryFn: () => getBillingOverview(),
   });
   const availability = overview.data?.checkout;
+  const regularization = overview.data?.regularization ?? null;
   const subscription = overview.data?.subscription ?? null;
   const kind = subscriptionViewKind(subscription);
   const accessGate = useAccessGate(user?.id);
@@ -134,7 +138,11 @@ export function ProCheckoutPage(
 
   // Synchronous guard: a double click before React re-renders never sends a second request.
   const starting = useRef(false);
-  const start = async () => {
+  const start = async (
+    request: { method: BloomProPaymentMethod; regularize?: boolean; confirmCancel?: boolean } = {
+      method: "CARD",
+    },
+  ) => {
     if (starting.current) return;
     starting.current = true;
     setPending(true);
@@ -142,7 +150,7 @@ export function ProCheckoutPage(
     const clicked = performance.now();
     for (;;) {
       try {
-        const { url } = await withCheckoutTimeout(startProCheckout({ data: { method: "CARD" } }));
+        const { url } = await withCheckoutTimeout(startProCheckout({ data: request }));
         // durations only; same tab (no pop-up), as soon as the URL is known
         console.info("[billing] checkout ready", Math.round(performance.now() - clicked), "ms");
         window.location.assign(url);
@@ -163,9 +171,17 @@ export function ProCheckoutPage(
         );
         if (!mounted.current) return;
         setBusyWaiting(null);
-        setErrorKey(checkoutErrorKey(error));
         setPending(false);
         starting.current = false;
+        const code = error instanceof Error ? error.message : "";
+        if (request.regularize && code === "CHECKOUT_CANCEL_CONFIRMATION_REQUIRED") {
+          // the server found the old subscription still able to charge: ask before cancelling it
+          setCancelAsk(request.method);
+          return;
+        }
+        setErrorKey(checkoutErrorKey(error));
+        // the state at AbacatePay changed (payment found, processing, cancelled): show the new one
+        if (request.regularize) void overview.refetch();
         return;
       }
     }
@@ -248,6 +264,129 @@ export function ProCheckoutPage(
     </div>
   );
 
+  const regularizationPanel = regularization && (
+    <div data-testid="regularization-panel" data-state={regularization.state}>
+      <p className="text-[0.8125rem] font-semibold text-[#3f6b52]">
+        {t("billingCheckout.regularize.title")}
+      </p>
+      <p className="mt-3 text-[0.9375rem] leading-snug text-[#233229]">
+        {t("billingCheckout.regularize.body")}
+      </p>
+      {(regularization.state === "processing" ||
+        regularization.state === "payment_confirmed" ||
+        regularization.state === "unavailable") && (
+        <>
+          <p role="status" className="mt-4 text-[0.875rem] leading-snug text-[#5b6a60]">
+            {t(
+              regularization.state === "processing"
+                ? "billingCheckout.regularize.processing"
+                : regularization.state === "payment_confirmed"
+                  ? "billingCheckout.regularize.paymentConfirmed"
+                  : "billingCheckout.regularize.unavailable",
+            )}
+          </p>
+          <button
+            type="button"
+            className="mt-4 inline-flex h-10 items-center justify-center rounded-full border border-[#c9d3cb] bg-white px-5 text-[0.875rem] font-semibold text-[#233229] transition-colors hover:bg-[#f3f6f2] disabled:opacity-70"
+            disabled={overview.isFetching}
+            onClick={() => void overview.refetch()}
+          >
+            {t("billingCheckout.regularize.retry")}
+          </button>
+        </>
+      )}
+      {(regularization.state === "ready" || regularization.state === "needs_cancel") &&
+        (!choosingMethod ? (
+          <button
+            type="button"
+            data-testid="regularize-button"
+            className={cn(PILL_CTA, "mt-6")}
+            onClick={() => {
+              setErrorKey(null);
+              setChoosingMethod(true);
+            }}
+          >
+            {t("billingCheckout.regularize.button")}
+          </button>
+        ) : (
+          <div className="mt-5" role="group" aria-label={t("billingCheckout.regularize.choose")}>
+            <p className="text-[0.875rem] font-semibold">{t("billingCheckout.regularize.choose")}</p>
+            <div className="mt-3 space-y-2.5">
+              {regularization.options.map((option) => (
+                <button
+                  key={option.method}
+                  type="button"
+                  data-testid={`regularize-${option.method.toLowerCase()}`}
+                  className={cn(
+                    PILL_CTA,
+                    option.method === "PIX" &&
+                      "border border-[#2f5a43] bg-white text-[#2f5a43] hover:bg-[#f3f6f2]",
+                  )}
+                  disabled={pending}
+                  aria-busy={pending}
+                  onClick={() =>
+                    regularization.state === "needs_cancel"
+                      ? setCancelAsk(option.method)
+                      : void start({ method: option.method, regularize: true })
+                  }
+                >
+                  {t("billingCheckout.regularize.pay").replace(
+                    "{method}",
+                    t(option.method === "PIX" ? "billingCheckout.pix" : "billingCheckout.card"),
+                  )}
+                  <span className="ml-1.5 whitespace-nowrap font-normal tabular-nums opacity-90">
+                    · {formatPriceCents(option.priceCents, locale)}
+                    {t("billingCheckout.perMonth")}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {pending && (
+              <p role="status" className="mt-3 flex items-center text-[0.8125rem] text-[#5b6a60]">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                {t("billingCheckout.preparing")}
+              </p>
+            )}
+            <p className="mt-3 text-[0.7812rem] leading-snug text-[#5b6a60]">
+              {t("billingCheckout.regularize.noTrial")}
+            </p>
+            <button
+              type="button"
+              className="mt-2 text-[0.8125rem] font-semibold text-[#3f6b52] underline-offset-2 hover:underline disabled:opacity-60"
+              disabled={pending}
+              onClick={() => setChoosingMethod(false)}
+            >
+              {t("billingCheckout.regularize.back")}
+            </button>
+          </div>
+        ))}
+      <p className="mt-4 text-[0.7812rem] leading-snug text-[#5b6a60]">
+        {t("billingCheckout.regularize.secure")}
+      </p>
+      <AlertDialog open={cancelAsk !== null} onOpenChange={(open) => !open && setCancelAsk(null)}>
+        <AlertDialogContent data-testid="regularize-cancel-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("billingCheckout.regularize.cancelTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("billingCheckout.regularize.cancelBody")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("billingCheckout.regularize.cancelKeep")}</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="regularize-cancel-confirm"
+              onClick={() => {
+                const method = cancelAsk;
+                setCancelAsk(null);
+                if (method) void start({ method, regularize: true, confirmCancel: true });
+              }}
+            >
+              {t("billingCheckout.regularize.cancelConfirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+
   const planPanel = checkout && (
     <div data-testid="plan-panel">
       {trialDays > 0 && (
@@ -318,6 +457,7 @@ export function ProCheckoutPage(
   // Left: the decision (plan + CTA when the checkout is open, else the subscription).
   // Right: how the trial works, or the subscription details beside the plan.
   const left =
+    regularizationPanel ||
     planPanel ||
     subscriptionPanel ||
     (unavailableMessage && (

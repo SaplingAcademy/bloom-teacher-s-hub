@@ -52,6 +52,12 @@ const CHECKOUT_ERROR_KEYS: Record<string, string> = {
   CANCEL_NOT_ALLOWED: "billingCheckout.errors.cancelNotAllowed",
   CANCEL_PROVIDER_ERROR: "billingCheckout.errors.cancelFailed",
   CHECKOUT_TIMEOUT: "billingCheckout.errors.timeout",
+  CHECKOUT_REGULARIZATION_REQUIRED: "billingCheckout.errors.regularizationRequired",
+  CHECKOUT_PAYMENT_PROCESSING: "billingCheckout.errors.paymentProcessing",
+  CHECKOUT_PAYMENT_CONFIRMED: "billingCheckout.errors.paymentConfirmed",
+  CHECKOUT_CANCEL_CONFIRMATION_REQUIRED: "billingCheckout.errors.cancelConfirmationRequired",
+  CHECKOUT_PREVIOUS_NOT_CANCELLED: "billingCheckout.errors.previousNotCancelled",
+  CHECKOUT_PENDING_OTHER_METHOD: "billingCheckout.errors.pendingOtherMethod",
 };
 
 /**
