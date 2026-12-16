@@ -10,7 +10,7 @@
  * grant Pro. The deterministic event id makes two runs (or a run and a late webhook) idempotent.
  *
  * Access is granted only on unambiguous evidence:
- * - renewal: gateway ACTIVE with a paid cycle (currentPeriodEnd) later than Bloom's and in the future;
+ * - renewal: NEVER from gateway dates (no payment data in the API): only an alert (payment_unconfirmed);
  * - first payment of a pending checkout: subscription ACTIVE + subscription checkout PAID with a
  *   positive paidAmount + cycle in the future (no trial);
  * - trial of a pending checkout registered with trial: subscription ACTIVE + checkout PAID (card
@@ -404,7 +404,9 @@ export function decideReconciliation(
   const trialEnd = time(candidate.trial_ends_at);
 
   if (candidate.status === "trialing") {
-    // first paid cycle after the trial: the paid period starts after the trial and is current
+    // A cycle date after the trial is NOT a proof of payment: GET /subscriptions/get has no payment
+    // data (currentPeriod* are dates outside its schema, and ACTIVE covers retries). Only a signed
+    // webhook (also re-sent from the AbacatePay dashboard) grants access: alert, never a correction.
     if (
       trialEnd !== null &&
       trialEnd <= nowMs &&
@@ -412,10 +414,11 @@ export function decideReconciliation(
       gatewayEnd > nowMs &&
       gatewayEnd > trialEnd
     ) {
-      return {
-        ...none("payment_recovered"),
-        correction: event(candidate, sub, "subscription.renewed", sub.periodEnd!, now),
-      };
+      return none("payment_unconfirmed", [
+        divergence(candidate, "gateway_period_without_payment_proof", "warning", {
+          gateway: snapshot(sub),
+        }),
+      ]);
     }
     if (trialEnd !== null && trialEnd < nowMs - DAY_MS)
       return none("trial_ended_without_charge", [
@@ -424,16 +427,17 @@ export function decideReconciliation(
     return none("consistent");
   }
 
-  // active / grace
+  // active / grace: a later gateway period is not a proof of the renewal payment (dates only)
   if (
     gatewayEnd !== null &&
     gatewayEnd > nowMs &&
     (bloomEnd === null || gatewayEnd > bloomEnd + 60_000)
   ) {
-    return {
-      ...none("payment_recovered"),
-      correction: event(candidate, sub, "subscription.renewed", sub.periodEnd!, now),
-    };
+    return none("payment_unconfirmed", [
+      divergence(candidate, "gateway_period_without_payment_proof", "warning", {
+        gateway: snapshot(sub),
+      }),
+    ]);
   }
   if (bloomEnd !== null && bloomEnd < nowMs - DAY_MS && candidate.status === "active")
     return none("overdue", [
