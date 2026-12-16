@@ -15,6 +15,8 @@ import { BloomMark } from "@/components/bloom/Logo";
 import { z } from "zod";
 import { onboardingGate, postLoginDestination } from "@/lib/onboarding-status";
 import { rememberReturnTo } from "@/lib/post-auth-redirect";
+import { EmailCodeForm } from "@/components/auth/EmailCodeForm";
+import { markSignupCodeSent, needsEmailVerification, SIGNUP_CODE_SENT_AT_KEY } from "@/lib/email-otp";
 import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey, oauthRedirectUrl } from "@/lib/oauth-callback";
 import { clearInitialPasswordLink, initialPasswordLink, isExpiredLinkError, type PasswordLinkType } from "@/lib/auth-link";
 import { isCaptchaError, readTurnstileSiteKey, withCaptcha } from "@/lib/turnstile";
@@ -367,6 +369,7 @@ function AuthPage() {
         sessionStorage.removeItem("bloom.confirmation.email");
         sessionStorage.removeItem("bloom.confirmation.cooldown");
         sessionStorage.removeItem("bloom.confirmation.cooldown_at");
+        sessionStorage.removeItem(SIGNUP_CODE_SENT_AT_KEY);
         setConfirmationEmail("");
         setCooldownTime(0);
         setResendStatus("idle");
@@ -442,6 +445,7 @@ function AuthPage() {
       }
 
       setResendStatus("success");
+      markSignupCodeSent();
       toast.success(
         tr("auditUi.confirmationEmailResentSuccessfully"),
       );
@@ -542,7 +546,8 @@ function AuthPage() {
     // Login and password recovery carry the e-mail between them (and a saved new password pre-fills
     // the login); every other view starts empty.
     setForgotEmailError("");
-    const carriesEmail = view === "signin" || view === "reset";
+    // "Corrigir e-mail" reopens the sign-up form with the address to fix.
+    const carriesEmail = view === "signin" || view === "reset" || (view === "signup" && prefillEmailRef.current !== "");
     setEmail(carriesEmail ? prefillEmailRef.current : "");
     if (carriesEmail) prefillEmailRef.current = "";
     setPassword("");
@@ -780,6 +785,17 @@ function AuthPage() {
 
   // Redirect to home/onboarding if user is already authenticated (outside of confirmation screens)
   useEffect(() => {
+    if (!authLoading && user && needsEmailVerification(user)) {
+      // Signed in without a confirmed e-mail (only if Supabase ever allows it): code screen, no app.
+      if (view !== "unconfirmed") {
+        if (user.email) {
+          sessionStorage.setItem("bloom.confirmation.email", user.email);
+          setConfirmationEmail(user.email);
+        }
+        setView("unconfirmed");
+      }
+      return;
+    }
     if (!authLoading && user && !STAY_ON_AUTH_VIEWS.includes(view)) {
       // Waits until the AuthProvider has loaded the profile; a load error goes to "/" (error + retry).
       const destination = postLoginDestination(gate);
@@ -864,6 +880,8 @@ function AuthPage() {
         if (error) throw error;
         sessionStorage.setItem("bloom.confirmation.email", email);
         setConfirmationEmail(email);
+        markSignupCodeSent();
+        startCooldown();
         setView("unconfirmed");
         toast.success(t.signUpSuccess);
       } else if (view === "reset") {
@@ -1694,7 +1712,7 @@ function AuthPage() {
                         </h3>
                         <p className="text-sm text-muted-foreground">
                           {confirmationEmail ? (
-                            tr("auditUi.weSentAConfirmationEmailTo")
+                            tr("emailCode.sentTo")
                           ) : (
                             tr("auditUi.weSentAConfirmationEmailToThe")
                           )}
@@ -1718,9 +1736,22 @@ function AuthPage() {
                       )}
 
                       {confirmationEmail && (
-                        <p className="text-xs text-muted-foreground leading-relaxed pt-1">
-                          {tr("auditUi.justClickTheLinkSentToActivate")}
-                        </p>
+                        <div className="space-y-3 pt-2 text-left">
+                          <EmailCodeForm
+                            email={confirmationEmail}
+                            onVerified={() => {
+                              // Supabase confirmed the e-mail and started the session: same success
+                              // screen as the link, which then continues to terms/onboarding/subscription.
+                              sessionStorage.removeItem("bloom.confirmation.cooldown");
+                              sessionStorage.removeItem("bloom.confirmation.cooldown_at");
+                              sessionStorage.removeItem(SIGNUP_CODE_SENT_AT_KEY);
+                              setView("confirmed_success");
+                            }}
+                          />
+                          <p className="text-center text-xs leading-relaxed text-muted-foreground">
+                            {tr("emailCode.spamHint")} {tr("emailCode.linkHint")}
+                          </p>
+                        </div>
                       )}
 
                       {!confirmationEmail && (
@@ -1766,14 +1797,12 @@ function AuthPage() {
                           <span>{tr("auditUi.sending")}</span>
                         ) : cooldownTime > 0 ? (
                           <span>
-                            {lang === "pt" 
-                              ? `Reenviar disponível em ${cooldownTime}s...` 
-                              : `Resend available in ${cooldownTime}s...`}
+                            {tr("emailCode.resendIn").replace("{s}", String(cooldownTime))}
                           </span>
                         ) : (
                           <>
                             <span>
-                              {tr("auditUi.resendConfirmationEmail")}
+                              {tr("emailCode.resend")}
                             </span>
                             <ArrowRight className="h-4 w-4" />
                           </>
@@ -1792,6 +1821,26 @@ function AuthPage() {
                           </span>
                         </a>
                       )}
+
+                      <button
+                        type="button"
+                        data-testid="email-code-change"
+                        onClick={async () => {
+                          // Back to the sign-up form with the address to fix (an unconfirmed session, if
+                          // any, is closed first). The pending account is never confirmed.
+                          if (user) await signOut();
+                          prefillEmailRef.current = confirmationEmail;
+                          sessionStorage.removeItem("bloom.confirmation.email");
+                          sessionStorage.removeItem(SIGNUP_CODE_SENT_AT_KEY);
+                          setConfirmationEmail("");
+                          setResendStatus("idle");
+                          setResendErrorMessage("");
+                          setView("signup");
+                        }}
+                        className="w-full text-center text-sm font-semibold text-[#33411B] hover:underline bg-transparent py-1 transition-all cursor-pointer"
+                      >
+                        {tr("emailCode.changeEmail")}
+                      </button>
 
                       <button
                         type="button"
