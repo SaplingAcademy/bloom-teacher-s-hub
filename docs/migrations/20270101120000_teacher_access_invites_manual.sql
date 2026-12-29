@@ -457,9 +457,9 @@ begin
       then 'subscription_conflict'
     -- checkout pendente de QUALQUER idade: checkouts de assinatura não expiram na AbacatePay
     -- (ficam PENDING até o pagamento), então a idade nunca prova que não é mais pagável. Mesma regra
-    -- de account_deletion_execute / isOpenCheckout: só deixa de contar quando sai de 'pending' por
-    -- um evento confirmado do webhook (pago → active/trialing, duplicado → duplicate) ou ao ser
-    -- encerrado e confirmado no gateway; antes disso, bloqueia.
+    -- de account_deletion_execute / isOpenCheckout: só deixa de contar quando um evento confirmado
+    -- do webhook o tira de 'pending' (pago → active/trialing, duplicado → duplicate); antes disso,
+    -- bloqueia. Um checkout abandonado precisa ser encerrado na AbacatePay e resolvido no Bloom.
     when exists (select 1 from public.billing_subscriptions b
                   where b.teacher_id = v_uid and b.dev_mode = false and b.status = 'pending')
          or exists (select 1 from public.billing_checkout_leases l
