@@ -99,11 +99,12 @@ describe("AppTopNav mega menu", () => {
     expect(sections).toEqual([
       { title: "Gestão", items: ["Visão Geral", "Agenda", "Alunos", "Leads"] },
       { title: "Negócio", items: ["Financeiro", "Crescimento", "Workspace"] },
-      { title: "Recursos", items: ["Biblioteca", "Jogos", "Comunidade", "Bloom AcademyEm breve", "MercadoEm breve"] },
+      { title: "Recursos", items: ["Biblioteca", "Jogos", "Comunidade", "Bloom AcademyEm breve"] },
     ]);
     const current = panel().querySelectorAll('[aria-current="page"]');
     expect([...current].map((a) => a.getAttribute("href"))).toEqual(["/finance"]);
-    expect(panel().querySelector('[aria-disabled="true"]')!.textContent).toContain("Mercado");
+    // Mercado (and its "Em breve" badge) is no longer in the menu
+    expect(panel().textContent).not.toContain("Mercado");
     expect(panel().querySelector('a[href="/marketplace"]')).toBeNull();
     // 20 × 20 icons
     expect([...panel().querySelectorAll("li svg")].every((svg) => svg.getAttribute("class")!.includes("h-5 w-5"))).toBe(true);
@@ -157,7 +158,7 @@ describe("AppTopNav mega menu", () => {
     render();
     click(tab());
     expect(panel().querySelector('a[href="/admin"]')).toBeNull();
-    expect(panel().textContent).toContain("MarketplaceComing Soon");
+    expect(panel().textContent).not.toContain("Marketplace"); // hidden for everyone, super_admin included
     expect(panel().textContent).not.toContain("Bloom AcademyComing Soon"); // super_admin sees Academy without the badge
     click(accountTrigger());
     expect(document.querySelector('a[href="/admin"]')!.textContent).toContain("Administration");

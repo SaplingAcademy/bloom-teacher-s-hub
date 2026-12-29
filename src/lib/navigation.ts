@@ -117,15 +117,6 @@ export const navSections: NavSection[] = [
         // My Contacts is a tab inside Community (/community?view=contacts), not a menu entry.
         exact: true,
       },
-      {
-        id: "marketplace",
-        label: "Marketplace",
-        to: "/marketplace",
-        icon: Store,
-        description: "Buy and sell resources",
-        badge: "Soon",
-        disabled: true,
-      },
     ],
   },
 ];
@@ -172,7 +163,21 @@ export const placementNav: NavItem = {
   icon: ClipboardCheck,
   description: "English placement tests",
 };
-export const hiddenNavItems: NavItem[] = [placementNav];
+/**
+ * Marketplace ("Mercado", still "Soon"): hidden from the menus with its badge; the /marketplace route,
+ * page and texts stay for future use. To show it again, move it back into the "community" section and
+ * add "marketplace" at the end of the "resources" group.
+ */
+export const marketplaceNav: NavItem = {
+  id: "marketplace",
+  label: "Marketplace",
+  to: "/marketplace",
+  icon: Store,
+  description: "Buy and sell resources",
+  badge: "Soon",
+  disabled: true,
+};
+export const hiddenNavItems: NavItem[] = [placementNav, marketplaceNav];
 
 /**
  * Bloom Student management. Kept out of `navSections`: the menu adds it (business column, right after
@@ -197,7 +202,7 @@ export const allNavItems: NavItem[] = [...navSections.flatMap((s) => s.items), .
 export const navGroups: { id: "management" | "business" | "resources"; itemIds: string[] }[] = [
   { id: "management", itemIds: ["today", "calendar", "students", "leads"] },
   { id: "business", itemIds: ["finance", "growth", "workspaceHub"] },
-  { id: "resources", itemIds: ["resources", "games", "community", "academy", "marketplace"] },
+  { id: "resources", itemIds: ["resources", "games", "community", "academy"] },
 ];
 
 export type NavGroup = { id: string; items: NavItem[] };

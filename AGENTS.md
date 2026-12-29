@@ -20,6 +20,9 @@
 - After each direct publication, briefly report what changed, the commit and the Vercel deploy result. A publication is not complete until Vercel confirms the production deploy.
 - If a published change breaks something, report it and roll back safely (`git revert` or Vercel rollback), never by rewriting history.
 
+## Navigation
+- Modules hidden from the menus live in `hiddenNavItems` (`src/lib/navigation.ts`), outside `navSections`/`navGroups`, so the single panel (desktop, tablet and mobile) and the sidebar never show them; their routes, pages and texts stay. Currently hidden: Placement and Marketplace ("Mercado", with its "Em breve" badge). To restore one, move it back into its section and group.
+
 ## Pedagogical catalog
 - Follow Lesson Plan generation rules in src/lib/AGENTS.md to preserve history.
 - Keep catalog normalization/resolution pure in `catalog-options.ts`; separate historical display from active-ID selection to avoid rewriting history.
