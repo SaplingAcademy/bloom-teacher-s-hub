@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ProCheckoutPage } from "@/components/bloom/billing/ProCheckoutPage";
+import { InviteAccessGate } from "@/components/bloom/billing/InviteAccessGate";
 import {
   paymentMethodFromParam,
   paymentMethodToParam,
@@ -22,5 +23,10 @@ export const Route = createFileRoute("/_app/assinatura")({
 
 function AssinaturaRoute() {
   const { metodo } = Route.useSearch();
-  return <ProCheckoutPage preferredMethod={paymentMethodFromParam(metodo)} />;
+  // Free access invite ended: the "period ended" screen first; the purchase opens only on request.
+  return (
+    <InviteAccessGate>
+      <ProCheckoutPage preferredMethod={paymentMethodFromParam(metodo)} />
+    </InviteAccessGate>
+  );
 }

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
+import { hasActiveInviteAccess } from "@/lib/teacher-invites";
 import { canAccessFeature, type PlanFeature, type SubscriptionPlan, type UserRole } from "@/lib/plans";
 
 /** Reuse this exact teacher-scoped key for any future plan/role reads. */
@@ -14,6 +15,8 @@ export interface PlanState {
   isSuperAdmin: boolean;
   /** Paid Pro without access (suspended, refunded or cancelled after the paid period). */
   paidAccessLapsed?: boolean;
+  /** Pro granted only by an active free access invite (temporary; never a subscription). */
+  inviteAccess?: boolean;
 }
 
 /**
@@ -72,8 +75,17 @@ export function usePlan() {
         }
       }
 
+      // Free access invite (20270101120000): Pro while it lasts, as in teacher_has_pro_access.
+      let inviteAccess = false;
+      if (plan !== "pro" && !isSuperAdmin && (await hasActiveInviteAccess(supabase, signal))) {
+        plan = "pro";
+        paidAccessLapsed = false;
+        inviteAccess = true;
+      }
+
       return {
         plan,
+        inviteAccess,
         role: isSuperAdmin ? "super_admin" : "teacher",
         isSuperAdmin,
         paidAccessLapsed,
