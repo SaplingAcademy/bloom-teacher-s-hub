@@ -114,6 +114,8 @@ export const Route = createFileRoute("/onboarding")({
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap",
       },
+      // "Musgo imersivo" background: the landing hero's branch texture
+      { rel: "preload", as: "image", href: "/landing/hero-branches.webp", type: "image/webp" },
     ],
   }),
   component: OnboardingPage,
@@ -848,23 +850,32 @@ export function OnboardingPage() {
   }
 
   return (
-    <div className="relative min-h-screen w-full bg-[#FAF7F2] font-figtree text-slate-900 flex flex-col select-none">
+    <div
+      data-testid="onboarding-shell"
+      className="relative isolate min-h-screen w-full bg-[#2F4114] font-figtree text-slate-900 flex flex-col select-none"
+    >
+      {/* "Musgo imersivo" (presentation only): landing hero moss + branch texture, fixed behind a cream card */}
+      <div
+        aria-hidden="true"
+        data-testid="onboarding-backdrop"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(70%_60%_at_50%_38%,rgb(36_51_9/0.78),rgb(36_51_9/0.25)_70%,rgb(36_51_9/0)),url('/landing/hero-branches.webp')] bg-cover bg-center bg-no-repeat opacity-55"
+      />
       {/* Top Header / Progress Bar */}
       {!isSuccessView && (
-        <header ref={headerRef} className="sticky top-0 z-30 bg-[#FAF7F2]/90 backdrop-blur-md px-4 sm:px-8 py-3 sm:py-4">
-          <div className="max-w-xl mx-auto flex items-center justify-between">
+        <header ref={headerRef} className="sticky top-0 z-30 bg-[#2F4114] shadow-[0_8px_24px_-16px_rgb(0_0_0/0.6)] px-4 sm:px-8 py-3 sm:py-4">
+          <div className="max-w-[41rem] mx-auto flex items-center justify-between">
             {/* Logo & Step indicator */}
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-[#163020] flex items-center justify-center text-[#F4EBE1] font-outfit font-black text-lg shadow-sm">
+              <div className="h-9 w-9 rounded-xl bg-[#F8F5EC] flex items-center justify-center text-[#2F4114] font-outfit font-black text-lg shadow-sm">
                 B
               </div>
               {isWelcomeStep && (
-                <span className="text-xs sm:text-sm font-semibold text-emerald-800 font-outfit bg-emerald-100/70 px-2.5 py-0.5 rounded-full">
+                <span className="text-xs sm:text-sm font-semibold text-[#2F4114] font-outfit bg-[#C9DD6A] px-2.5 py-0.5 rounded-full">
                   {t("onboardingUi.welcome")}
                 </span>
               )}
               {isSummaryStep && (
-                <span className="text-xs sm:text-sm font-semibold text-emerald-800 font-outfit bg-emerald-100/70 px-2.5 py-0.5 rounded-full">
+                <span className="text-xs sm:text-sm font-semibold text-[#2F4114] font-outfit bg-[#C9DD6A] px-2.5 py-0.5 rounded-full">
                   {t("onboardingUi.bloomSummary")}
                 </span>
               )}
@@ -875,7 +886,7 @@ export function OnboardingPage() {
               <button
                 type="button"
                 onClick={handleSkipTrigger}
-                className="text-xs sm:text-sm font-semibold text-stone-500 hover:text-stone-800 px-3 py-1.5 rounded-lg hover:bg-stone-200/50 transition-colors cursor-pointer"
+                className="text-xs sm:text-sm font-semibold text-[#EEF2E4]/85 hover:text-white px-3 py-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
               >
                 {t("onboardingUi.skip")}
               </button>
@@ -891,10 +902,10 @@ export function OnboardingPage() {
               aria-valuemax={position.total}
               aria-valuenow={position.index}
               data-testid="onboarding-progress"
-              className="absolute inset-x-0 top-0 h-[3px] bg-[#163020]/10"
+              className="absolute inset-x-0 top-0 h-[3px] bg-[#EEF2E4]/15"
             >
               <div
-                className="h-full rounded-r-full bg-[#163020]/70 transition-[width] duration-500 ease-out"
+                className="h-full rounded-r-full bg-[#C9DD6A] transition-[width] duration-500 ease-out"
                 style={{ width: `${Math.round(questionProgress(phase, data) * 1000) / 10}%` }}
               />
             </div>
@@ -903,9 +914,14 @@ export function OnboardingPage() {
       )}
 
       {/* Main Form Container */}
-      <main className={`flex-1 w-full mx-auto px-4 flex flex-col ${isWelcomeStep && !isSuccessView ? "max-w-xl py-4 sm:py-5 justify-center" : isSummaryStep ? "max-w-2xl py-6 sm:py-10" : "max-w-xl py-6 sm:py-12"}`}>
+      <main className={`flex-1 w-full mx-auto px-3 sm:px-4 flex flex-col ${isWelcomeStep && !isSuccessView ? "max-w-xl py-4 sm:py-5 justify-center" : isSummaryStep ? "max-w-[48rem] pt-2 pb-8 sm:pt-4 sm:pb-12" : isSuccessView ? "max-w-[41rem] py-8 sm:py-16" : "max-w-[41rem] pt-2 pb-8 sm:pt-4 sm:pb-12"}`}>
+        {/* Cream card: grows with each question's content; the page (not the card) scrolls */}
+        <div
+          data-testid="onboarding-card"
+          className="w-full rounded-[22px] sm:rounded-[28px] bg-[#F8F5EC] px-5 py-6 sm:px-10 sm:py-10 shadow-[0_30px_70px_-28px_rgb(0_0_0/0.55)] ring-1 ring-black/5"
+        >
         {isSuccessView ? (
-          <div className="space-y-8 text-center max-w-lg mx-auto py-10 animate-in fade-in slide-in-from-bottom-4 duration-300">
+          <div className="space-y-8 text-center max-w-lg mx-auto py-4 sm:py-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
             <div className="h-16 w-16 mx-auto rounded-full bg-emerald-100 flex items-center justify-center text-emerald-800 shadow-inner">
               <CheckCircle2 className="h-8 w-8 text-emerald-800" />
             </div>
@@ -977,7 +993,7 @@ export function OnboardingPage() {
 
             {/* Bottom Navigation CTAs */}
             {!isWelcomeStep && (
-              <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
+              <div className="mt-8 sm:mt-10 flex flex-wrap items-center justify-between gap-3">
                 {previous ? (
                   <button
                     type="button"
@@ -1034,6 +1050,7 @@ export function OnboardingPage() {
             )}
           </>
         )}
+        </div>
       </main>
 
       {/* Confirmation Modal for Skipping Entire Onboarding */}

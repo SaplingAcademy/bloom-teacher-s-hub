@@ -57,7 +57,13 @@ describe("onboarding welcome (after the Diagnóstico Inicial)", () => {
     await act(async () => (document.querySelector('[data-testid="onboarding-welcome"] button') as HTMLButtonElement).click());
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     const main = document.querySelector("main")!;
-    expect(main.className).toContain("max-w-xl");
+    expect(main.className).toContain("max-w-[41rem]");
+    // "Musgo imersivo": moss shell with the branch texture, the question inside a cream card
+    expect(document.querySelector("[data-testid=onboarding-shell]")!.className).toContain("bg-[#2F4114]");
+    expect(document.querySelector("[data-testid=onboarding-backdrop]")!.className).toContain("/landing/hero-branches.webp");
+    expect(main.querySelector("[data-testid=onboarding-card]")!.className).toContain("bg-[#F8F5EC]");
+    expect(main.querySelector("[data-testid=onboarding-card] label.block")).not.toBeNull();
+    expect((document.querySelector("[data-testid=onboarding-progress] > div") as HTMLElement).className).toContain("bg-[#C9DD6A]");
     expect(main.className).not.toContain("justify-between");
     const label = main.querySelector("label.block")!;
     // Question titles use the landing title typeface (font-landing-display), same size and weight.
