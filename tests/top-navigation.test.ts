@@ -13,7 +13,7 @@ describe("top navigation (mega menu groups)", () => {
     expect(getNavGroups().map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
       ["management", ["today", "calendar", "students", "leads"]],
       ["business", ["finance", "growth", "workspaceHub"]],
-      ["resources", ["resources", "games", "community", "academy", "marketplace"]],
+      ["resources", ["resources", "games", "community", "academy"]],
     ]);
   });
 
@@ -28,7 +28,6 @@ describe("top navigation (mega menu groups)", () => {
     expect(isNavItemActive(byId.today, "/")).toBe(true);
     expect(isNavItemActive(byId.today, "/students")).toBe(false);
     expect(isNavItemActive(byId.students, "/students/abc")).toBe(true);
-    expect(isNavItemActive(byId.marketplace, "/marketplace")).toBe(false);
   });
 
   it("My Contacts is no longer a menu entry: it is a tab inside Community", () => {
@@ -40,7 +39,18 @@ describe("top navigation (mega menu groups)", () => {
   it("Placement is temporarily hidden from the menus but kept defined to restore later", () => {
     const menuIds = [...getNavGroups().flatMap((g) => g.items), ...navSections.flatMap((s) => s.items)].map((i) => i.id);
     expect(menuIds).not.toContain("placement");
-    expect(hiddenNavItems.map((i) => [i.id, i.to])).toEqual([["placement", "/placement"]]);
+    expect(hiddenNavItems.map((i) => [i.id, i.to])).toContainEqual(["placement", "/placement"]);
+  });
+
+  it("Marketplace (Mercado, with its Soon badge) is hidden from the menus but kept defined to restore later", () => {
+    const menuItems = [...getNavGroups().flatMap((g) => g.items), ...getNavGroups(undefined, { studentPortal: true }).flatMap((g) => g.items),
+      ...navSections.flatMap((s) => s.items)];
+    expect(menuItems.map((i) => i.id)).not.toContain("marketplace");
+    expect(menuItems.map((i) => i.to)).not.toContain("/marketplace");
+    const kept = hiddenNavItems.find((i) => i.id === "marketplace")!;
+    expect(kept).toMatchObject({ to: "/marketplace", badge: "Soon", disabled: true });
+    expect(isNavItemActive(kept, "/marketplace")).toBe(false);
+    expect(hiddenNavItems.map((i) => i.id)).toEqual(["placement", "marketplace"]);
   });
 
   it("Student Portal is hidden by default and shown right after Workspace only when authorized", () => {
@@ -50,7 +60,7 @@ describe("top navigation (mega menu groups)", () => {
     expect(ids({ studentPortal: true })).toEqual([
       ["management", ["today", "calendar", "students", "leads"]],
       ["business", ["finance", "growth", "workspaceHub", "studentPortal"]],
-      ["resources", ["resources", "games", "community", "academy", "marketplace"]],
+      ["resources", ["resources", "games", "community", "academy"]],
     ]);
     expect(navSections.flatMap((s) => s.items).map((i) => i.id)).not.toContain("studentPortal");
     expect(studentPortalNavItem.to).toBe("/portal-aluno");
