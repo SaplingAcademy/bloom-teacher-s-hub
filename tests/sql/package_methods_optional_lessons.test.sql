@@ -1,5 +1,5 @@
 -- ============================================================================
--- TESTES LOCAIS — formas de pagamento dos pacotes e Nº de aulas opcional (20261229120000)
+-- TESTES LOCAIS — formas de pagamento dos pacotes e Nº de aulas opcional (20261230120000)
 -- NUNCA executar no Supabase de produção: este roteiro INSERE dados de teste.
 -- Rodado por tests/sql/package_methods_optional_lessons.run.sh DEPOIS de
 -- onboarding_write_gate.test.sql (mesmo banco, bloqueio de gravações ligado).

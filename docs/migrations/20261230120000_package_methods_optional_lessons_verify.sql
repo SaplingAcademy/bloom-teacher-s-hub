@@ -1,4 +1,4 @@
--- Verificação SOMENTE LEITURA de 20261229120000_package_methods_optional_lessons_manual.sql
+-- Verificação SOMENTE LEITURA de 20261230120000_package_methods_optional_lessons_manual.sql
 -- Nome sugerido para salvar a consulta: "Bloom — Pacotes: formas de pagamento e aulas opcionais (verificação)"
 -- Todas as linhas devem retornar ok = true. Não grava nada.
 select 'packages.lessons aceita vazio (NULL)' as item,

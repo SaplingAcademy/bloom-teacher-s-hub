@@ -1,5 +1,5 @@
 -- =========================================================================================
--- ROLLBACK de 20261229120000_package_methods_optional_lessons_manual.sql
+-- ROLLBACK de 20261230120000_package_methods_optional_lessons_manual.sql
 -- Aplicação MANUAL no SQL Editor do Supabase.
 -- Nome sugerido para salvar a consulta: "Bloom — Pacotes: formas de pagamento e aulas opcionais (rollback)"
 -- Restaura bloom_onboarding_initial_setup exatamente como em 20261213120000 (pacotes do onboarding

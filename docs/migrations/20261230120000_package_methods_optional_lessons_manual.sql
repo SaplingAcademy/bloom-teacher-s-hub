@@ -30,7 +30,7 @@
 -- SEM ESTA MIGRATION o app continua funcionando: os pacotes do onboarding ficam com 'Pix' e, se
 -- packages.lessons for NOT NULL, o app reenvia o pacote sem o Nº de aulas (a coluna usa o padrão).
 --
--- ROLLBACK: docs/migrations/20261229120000_package_methods_optional_lessons_rollback.sql
+-- ROLLBACK: docs/migrations/20261230120000_package_methods_optional_lessons_rollback.sql
 -- Reexecutar o arquivo é seguro (idempotente). Tudo roda em uma transação.
 -- =========================================================================================
 

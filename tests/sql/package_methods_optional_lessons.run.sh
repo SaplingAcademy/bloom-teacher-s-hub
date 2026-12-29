@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testes LOCAIS de 20261229120000 (formas de pagamento dos pacotes e Nº de aulas opcional) sobre a
+# Testes LOCAIS de 20261230120000 (formas de pagamento dos pacotes e Nº de aulas opcional) sobre a
 # cadeia de 20261213120000 (onboarding com o bloqueio de gravações). packages.lessons é tornada
 # NOT NULL antes, para provar a mudança. Roda também a suíte de 20261213120000 (regressão).
 # Cria um Postgres descartável, aplica a cadeia de planos/cobrança, as tabelas do onboarding,
@@ -45,21 +45,21 @@ for f in \
 done
 "${RUN_AS[@]}" "$BIN/psql" -X -q -h "$WORK" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 \
   -c "alter table public.packages alter column lessons set not null" >/dev/null
-for f in "$M/20261229120000_package_methods_optional_lessons_manual.sql" "$M/20261229120000_package_methods_optional_lessons_manual.sql"; do
+for f in "$M/20261230120000_package_methods_optional_lessons_manual.sql" "$M/20261230120000_package_methods_optional_lessons_manual.sql"; do
   psql_file "$f" >/dev/null 2>"$WORK/err" || { echo "ERRO ao aplicar $(basename "$f")"; cat "$WORK/err"; exit 1; }
 done
 
 OUT="$WORK/out"
 {
-  echo "=== Regressão: suíte de 20261213120000 com 20261229120000 aplicada"
+  echo "=== Regressão: suíte de 20261213120000 com 20261230120000 aplicada"
   psql_file "$T/onboarding_write_gate.test.sql"
-  echo "=== 20261229120000"
+  echo "=== 20261230120000"
   psql_file "$T/package_methods_optional_lessons.test.sql"
   echo "--- Verificação (_verify.sql)"
-  "${RUN_AS[@]}" "$BIN/psql" -X -q -A -t -F '|' -h "$WORK" -p "$PORT" -U postgres -d postgres -f "$M/20261229120000_package_methods_optional_lessons_verify.sql" \
+  "${RUN_AS[@]}" "$BIN/psql" -X -q -A -t -F '|' -h "$WORK" -p "$PORT" -U postgres -d postgres -f "$M/20261230120000_package_methods_optional_lessons_verify.sql" \
     | awk -F'|' '{ print ($2 == "t" ? "OK    " : "FAIL  ") "verify: " $1 }'
-  psql_file "$M/20261229120000_package_methods_optional_lessons_rollback.sql" >/dev/null 2>&1
-  psql_file "$M/20261229120000_package_methods_optional_lessons_rollback.sql" >/dev/null 2>&1
+  psql_file "$M/20261230120000_package_methods_optional_lessons_rollback.sql" >/dev/null 2>&1
+  psql_file "$M/20261230120000_package_methods_optional_lessons_rollback.sql" >/dev/null 2>&1
   echo "--- Rollback"
   "${RUN_AS[@]}" "$BIN/psql" -X -q -A -t -h "$WORK" -p "$PORT" -U postgres -d postgres -c "
     select case when position('%L%s' in pg_get_functiondef('public.bloom_onboarding_initial_setup(jsonb, numeric, jsonb)'::regprocedure)) > 0
