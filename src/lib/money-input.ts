@@ -105,7 +105,7 @@ export function isOptionalMoneyInputValid(value: string | null | undefined, min 
 }
 
 /**
- * Meta de faturamento do onboarding: R$ 1,00 a R$ 9.999.999,99. O mínimo segue a regra que o banco
- * já aplica (bloom_onboarding_initial_setup grava greatest(1, meta)), para nada mudar em silêncio.
+ * Meta de faturamento do onboarding: R$ 1,00 a R$ 9.999.999,99, com o mesmo intervalo recusado (nunca
+ * arredondado) por bloom_onboarding_initial_setup (20270102120000).
  */
 export const MONTHLY_GOAL_MIN = 1;

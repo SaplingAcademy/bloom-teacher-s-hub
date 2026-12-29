@@ -61,6 +61,9 @@ describe("money input (pt-BR mask)", () => {
     expect(isOptionalMoneyInputValid("", MONTHLY_GOAL_MIN)).toBe(true);
     expect(isOptionalMoneyInputValid("   ", MONTHLY_GOAL_MIN)).toBe(true);
     expect(isOptionalMoneyInputValid("0,50", MONTHLY_GOAL_MIN)).toBe(false);
+    expect(isOptionalMoneyInputValid("0,99", MONTHLY_GOAL_MIN)).toBe(false); // refused, never rounded to 1
+    expect(MONTHLY_GOAL_MIN).toBe(1);
+    expect(isOptionalMoneyInputValid("9.999.999,99", MONTHLY_GOAL_MIN)).toBe(true);
     expect(isOptionalMoneyInputValid("0", MONTHLY_GOAL_MIN)).toBe(false);
     expect(isOptionalMoneyInputValid("1,00", MONTHLY_GOAL_MIN)).toBe(true);
     expect(isOptionalMoneyInputValid("12.0.0", MONTHLY_GOAL_MIN)).toBe(false);

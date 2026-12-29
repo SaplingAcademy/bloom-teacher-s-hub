@@ -53,13 +53,18 @@ select pg_temp.expect(pg_temp.goal('db', '9999999.991') = '22023:INVALID_MONTHLY
 select pg_temp.expect(pg_temp.goal('db', '10.005') = '22023:INVALID_MONTHLY_GOAL', '10,005 é recusado');
 select pg_temp.expect(pg_temp.goal('db', '-500') = '22023:INVALID_MONTHLY_GOAL' and pg_temp.goal('db', '0') = '22023:INVALID_MONTHLY_GOAL',
   'Negativo e zero continuam recusados');
+select pg_temp.expect(pg_temp.goal('db', '0.01') = '22023:INVALID_MONTHLY_GOAL' and pg_temp.goal('db', '0.99') = '22023:INVALID_MONTHLY_GOAL'
+  and pg_temp.goal('db', '0.5') = '22023:INVALID_MONTHLY_GOAL',
+  'Abaixo de R$ 1,00 é recusado (nunca arredondado para 1)');
 select pg_temp.expect(pg_temp.target('db') is null and pg_temp.target('da') is null, 'Recusas não gravam meta');
 
 \echo '--- 2. Valores aceitos'
 select pg_temp.expect(pg_temp.goal('db', '10000') = 'ok' and pg_temp.target('db') = 10000,
   '10000 grava exatamente dez mil reais');
-select pg_temp.expect(pg_temp.goal('db', '0.01') = 'ok' and pg_temp.target('db') = 1,
-  'R$ 0,01 é aceito e gravado como 1, a regra de mínimo que já existia (greatest(1, …))');
+select pg_temp.expect(pg_temp.goal('db', '1') = 'ok' and pg_temp.target('db') = 1,
+  'O mínimo exato R$ 1,00 é aceito');
+select pg_temp.expect(pg_temp.goal('db', '1.01') = 'ok' and pg_temp.target('db') = 1.01,
+  'R$ 1,01 é gravado exatamente como enviado');
 select pg_temp.expect(pg_temp.goal('db', '9999999.99') = 'ok' and pg_temp.target('db') = 9999999.99
   and (select count(*) from public.business_goals where teacher_id = pg_temp.u('db')) = 1,
   'O limite exato R$ 9.999.999,99 é aceito; continua uma única meta por professor');

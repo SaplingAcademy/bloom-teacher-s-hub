@@ -9,13 +9,15 @@
 --
 -- PROBLEMA
 --   bloom_onboarding_initial_setup só recusava meta <= 0: aceitava valores acima do que o campo
---   permite e arredondava em silêncio mais de 2 casas decimais.
+--   permite, arredondava em silêncio mais de 2 casas decimais e trocava por 1 qualquer meta
+--   entre 0 e 1 (greatest(1, …)).
 --
 -- O QUE FAZ
 --   Recria bloom_onboarding_initial_setup IGUAL à versão de 20261230120000 (mesma assinatura,
 --   mesmas regras, grants e comentário), com uma única mudança: a meta mensal informada precisa
---   ser > 0, ter no máximo 2 casas decimais e ser <= 9.999.999,99; senão, erro 22023
---   INVALID_MONTHLY_GOAL e nada é gravado (a transação inteira é desfeita). Meta ausente (NULL)
+--   estar entre 1,00 e 9.999.999,99 e ter no máximo 2 casas decimais; senão, erro 22023
+--   INVALID_MONTHLY_GOAL e nada é gravado (a transação inteira é desfeita). Valores válidos são
+--   gravados exatamente como enviados (sem greatest(1, …) nem arredondamento). Meta ausente (NULL)
 --   continua significando "pergunta pulada".
 --
 -- O QUE NÃO MUDA
@@ -82,10 +84,10 @@ begin
   if jsonb_array_length(p_packages) > 20 or jsonb_array_length(p_time_off) > 60 then
     raise exception 'ONBOARDING_PAYLOAD_TOO_LARGE' using errcode = '22023';
   end if;
-  -- 20270102120000: meta positiva, até 2 casas decimais e no máximo 9.999.999,99 (numeric(9,2)),
-  -- as mesmas regras do campo do onboarding (src/lib/money-input.ts). Nada é arredondado em silêncio.
+  -- 20270102120000: meta entre 1,00 e 9.999.999,99 (numeric(9,2)) com até 2 casas decimais, as mesmas
+  -- regras do campo do onboarding (src/lib/money-input.ts). Fora disso é recusada, nunca arredondada.
   if p_monthly_goal is not null
-     and (p_monthly_goal <= 0 or p_monthly_goal > 9999999.99 or p_monthly_goal <> round(p_monthly_goal, 2)) then
+     and (p_monthly_goal < 1 or p_monthly_goal > 9999999.99 or p_monthly_goal <> round(p_monthly_goal, 2)) then
     raise exception 'INVALID_MONTHLY_GOAL' using errcode = '22023';
   end if;
 
@@ -140,7 +142,7 @@ begin
 
   -- Meta mensal de faturamento (mesma linha que saveMonthlyGoal grava)
   if p_monthly_goal is not null then
-    v_goal_value := greatest(1, round(p_monthly_goal, 2));
+    v_goal_value := p_monthly_goal; -- já validada acima: gravada exatamente como enviada
     update public.business_goals
        set target_value = v_goal_value, title = 'Meta de Faturamento Mensal', updated_at = now()
      where teacher_id = v_uid and metric_name = 'monthly_revenue';

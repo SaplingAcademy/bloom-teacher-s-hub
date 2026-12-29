@@ -97,6 +97,10 @@ describe("onboarding step 5 — Finanças", () => {
     expect(document.body.textContent).toContain("onboardingUi.monthlyGoalInvalid");
     expect(input().getAttribute("aria-invalid")).toBe("true");
     expect(document.querySelector("main")!.textContent).toContain("onboardingUi.whatIsYourMonthlyIncome");
+    await type("0,99");
+    await act(async () => next().click());
+    expect(document.body.textContent).toContain("onboardingUi.monthlyGoalInvalid"); // refused, never rounded to 1,00
+    expect(input().value).toBe("0,99");
 
     // empty = skipped: Continue goes on
     await type("");
@@ -104,5 +108,20 @@ describe("onboarding step 5 — Finanças", () => {
     await act(async () => next().click());
     expect(document.querySelector("main")!.textContent).toContain("onboardingUi.doYouKnowYourHourly");
     expect(saved()).toBe("");
+  });
+
+  it("monthly goal: R$ 1,00 is the accepted minimum", async () => {
+    setUserItem("bloom.onboarding.step", "5", "t1");
+    setUserItem("bloom.onboarding.draft", JSON.stringify({ preferredName: "Bia", monthlyGoal: "1,00" }), "t1");
+    const Page = Route.options.component as () => JSX.Element;
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root!.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Suspense, { fallback: null }, createElement(Page)))));
+    for (let i = 0; i < 20 && !document.querySelector('input[placeholder="12.000"]'); i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    expect((document.querySelector('input[placeholder="12.000"]') as HTMLInputElement).value).toBe("1,00");
+    const next = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("onboardingUi.continue"))!;
+    await act(async () => next.click());
+    expect(document.body.textContent).not.toContain("onboardingUi.monthlyGoalInvalid");
+    expect(document.querySelector("main")!.textContent).toContain("onboardingUi.doYouKnowYourHourly");
+    expect(JSON.parse(getUserItem("bloom.onboarding.draft", "t1") ?? "{}").monthlyGoal).toBe("1,00");
   });
 });
