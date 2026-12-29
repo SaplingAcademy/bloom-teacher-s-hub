@@ -93,7 +93,7 @@ export const inviteTranslations = {
           already_used_invite: "Esta conta já usou um período de acesso gratuito.",
           already_has_access: "Sua conta já tem acesso à Bloom. O convite não foi usado.",
           subscription_conflict: "Sua conta já tem uma assinatura ou um período de teste em andamento. O convite não foi usado e nada mudou na sua assinatura.",
-          checkout_conflict: "Há um pagamento em andamento para esta conta. Conclua ou aguarde a expiração dele (até 24 horas) e abra o link de novo.",
+          checkout_conflict: "Há um pagamento pendente nesta conta. O convite não foi usado: conclua esse pagamento ou fale com o suporte da Bloom para encerrá-lo e depois abra o link de novo.",
         },
       },
       ended: {
@@ -199,7 +199,7 @@ export const inviteTranslations = {
           already_used_invite: "This account has already used a free access period.",
           already_has_access: "Your account already has access to Bloom. The invite was not used.",
           subscription_conflict: "Your account already has a subscription or trial in progress. The invite was not used and your subscription is unchanged.",
-          checkout_conflict: "There is a payment in progress for this account. Finish it or wait for it to expire (up to 24 hours), then open the link again.",
+          checkout_conflict: "There is a pending payment on this account. The invite was not used: finish that payment or contact Bloom support to close it, then open the link again.",
         },
       },
       ended: {

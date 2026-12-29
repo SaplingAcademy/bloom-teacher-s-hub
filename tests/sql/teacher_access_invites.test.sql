@@ -94,9 +94,9 @@ alter table auth.users add column if not exists email_confirmed_at timestamptz;
 insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data)
   select pg_temp.u(x), x || '@invite.test', case when x = 'nv' then null else now() end,
          case when x = 'st' then '{"bloom_account": "student"}'::jsonb else '{}'::jsonb end
-    from unnest(array['sa','nw','nv','ot','pa','tr','pc','lc','ex','cv','st','mp','rv','le']) x;
+    from unnest(array['sa','nw','nv','ot','pa','tr','pc','lc','ex','cv','st','mp','rv','le','oc']) x;
 insert into public.profiles (id) select pg_temp.u(x)
-  from unnest(array['sa','nw','nv','ot','pa','tr','pc','lc','ex','cv','mp','rv','le']) x on conflict do nothing;
+  from unnest(array['sa','nw','nv','ot','pa','tr','pc','lc','ex','cv','mp','rv','le','oc']) x on conflict do nothing;
 insert into public.user_roles (user_id, role) values (pg_temp.u('sa'), 'super_admin');
 update public.teacher_subscriptions set plan = 'pro', access_source = 'manual' where teacher_id = pg_temp.u('mp');
 update public.billing_settings set require_subscription_since = now() - interval '1 hour',
@@ -187,6 +187,31 @@ select pg_temp.expect((select count(*) from public.teacher_access_invites where 
                         ('pa@invite.test','tr@invite.test','pc@invite.test','lc@invite.test','mp@invite.test')
                           and activated_at is null and token_hash is not null) = 5,
   'convites recusados continuam pendentes (nenhum acesso concedido)');
+
+\echo '--- 5b. Checkout pendente antigo (ainda pagável na AbacatePay) bloqueia, qualquer idade'
+\o /dev/null
+select public.billing_register_checkout(pg_temp.u('oc'), 'bill_oc', null, 'PIX', 7880, false);
+update public.billing_subscriptions set created_at = now() - interval '90 days', updated_at = now() - interval '90 days'
+ where provider_checkout_id = 'bill_oc';
+insert into tok select 'oc', r ->> 'token', (r ->> 'invite_id')::uuid from pg_temp.invite('oc@invite.test', 30) r;
+\o
+select pg_temp.expect(pg_temp.activate('oc', (select token from tok where who = 'oc')) ->> 'code' = 'checkout_conflict',
+  'checkout pendente criado há 90 dias: checkout_conflict');
+select pg_temp.expect(pg_temp.gate('oc') = 'subscription_required'
+  and (select activated_at is null and token_hash is not null from public.teacher_access_invites where id = (select invite from tok where who = 'oc'))
+  and (select status from public.billing_subscriptions where provider_checkout_id = 'bill_oc') = 'pending'
+  and exists (select 1 from public.teacher_access_invite_actions a where a.invite_id = (select invite from tok where who = 'oc')
+                 and a.action = 'activation_refused' and a.details ->> 'code' = 'checkout_conflict'),
+  'nada concedido, convite continua pendente, checkout intocado e recusa auditada');
+\o /dev/null
+-- o webhook confirma o pagamento desse checkout antigo (regra existente de confirmação)
+select public.billing_apply_event(pg_temp.ev('ev_oc', 'subscription.completed', 'bill_oc', 'subs_oc',
+  jsonb_build_object('method', 'PIX', 'period_end', now() + interval '20 days')));
+\o
+select pg_temp.expect(pg_temp.activate('oc', (select token from tok where who = 'oc')) ->> 'code' = 'subscription_conflict'
+  and pg_temp.gate('oc') = 'ok'
+  and (select activated_at is null from public.teacher_access_invites where id = (select invite from tok where who = 'oc')),
+  'checkout antigo confirmado como pago: vira assinatura e o convite segue sem uso');
 
 \echo '--- 6. Ativação válida libera toda a plataforma'
 create temp table before_billing as select count(*) n from public.billing_subscriptions;

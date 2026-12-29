@@ -19,8 +19,8 @@
 --      Toda ação fica registrada em teacher_access_invite_actions.
 --   3. teacher_invite_activate(código): o professor logado ativa o convite. Exige e-mail
 --      verificado (auth.users.email_confirmed_at) igual ao e-mail convidado, link válido, conta
---      de professor, nenhuma assinatura/teste/checkout em andamento (mesmo lock por professor do
---      billing_claim_checkout) e nenhum convite já usado pela conta (um período gratuito por conta).
+--      de professor, nenhuma assinatura/teste em andamento, nenhum checkout pendente de qualquer
+--      idade (mesmo lock por professor do billing_claim_checkout) e nenhum convite já usado pela conta (um período gratuito por conta).
 --   4. Acesso: um convite ativo vale como Pro efetivo em teacher_has_pro_access (mesma assinatura;
 --      o resto da regra fica igual). Assim o portão de acesso (billing_access_gate/my_access_gate),
 --      as rotas protegidas, o bloqueio de gravações e de leitura, o Placement e o limite de alunos
@@ -455,9 +455,13 @@ begin
                          or public.billing_has_access(b.status, b.method, b.grace_until, b.current_period_end, now())
                          or public.billing_trial_access(b.status, b.cancel_requested_at, b.trial_ends_at, b.activated_at, now())))
       then 'subscription_conflict'
+    -- checkout pendente de QUALQUER idade: checkouts de assinatura não expiram na AbacatePay
+    -- (ficam PENDING até o pagamento), então a idade nunca prova que não é mais pagável. Mesma regra
+    -- de account_deletion_execute / isOpenCheckout: só deixa de contar quando sai de 'pending' por
+    -- um evento confirmado do webhook (pago → active/trialing, duplicado → duplicate) ou ao ser
+    -- encerrado e confirmado no gateway; antes disso, bloqueia.
     when exists (select 1 from public.billing_subscriptions b
-                  where b.teacher_id = v_uid and b.dev_mode = false and b.status = 'pending'
-                    and b.created_at > now() - interval '24 hours')
+                  where b.teacher_id = v_uid and b.dev_mode = false and b.status = 'pending')
          or exists (select 1 from public.billing_checkout_leases l
                      where l.teacher_id = v_uid and l.dev_mode = false and l.expires_at > now())
       then 'checkout_conflict'
