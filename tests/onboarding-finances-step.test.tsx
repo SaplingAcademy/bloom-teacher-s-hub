@@ -17,7 +17,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: { rpc: async () => ({ data: { requi
   return chain;
 } } }));
 import { Route } from "../src/routes/onboarding";
-import { setUserItem } from "../src/lib/user-storage";
+import { getUserItem, setUserItem } from "../src/lib/user-storage";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
 let root: Root | undefined;
@@ -39,11 +39,89 @@ describe("onboarding step 5 — Finanças", () => {
     expect(text).not.toContain("onboardingUi.doYouKnowYourHourly");
     expect(text).not.toMatch(/approximatelyHowMuchDoYou|donTWorryIfYou/);
     expect(document.querySelector('input[placeholder="onboardingUi.optionalAmountPh"]')).toBeNull();
-    expect((document.querySelector('input[placeholder="12.000"]') as HTMLInputElement).value).toBe("8000");
+    // the old "8000" draft is shown in the money format, same value
+    expect((document.querySelector('input[placeholder="12.000"]') as HTMLInputElement).value).toBe("8.000,00");
     const next = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("onboardingUi.continue"))!;
     await act(async () => next.click());
     text = document.querySelector("main")!.textContent!;
     expect(text).toContain("onboardingUi.doYouKnowYourHourly");
     expect(text).not.toContain("onboardingUi.whatIsYourMonthlyIncome");
+  });
+
+  it("monthly goal: pt-BR money mask, invalid typing/paste refused, R$ 9.999.999,99 cap, skippable", async () => {
+    setUserItem("bloom.onboarding.step", "5", "t1");
+    setUserItem("bloom.onboarding.draft", JSON.stringify({ preferredName: "Bia" }), "t1");
+    const Page = Route.options.component as () => JSX.Element;
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root!.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Suspense, { fallback: null }, createElement(Page)))));
+    for (let i = 0; i < 20 && !document.querySelector('input[placeholder="12.000"]'); i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    const input = () => document.querySelector('input[placeholder="12.000"]') as HTMLInputElement;
+    const type = async (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), value);
+      input().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const paste = async (text: string) => act(async () => {
+      const ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { getData: () => text } });
+      input().dispatchEvent(ev);
+    });
+    const blur = async () => act(async () => { input().focus(); input().blur(); });
+    const saved = () => JSON.parse(getUserItem("bloom.onboarding.draft", "t1") ?? "{}").monthlyGoal;
+    const next = () => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("onboardingUi.continue"))!;
+    // same layout: the R$ prefix and the big input stay
+    expect(input().className).toContain("h-14");
+    expect(input().getAttribute("inputmode")).toBe("decimal");
+
+    await type("10000");
+    expect(input().value).toBe("10.000");
+    await blur();
+    expect(input().value).toBe("10.000,00");
+    await type("10.000,00a-");
+    expect(input().value).toBe("10.000,00"); // letters and minus dropped
+    await type("10.000,005");
+    expect(input().value).toBe("10.000,00"); // at most 2 decimals
+    await type("99.999.999");
+    expect(input().value).toBe("10.000,00"); // above the cap: the edit is refused
+    await paste("abc-12");
+    expect(input().value).toBe("10.000,00"); // invalid paste refused
+    await paste("-500");
+    expect(input().value).toBe("10.000,00"); // never turns into 500
+    await paste("R$ 9.999.999,99");
+    expect(input().value).toBe("9.999.999,99");
+    await paste("10.000.000,00");
+    expect(input().value).toBe("9.999.999,99");
+
+    // a value below R$ 1,00 blocks Continue with an accessible error
+    await type("0,5");
+    await act(async () => next().click());
+    expect(document.body.textContent).toContain("onboardingUi.monthlyGoalInvalid");
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector("main")!.textContent).toContain("onboardingUi.whatIsYourMonthlyIncome");
+    await type("0,99");
+    await act(async () => next().click());
+    expect(document.body.textContent).toContain("onboardingUi.monthlyGoalInvalid"); // refused, never rounded to 1,00
+    expect(input().value).toBe("0,99");
+
+    // empty = skipped: Continue goes on
+    await type("");
+    expect(document.body.textContent).not.toContain("onboardingUi.monthlyGoalInvalid");
+    await act(async () => next().click());
+    expect(document.querySelector("main")!.textContent).toContain("onboardingUi.doYouKnowYourHourly");
+    expect(saved()).toBe("");
+  });
+
+  it("monthly goal: R$ 1,00 is the accepted minimum", async () => {
+    setUserItem("bloom.onboarding.step", "5", "t1");
+    setUserItem("bloom.onboarding.draft", JSON.stringify({ preferredName: "Bia", monthlyGoal: "1,00" }), "t1");
+    const Page = Route.options.component as () => JSX.Element;
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root!.render(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Suspense, { fallback: null }, createElement(Page)))));
+    for (let i = 0; i < 20 && !document.querySelector('input[placeholder="12.000"]'); i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    expect((document.querySelector('input[placeholder="12.000"]') as HTMLInputElement).value).toBe("1,00");
+    const next = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("onboardingUi.continue"))!;
+    await act(async () => next.click());
+    expect(document.body.textContent).not.toContain("onboardingUi.monthlyGoalInvalid");
+    expect(document.querySelector("main")!.textContent).toContain("onboardingUi.doYouKnowYourHourly");
+    expect(JSON.parse(getUserItem("bloom.onboarding.draft", "t1") ?? "{}").monthlyGoal).toBe("1,00");
   });
 });
