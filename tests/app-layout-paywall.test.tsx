@@ -33,10 +33,14 @@ vi.mock("@/hooks/use-auth", () => ({
 type Gate = { isPending: boolean; isError: boolean; data?: { gate: string; trialEndsAt: string | null }; refetch: () => void };
 let gate: Gate;
 vi.mock("@/hooks/use-access-gate", () => ({ useAccessGate: () => gate }));
+// Role for the Community/Academy guard (super_admin keeps access; everyone else goes to the Overview).
+let planState: { isSuperAdmin: boolean; isLoading: boolean; error: unknown } = { isSuperAdmin: false, isLoading: false, error: null };
+vi.mock("@/hooks/use-plan", () => ({ usePlan: () => planState }));
 import { Route } from "../src/routes/_app";
 
 let root: Root | undefined;
-beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; navigations.length = 0; signOut.mockReset(); profile = { onboarding_completed: true }; });
+beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); document.body.innerHTML = ""; navigations.length = 0; signOut.mockReset(); profile = { onboarding_completed: true };
+  planState = { isSuperAdmin: false, isLoading: false, error: null }; });
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; });
 
 async function open(pathname: string, g: string | "pending" | "error") {
@@ -219,5 +223,42 @@ describe("_app layout — free access invite opened before signing in", () => {
   it("without a pending invite nothing changes", async () => {
     await open("/", "subscription_required");
     expect(navigations).not.toContain("/convite");
+  });
+});
+
+describe("_app layout — Community and Bloom Academy temporarily closed", () => {
+  const CLOSED = ["/community", "/community/contacts", "/academy", "/academy/course/c1", "/academy/lesson/l1", "/academy/video/v1"];
+  it.each(CLOSED)("regular teacher opening %s by URL goes to the Overview, without rendering the page", async (path) => {
+    await open(path, "ok");
+    expect(navigations).toEqual(["/"]);
+    expect(has("outlet")).toBe(false);
+    expect(has("app-top-nav")).toBe(true); // the shell stays; only the page is replaced
+  });
+  it("trial teacher is redirected too", async () => {
+    await open("/community", "trial");
+    expect(navigations).toEqual(["/"]);
+  });
+  it.each(CLOSED)("super_admin keeps access to %s", async (path) => {
+    planState = { isSuperAdmin: true, isLoading: false, error: null };
+    await open(path, "ok");
+    expect(navigations).toEqual([]);
+    expect(document.querySelector("[data-testid=outlet]")!.textContent).toBe(`page:${path}`);
+  });
+  it("while the role loads nothing of the module renders; an unreadable role never opens it", async () => {
+    planState = { isSuperAdmin: false, isLoading: true, error: null };
+    await open("/academy", "ok");
+    expect(has("outlet")).toBe(false);
+    expect(navigations).toEqual([]);
+    planState = { isSuperAdmin: false, isLoading: false, error: new Error("role read failed") };
+    await open("/academy", "ok");
+    expect(navigations).toEqual(["/"]);
+    expect(has("outlet")).toBe(false);
+  });
+  it("other pages are untouched", async () => {
+    for (const path of ["/", "/students", "/resources", "/jogos", "/finance", "/communityx"]) {
+      await open(path, "ok");
+      expect(navigations).toEqual([]);
+      expect(has("outlet")).toBe(true);
+    }
   });
 });

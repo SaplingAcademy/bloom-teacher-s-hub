@@ -22,6 +22,7 @@
 
 ## Navigation
 - Modules hidden from the menus live in `hiddenNavItems` (`src/lib/navigation.ts`), outside `navSections`/`navGroups`, so the single panel (desktop, tablet and mobile) and the sidebar never show them; their routes, pages and texts stay. Currently hidden: Placement and Marketplace ("Mercado", with its "Em breve" badge). To restore one, move it back into its section and group.
+- Community and Bloom Academy are temporarily closed to teachers through the pure `src/lib/restricted-modules.ts` (`RESTRICTED_NAV_IDS`): both menus keep them in place but greyed out with the "Em breve" badge and no link (`isNavItemClosed`), and `RestrictedModuleGuard` in `_app` sends every page under `/community` or `/academy` (direct URL, old links, notifications) to the Overview. super_admin (from `usePlan`, the existing `has_role` read) keeps access for maintenance; while the role loads nothing of the module renders and a failed read never opens it. Routes, pages, data and database rules stay untouched (presentation/navigation only, not an authorization layer). To reopen a module, remove its id from `RESTRICTED_NAV_IDS`.
 
 ## Pedagogical catalog
 - Follow Lesson Plan generation rules in src/lib/AGENTS.md to preserve history.

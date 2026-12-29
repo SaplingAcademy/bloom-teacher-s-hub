@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { createFileRoute, Link, Outlet, Navigate, useNavigate, useLocation } from "@tanstack/react-router";
 import { AppTopNav, APP_CONTAINER } from "@/components/layout/AppTopNav";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,8 @@ import { isImmersivePlayRoute } from "@/lib/games/play-route";
 import { isStudentUser } from "@/lib/student-portal/activation";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
 import { INVITE_PATH, peekPendingInvite } from "@/lib/teacher-invites";
+import { usePlan } from "@/hooks/use-plan";
+import { RESTRICTED_REDIRECT_TO, restrictedModuleForPath, restrictedRouteDecision } from "@/lib/restricted-modules";
 
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
@@ -203,7 +205,9 @@ function AppLayout() {
       {/* The trial is shown only by the header pill (TrialDayPill), never by a second banner. */}
       <main className="min-h-0 flex-1 overflow-y-auto scroll-smooth pb-6 pt-9 lg:pt-10">
         <div className={cn(APP_CONTAINER)}>
-          <Outlet />
+          <RestrictedModuleGuard>
+            <Outlet />
+          </RestrictedModuleGuard>
         </div>
       </main>
       {/* Celebrates a confirmed plan upgrade once per event (database-recorded). */}
@@ -269,4 +273,20 @@ function ResumeAfterAuth() {
     if (target) navigate({ to: target.to, search: target.metodo ? { metodo: target.metodo } : {}, replace: true });
   }, [navigate]);
   return null;
+}
+
+/**
+ * Community and Bloom Academy are temporarily closed ("Em breve"): their pages, by menu, direct URL,
+ * old links or notifications, send regular users to the Overview; super_admin keeps access. While the
+ * role loads nothing of the module renders, and an unreadable role never opens it (fail closed).
+ * Selects only the module id (a string), never the whole location, so the layout does not re-render
+ * on every router update (see the note in AppLayout).
+ */
+function RestrictedModuleGuard({ children }: { children: ReactNode }) {
+  const module = useLocation({ select: (location) => restrictedModuleForPath(location.pathname) });
+  const { isSuperAdmin, isLoading, error } = usePlan();
+  const decision = restrictedRouteDecision({ module, isSuperAdmin, roleLoading: isLoading, roleError: Boolean(error) });
+  if (decision === "wait") return null;
+  if (decision === "redirect") return <Navigate to={RESTRICTED_REDIRECT_TO} replace />;
+  return <>{children}</>;
 }

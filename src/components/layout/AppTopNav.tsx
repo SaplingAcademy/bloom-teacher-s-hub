@@ -11,6 +11,7 @@ import { usePlan } from "@/hooks/use-plan";
 import { useStudentPortalAccess } from "@/hooks/use-student-portal-access";
 import { useLanguage } from "@/hooks/use-language";
 import { ACADEMY_PUBLISHED } from "@/lib/academy-access";
+import { isNavItemClosed } from "@/lib/restricted-modules";
 import { getNavGroups, isNavItemActive, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
@@ -34,19 +35,26 @@ function useNavItemView() {
   const { t } = useLanguage();
   const { isSuperAdmin } = usePlan();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  return (item: NavItem) => ({
-    label: item.id === "academy" ? t("academy.nav") : t(`nav.${item.id}`, item.label),
-    badge:
-      item.id === "academy"
-        ? !ACADEMY_PUBLISHED && !isSuperAdmin
-          ? t("academy.soonBadge")
-          : null
-        : item.badge
-          ? t("nav.soon", item.badge)
-          : null,
-    active: isNavItemActive(item, pathname),
-    disabled: Boolean(item.disabled),
-  });
+  return (item: NavItem) => {
+    // Community and Bloom Academy are temporarily closed to teachers ("Em breve"), like the
+    // Marketplace was: greyed out, no link. super_admin keeps them open (src/lib/restricted-modules.ts).
+    const closed = isNavItemClosed(item.id, isSuperAdmin);
+    const disabled = Boolean(item.disabled) || closed;
+    return {
+      label: item.id === "academy" ? t("academy.nav") : t(`nav.${item.id}`, item.label),
+      badge: closed
+        ? t("nav.soon", "Soon")
+        : item.id === "academy"
+          ? !ACADEMY_PUBLISHED && !isSuperAdmin
+            ? t("academy.soonBadge")
+            : null
+          : item.badge
+            ? t("nav.soon", item.badge)
+            : null,
+      active: !disabled && isNavItemActive(item, pathname),
+      disabled,
+    };
+  };
 }
 
 type ItemView = ReturnType<typeof useNavItemView>;

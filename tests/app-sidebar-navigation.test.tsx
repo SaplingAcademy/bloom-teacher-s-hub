@@ -105,6 +105,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AppSidebar without the Aulas entry", () => {
+  it("shows Community (Feed) and Bloom Academy greyed out with the Em breve badge and no link for teachers", () => {
+    const c = openAccountMenu(renderSidebar({ isMobile: true }));
+    const closed = [...c.querySelectorAll('[aria-disabled="true"]')];
+    expect(closed.map((el) => el.getAttribute("aria-label"))).toEqual(["Bloom Academy", "Feed"]);
+    for (const el of closed) {
+      expect(el.tagName).toBe("SPAN");
+      expect(el.className).toContain("cursor-not-allowed");
+      expect(el.className).toContain("text-sidebar-foreground/40");
+      expect(el.textContent).toContain("Em breve");
+    }
+    expect(c.querySelector('a[href="/community"], a[href="/academy"]')).toBeNull();
+  });
+
   it("drops Aulas from the expanded menu in PT while keeping the rest", () => {
     const c = openAccountMenu(renderSidebar({ isMobile: true }));
     const text = c.textContent ?? "";
@@ -130,9 +143,9 @@ describe("AppSidebar without the Aulas entry", () => {
     const c = openAccountMenu(renderSidebar({ isMobile: true }));
     const hrefs = navLinks(c);
     expect(hrefs).not.toContain("/lessons");
-    expect(hrefs).toEqual([
+    expect(hrefs).toEqual([ // Community and Academy: no link for teachers ("Em breve")
       "/", "/students", "/leads", "/calendar", "/resources", "/jogos", "/finance",
-      "/workspace", "/growth", "/academy", "/community", "/profile", "/settings",
+      "/workspace", "/growth", "/profile", "/settings",
     ]);
   });
 
@@ -145,9 +158,9 @@ describe("AppSidebar without the Aulas entry", () => {
     expect(libraryLabel?.getAttribute("aria-hidden")).toBe("true");
     // Opening the account menu keeps the sidebar expanded, so it is opened only after the
     // collapsed-label check.
-    expect(navLinks(openAccountMenu(c))).toEqual([
+    expect(navLinks(openAccountMenu(c))).toEqual([ // Community and Academy: no link for teachers ("Em breve")
       "/", "/students", "/leads", "/calendar", "/resources", "/jogos", "/finance",
-      "/workspace", "/growth", "/academy", "/community", "/profile", "/settings",
+      "/workspace", "/growth", "/profile", "/settings",
     ]);
   });
 });
