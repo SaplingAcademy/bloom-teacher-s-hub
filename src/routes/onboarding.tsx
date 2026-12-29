@@ -1,4 +1,6 @@
 import { OnboardingWelcome } from "@/components/onboarding/OnboardingWelcome";
+import { CurrencyInput } from "@/components/ui/currency-input";
+import { finalizeGroupedMoneyInput, formatMoneyAmount, isOptionalMoneyInputValid, isValidMoneyAmount, MONTHLY_GOAL_MIN, parseGroupedMoney } from "@/lib/money-input";
 import { needsEmailVerification } from "@/lib/email-otp";
 import { fmt } from "@/lib/i18n";
 import { mergeOnboardingNotificationPreferences } from "@/lib/unusual-hour-reminders";
@@ -36,7 +38,6 @@ import {
   convertOnboardingToWorkingAvailability,
   saveTeacherWorkingAvailability,
 } from "@/lib/availability-engine";
-import { parseMoneyBRL } from "@/lib/growth-engine";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -249,7 +250,8 @@ export function normalizeOnboardingData(raw: any): OnboardingData {
 
   const packages = Array.isArray(raw.packages) ? raw.packages : base.packages;
 
-  const monthlyGoal = raw.monthlyGoal ?? raw.monthly_goal ?? base.monthlyGoal;
+  // Older drafts kept the goal as typed ("8000"): shown in the money format, same value.
+  const monthlyGoal = finalizeGroupedMoneyInput(String(raw.monthlyGoal ?? raw.monthly_goal ?? base.monthlyGoal ?? ""));
   const monthlyExpense = raw.monthlyExpense ?? raw.monthly_expense ?? base.monthlyExpense;
   const knowsHourlyRate = raw.knowsHourlyRate ?? raw.knows_hourly_rate ?? base.knowsHourlyRate;
   const hourlyRate = raw.hourlyRate ?? raw.hourly_rate ?? base.hourlyRate;
@@ -572,6 +574,12 @@ export function OnboardingPage() {
         setPendingPaymentMethod("");
       }
     }
+    // Optional answer: empty skips it; anything typed must be a valid amount (R$ 0,01–9.999.999,99).
+    if (phase === "monthlyGoal" && !isOptionalMoneyInputValid(data.monthlyGoal, MONTHLY_GOAL_MIN)) {
+      setQuestionError("monthlyGoalInvalid");
+      reportValidationError();
+      return;
+    }
     if (phase === "hourlyRate" && data.knowsHourlyRate === false) {
       setShowHourlySkipModal(true);
       return;
@@ -631,6 +639,12 @@ export function OnboardingPage() {
       reportValidationError();
       return;
     }
+    if (!isOptionalMoneyInputValid(data.monthlyGoal, MONTHLY_GOAL_MIN)) {
+      setPhase("monthlyGoal");
+      setQuestionError("monthlyGoalInvalid");
+      reportValidationError();
+      return;
+    }
     setIsSubmitting(true);
     try {
       const userId = user?.id || session?.user?.id;
@@ -641,7 +655,7 @@ export function OnboardingPage() {
       // still has to subscribe may record only this first setup (never other protected writes).
       // Empty or invalid goal input means "goal not defined yet"; nothing is invented.
       if (!initialSetupSavedRef.current) {
-        const goalValue = parseMoneyBRL(data.monthlyGoal);
+        const goalValue = parseGroupedMoney(data.monthlyGoal);
         const setupRes = await saveOnboardingInitialSetup(userId, {
           packages: (data.packages || []).map((pkg) => ({
             name: pkg.name,
@@ -657,7 +671,7 @@ export function OnboardingPage() {
             billing_duration_type: pkg.billingModel === "monthly" ? pkg.billingDurationType : null,
             contract_duration_months: pkg.billingModel === "monthly" && pkg.billingDurationType === "fixed" ? pkg.contractMonths : null,
           })),
-          monthlyGoal: goalValue !== null && goalValue > 0 ? goalValue : null,
+          monthlyGoal: isValidMoneyAmount(goalValue, MONTHLY_GOAL_MIN) ? goalValue : null,
           timeOff: (data.timeOff || [])
             .filter((p) => p.startDate && p.endDate && p.endDate >= p.startDate)
             .map((p) => ({ start_date: p.startDate, end_date: p.endDate, title: p.title?.trim() || undefined })),
@@ -973,7 +987,7 @@ export function OnboardingPage() {
 
               {question && step === 4 && <Step4PlansPackages question={question} data={data} updateData={updateData} isPt={isPt} />}
 
-              {question && step === 5 && <Step5Finances question={question} data={data} updateData={updateData} isPt={isPt} />}
+              {question && step === 5 && <Step5Finances question={question} data={data} updateData={updateData} isPt={isPt} questionError={questionError} />}
 
               {question && step === 6 && (
                 <Step6Payments
@@ -2190,11 +2204,13 @@ function Step5Finances({
   data,
   updateData,
   isPt,
+  questionError,
 }: {
   question: OnboardingQuestionId;
   data: OnboardingData;
   updateData: <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => void;
   isPt: boolean;
+  questionError: string | null;
 }) {
   const { t } = useLanguage();
   return (
@@ -2215,14 +2231,24 @@ function Step5Finances({
         <span className="absolute left-4 top-1/2 -translate-y-1/2 font-extrabold text-stone-400 text-lg">
           R$
         </span>
-        <input
-          type="text"
+        {/* Shared Bloom money field, pt-BR mask: 10000 → 10.000 (10.000,00 on blur), max R$ 9.999.999,99.
+            The extra classes only neutralize the base Input defaults, so the layout stays the same. */}
+        <CurrencyInput
+          grouped
+          id="onboarding-monthly-goal"
           value={data.monthlyGoal}
-          onChange={(e) => updateData("monthlyGoal", e.target.value)}
+          onChange={(value) => updateData("monthlyGoal", value)}
           placeholder="12.000"
-          className="w-full h-14 pl-12 pr-4 rounded-2xl border border-stone-300 bg-white text-stone-900 font-extrabold text-xl focus:outline-none focus:ring-2 focus:ring-emerald-700 shadow-sm"
+          aria-invalid={questionError === "monthlyGoalInvalid"}
+          aria-describedby={questionError === "monthlyGoalInvalid" ? "onboarding-monthly-goal-error" : undefined}
+          className={`w-full h-14 pl-12 pr-4 py-0 rounded-2xl border bg-white text-stone-900 font-extrabold text-xl md:text-xl focus:outline-none focus:ring-2 focus-visible:ring-2 shadow-sm placeholder:text-stone-900/50 ${questionError === "monthlyGoalInvalid" ? "border-destructive ring-2 ring-destructive focus:ring-destructive focus-visible:ring-destructive" : "border-stone-300 focus:ring-emerald-700 focus-visible:ring-emerald-700"}`}
         />
       </div>
+      {questionError === "monthlyGoalInvalid" && (
+        <p id="onboarding-monthly-goal-error" role="alert" className="text-sm font-medium text-destructive">
+          {t("onboardingUi.monthlyGoalInvalid")}
+        </p>
+      )}
       </>
       )}
 
@@ -2510,7 +2536,8 @@ function StepFinalSummary({ data, isPt }: { data: OnboardingData; isPt: boolean 
   const packagesCount = data.packages ? data.packages.length : 0;
   const formattedPackages = fmt(t("onboardingUi.packageS"), packagesCount);
 
-  const formattedGoal = `R$ ${data.monthlyGoal || "0"}`;
+  const goalAmount = parseGroupedMoney(data.monthlyGoal);
+  const formattedGoal = `R$ ${isValidMoneyAmount(goalAmount) ? formatMoneyAmount(goalAmount) : data.monthlyGoal || "0"}`;
 
   const formattedTools = (data.managementTools || [])
     .map((toolId) => {
