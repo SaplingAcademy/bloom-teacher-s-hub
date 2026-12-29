@@ -14,13 +14,19 @@ const m = vi.hoisted(() => ({
   del: vi.fn(),
   signIn: vi.fn(),
   updateUser: vi.fn(),
+  setLocalUser: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<object>()),
   useNavigate: () => m.navigate,
 }));
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: m.user, session: m.session, signOut: m.signOut }),
+  useAuth: () => ({
+    user: m.user,
+    session: m.session,
+    signOut: m.signOut,
+    setLocalUser: m.setLocalUser,
+  }),
 }));
 vi.mock("@/hooks/use-language", async () => {
   const { t } = await import("../src/lib/i18n");
@@ -104,6 +110,7 @@ beforeEach(() => {
   m.signIn.mockReset().mockResolvedValue({ error: null });
   m.updateUser.mockReset().mockResolvedValue({ error: null });
   m.signOut.mockReset();
+  m.setLocalUser.mockReset();
   m.navigate.mockReset();
   m.session = null;
 });
@@ -126,7 +133,10 @@ describe("Segurança → Alterar senha", () => {
     expect(m.signIn).not.toHaveBeenCalled();
     type("#confirm-new-password", "Nova@1234");
     await click(button("Atualizar senha"));
-    expect(m.updateUser).toHaveBeenCalledWith({ password: "Nova@1234" });
+    expect(m.updateUser).toHaveBeenCalledWith({
+      password: "Nova@1234",
+      current_password: "Velha@123",
+    });
     expect(document.querySelector('[role="status"]')?.textContent).toContain("Senha atualizada");
   });
 
@@ -146,11 +156,42 @@ describe("Segurança → Alterar senha", () => {
     expect(m.updateUser).not.toHaveBeenCalled();
   });
 
-  it("Google-only account: explains Google manages access, no password form", async () => {
+  it("Google-only account: keeps the Google notice and can set a first password", async () => {
     m.user = googleUser;
+    const withPassword = {
+      ...googleUser,
+      identities: [{ provider: "google" }, { provider: "email" }],
+    };
+    m.updateUser.mockResolvedValue({ data: { user: withPassword }, error: null });
     await render(createElement(AccountSecurityCard));
     expect(document.querySelector('[data-testid="google-managed"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="set-password-form"]')).not.toBeNull();
     expect(document.querySelector("#current-password")).toBeNull();
+
+    type("#new-password", "Nova@1234");
+    type("#confirm-new-password", "Nova@0000");
+    await click(button("Definir senha"));
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("não é igual");
+    expect(m.updateUser).not.toHaveBeenCalled();
+
+    type("#confirm-new-password", "Nova@1234");
+    await click(button("Definir senha"));
+    expect(m.signIn).not.toHaveBeenCalled();
+    expect(m.updateUser).toHaveBeenCalledWith({ password: "Nova@1234" });
+    expect(document.querySelector('[role="status"]')?.textContent).toContain("Senha definida");
+    // the account now has the e-mail identity Supabase added: the card switches to "Alterar senha"
+    expect(m.setLocalUser).toHaveBeenCalledWith(withPassword);
+  });
+
+  it("Google account that already has a password is sent to 'Esqueci minha senha'", async () => {
+    m.user = googleUser;
+    m.updateUser.mockResolvedValue({ data: null, error: { code: "current_password_required" } });
+    await render(createElement(AccountSecurityCard));
+    type("#new-password", "Nova@1234");
+    type("#confirm-new-password", "Nova@1234");
+    await click(button("Definir senha"));
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Esqueci minha senha");
+    expect(m.setLocalUser).not.toHaveBeenCalled();
   });
 });
 
