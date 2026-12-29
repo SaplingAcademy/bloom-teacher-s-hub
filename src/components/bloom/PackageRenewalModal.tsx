@@ -28,6 +28,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { paymentMethodChoices } from "@/lib/teacher-payment-methods";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -69,6 +70,8 @@ interface PackageRenewalModalProps {
   isOpen: boolean;
   onClose: () => void;
   teacherId: string;
+  /** Teacher's custom payment methods (settings), offered after the built-ins and Permuta. */
+  extraMethods?: string[];
   studentId: string;
   studentName: string;
   currentSummary?: StudentFinancialSummary | null;
@@ -87,10 +90,14 @@ function formatAgreementDate(value?: string | null): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
 }
 
+/** Values this form has always stored; Permuta and the teacher's custom methods follow. */
+const RENEWAL_PAYMENT_METHODS = ["Pix", "Cartão de Crédito", "Boleto", "Transferência Bancária", "Dinheiro"];
+
 export function PackageRenewalModal({
   isOpen,
   onClose,
   teacherId,
+  extraMethods = [],
   studentId,
   studentName,
   currentSummary,
@@ -695,11 +702,9 @@ export function PackageRenewalModal({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Pix">{formatOnboardingPaymentMethod("Pix", lang)}</SelectItem>
-                      <SelectItem value="Cartão de Crédito">{formatOnboardingPaymentMethod("Cartão de Crédito", lang)}</SelectItem>
-                      <SelectItem value="Boleto">{formatOnboardingPaymentMethod("Boleto", lang)}</SelectItem>
-                      <SelectItem value="Transferência Bancária">{formatOnboardingPaymentMethod("Transferência Bancária", lang)}</SelectItem>
-                      <SelectItem value="Dinheiro">{formatOnboardingPaymentMethod("Dinheiro", lang)}</SelectItem>
+                      {paymentMethodChoices(RENEWAL_PAYMENT_METHODS, extraMethods, [paymentMethod]).map((m) => (
+                        <SelectItem key={m} value={m}>{formatOnboardingPaymentMethod(m, lang)}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

@@ -44,6 +44,10 @@ import { ListRowsSkeleton } from "@/components/bloom/skeletons";
 import { StatCard } from "@/components/bloom/StatCard";
 import { PackageRenewalModal } from "@/components/bloom/PackageRenewalModal";
 import { PackageFormModal, PackageFormData } from "@/components/bloom/PackageFormModal";
+import { PaymentMethodChips } from "@/components/bloom/PaymentMethodChips";
+import { useTeacherPaymentMethods } from "@/hooks/use-teacher-payment-methods";
+import { decodePackageMethods, encodePackageMethods } from "@/lib/teacher-payment-methods";
+import { isLessonsNotNullViolation } from "@/lib/onboarding-initial-setup";
 import { StudentFinancialDrawer } from "@/components/bloom/StudentFinancialDrawer";
 import { PaymentConfirmationDialog } from "@/components/bloom/PaymentConfirmationDialog";
 import { MonthlyCashFlowChart } from "@/components/bloom/MonthlyCashFlowChart";
@@ -183,8 +187,8 @@ interface Package {
   price: number;
   frequency: "total" | "Monthly" | "Weekly" | "One-time" | string;
   duration: number; // lesson duration in minutes
-  lessons: number; // lessons per billing cycle
-  method: string; // e.g. "Pix", "Bank Transfer", "Card"
+  lessons: number | null; // predetermined lessons, null when not informed
+  method: string; // one or more methods joined by " | " (teacher-payment-methods.ts)
   defaultInstallmentCount?: number;
   billingModel?: "monthly" | "installment_total" | "one_time";
   billingDurationType?: "fixed" | "continuous" | null;
@@ -468,7 +472,8 @@ function FinancePage() {
   const [pkgInstallmentCount, setPkgInstallmentCount] = useState<number>(0);
   const [pkgBillingDurationType, setPkgBillingDurationType] = useState<"fixed" | "continuous" | "">("");
   const [pkgContractMonths, setPkgContractMonths] = useState<number>(0);
-  const [pkgMethod, setPkgMethod] = useState("Pix");
+  const [pkgMethods, setPkgMethods] = useState<string[]>(["Pix"]);
+  const { customMethods } = useTeacherPaymentMethods(user?.id);
   const [editingPkg, setEditingPkg] = useState<Package | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
@@ -512,26 +517,32 @@ function FinancePage() {
 
     try {
       const billingModel = normalizeBillingModel(pkgFreq);
-      if (!numericPrice || !pkgDur || !pkgLessons) return;
+      if (!numericPrice || !pkgDur) return;
+      const pkgMethod = encodePackageMethods(pkgMethods);
+      if (!pkgMethod) return;
       if (billingModel === "installment_total" && !pkgInstallmentCount) return;
       if (billingModel === "monthly" && (!pkgBillingDurationType || (pkgBillingDurationType === "fixed" && !pkgContractMonths))) return;
-      const { data, error } = await supabase
-        .from("packages")
-        .insert({
+      const newRow = {
           teacher_id: user.id,
           name: pkgName.trim(),
           price: numericPrice,
           frequency: pkgFreq,
           lesson_duration_minutes: Number(pkgDur),
-          lessons: Number(pkgLessons),
+          // Optional: an empty count is saved as null, never 0 or a default.
+          lessons: pkgLessons > 0 ? Number(pkgLessons) : null,
           method: pkgMethod,
           default_installment_count: billingModel === "installment_total" ? pkgInstallmentCount : null,
           billing_model: billingModel,
           billing_duration_type: billingModel === "monthly" ? pkgBillingDurationType : null,
           contract_duration_months: billingModel === "monthly" && pkgBillingDurationType === "fixed" ? pkgContractMonths : null,
-        })
-        .select()
-        .single();
+      };
+      const insert = (row: Partial<typeof newRow>) => supabase.from("packages").insert(row).select().single();
+      let { data, error } = await insert(newRow);
+      // Database without 20261229120000 (lessons NOT NULL): retry without the empty count.
+      if (error && newRow.lessons == null && isLessonsNotNullViolation(error)) {
+        const { lessons: _omit, ...rest } = newRow;
+        ({ data, error } = await insert(rest));
+      }
 
       if (error) {
         toast.error(getFriendlyErrorMessage(error, tr("auditUi.couldNotCreatePackage")));
@@ -545,7 +556,7 @@ function FinancePage() {
           price: Number(data.price) || 0,
           frequency: data.frequency || "Monthly",
           duration: Number(data.lesson_duration_minutes ?? data.duration) || 0,
-          lessons: Number(data.lessons) || 4,
+          lessons: Number(data.lessons) > 0 ? Number(data.lessons) : null,
           method: data.method || "Pix",
           defaultInstallmentCount: data.billing_model === "installment_total" ? Number(data.default_installment_count) || undefined : undefined,
           billingModel: data.billing_model || billingModel,
@@ -571,9 +582,7 @@ function FinancePage() {
   const handleSaveEditPackage = async (formData: PackageFormData) => {
     if (!user || !formData.id) return;
     try {
-      const { data, error } = await supabase
-        .from("packages")
-        .update({
+      const changes = {
           name: formData.name,
           price: formData.price,
           frequency: formData.frequency,
@@ -585,11 +594,15 @@ function FinancePage() {
           billing_duration_type: formData.billingModel === "monthly" ? formData.billingDurationType : null,
           contract_duration_months: formData.billingModel === "monthly" && formData.billingDurationType === "fixed" ? formData.contractMonths : null,
           updated_at: new Date().toISOString(),
-        })
-        .eq("id", formData.id)
-        .eq("teacher_id", user.id)
-        .select()
-        .single();
+      };
+      const save = (row: Partial<typeof changes>) =>
+        supabase.from("packages").update(row).eq("id", formData.id!).eq("teacher_id", user.id).select().single();
+      let { data, error } = await save(changes);
+      // Database without 20261229120000 (lessons NOT NULL): keep the saved count instead of inventing one.
+      if (error && formData.lessons == null && isLessonsNotNullViolation(error)) {
+        const { lessons: _keep, ...rest } = changes;
+        ({ data, error } = await save(rest));
+      }
 
       if (error) {
         toast.error(getFriendlyErrorMessage(error, tr("auditUi.couldNotUpdatePackage")));
@@ -1217,30 +1230,16 @@ function FinancePage() {
                     id="pkg-lessons"
                     value={pkgLessons}
                     onChange={setPkgLessons}
-                    required
                     className="h-10 rounded-xl bg-white text-gray-900 border-emerald-800 focus-visible:ring-white focus-visible:ring-offset-emerald-900"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <Label htmlFor="pkg-method" className="text-xs font-semibold text-emerald-100/90">
-                  {t.paymentMethod}
+                <Label className="text-xs font-semibold text-emerald-100/90">
+                  {tr("packageForm.paymentMethods")}
                 </Label>
-                <Select value={pkgMethod} onValueChange={setPkgMethod}>
-                  <SelectTrigger
-                    id="pkg-method"
-                    className="h-10 rounded-xl bg-white text-gray-900 border-emerald-800 focus:ring-white focus:ring-offset-emerald-900"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Pix">Pix</SelectItem>
-                    <SelectItem value="Bank Transfer">{formatOnboardingPaymentMethod("Bank Transfer", lang)}</SelectItem>
-                    <SelectItem value="Credit Card">{formatOnboardingPaymentMethod("Credit Card", lang)}</SelectItem>
-                    <SelectItem value="Cash">{formatOnboardingPaymentMethod("Cash", lang)}</SelectItem>
-                  </SelectContent>
-                </Select>
+                <PaymentMethodChips value={pkgMethods} onChange={setPkgMethods} extraMethods={customMethods} tone="dark" />
               </div>
 
               <button
@@ -1297,13 +1296,13 @@ function FinancePage() {
 
                   <div className="mt-4 border-t border-border/40 pt-2 text-[0.625rem] text-muted-foreground font-semibold flex items-center justify-between">
                     <span>
-                      {pkg.lessons} {t.lessonsCount}
+                      {pkg.lessons != null ? `${pkg.lessons} ${t.lessonsCount}` : ""}
                     </span>
                     <span>
                        {pkg.duration} min
                     </span>
                     <Badge variant="outline" className="text-[0.5rem] py-0 px-1 font-bold">
-                      {formatOnboardingPaymentMethod(pkg.method, lang)}
+                      {decodePackageMethods(pkg.method).map((m) => formatOnboardingPaymentMethod(m, lang)).join(", ")}
                     </Badge>
                   </div>
                 </div>
@@ -1586,6 +1585,7 @@ function FinancePage() {
           isOpen={isRenewalModalOpen}
           onClose={() => setIsRenewalModalOpen(false)}
           teacherId={user.id}
+          extraMethods={customMethods}
           studentId={renewalStudentId}
           studentName={renewalStudentName}
           onRenewalCompleted={async () => {
@@ -1619,6 +1619,7 @@ function FinancePage() {
           invoice={paymentDialog?.invoice || null}
           mode={paymentDialog?.mode || "pay"}
           teacherId={user.id}
+          extraMethods={customMethods}
           lang={lang}
           labels={{
             titlePay: t.payDialogTitle,
@@ -1649,6 +1650,7 @@ function FinancePage() {
         }}
         onSave={handleSaveEditPackage}
         initialData={editingPkg}
+        extraMethods={customMethods}
       />
     </div>
   );

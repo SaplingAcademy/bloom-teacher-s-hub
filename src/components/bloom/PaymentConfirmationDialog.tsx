@@ -26,8 +26,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { paymentMethodChoices } from "@/lib/teacher-payment-methods";
 
-/** Canonical payment methods already used by packages and expenses — no parallel model. */
+/** Canonical payment methods already used by packages and expenses; Permuta and the teacher's
+ *  custom methods (teacher-payment-methods.ts) are offered after them. */
 const PAYMENT_METHODS = ["Pix", "Bank Transfer", "Cash"] as const;
 
 /** Derives the editable date (YYYY-MM-DD) from a stored paid_at timestamp; falls back to today. */
@@ -67,7 +69,10 @@ export function PaymentConfirmationDialog({
   onClose,
   onConfirmed,
   secondaryAction,
+  extraMethods = [],
 }: {
+  /** Teacher's custom payment methods (settings), offered after the built-ins and Permuta. */
+  extraMethods?: string[];
   /** Optional discreet link shown on the footer's left (e.g. Today's "Ver pagamento"). */
   secondaryAction?: React.ReactNode;
   invoice: RealInvoice | null;
@@ -158,7 +163,7 @@ export function PaymentConfirmationDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="rounded-lg border border-border bg-popover text-popover-foreground">
-                {PAYMENT_METHODS.map((m) => (
+                {paymentMethodChoices(PAYMENT_METHODS, extraMethods, [invoice.paymentMethod || "Pix"]).map((m) => (
                   <SelectItem key={m} value={m} className="text-xs font-semibold cursor-pointer">
                     {formatOnboardingPaymentMethod(m, lang === "pt" ? "pt" : "en")}
                   </SelectItem>

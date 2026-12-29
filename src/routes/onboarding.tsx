@@ -23,6 +23,7 @@ import {
   previousPhase,
   questionMeta,
   questionPosition,
+  questionProgress,
   resumePhase,
 } from "@/lib/onboarding-questions";
 import { useAuth } from "@/hooks/use-auth";
@@ -58,6 +59,7 @@ import {
   ChevronRight,
   Pencil,
   Loader2,
+  X,
 } from "lucide-react";
 
 import {
@@ -70,6 +72,20 @@ import {
 import { saveTeacherRestBlocks } from "@/lib/availability-engine";
 import { saveOnboardingInitialSetup } from "@/lib/onboarding-initial-setup";
 import { PackageFormModal, PackageFormData } from "@/components/bloom/PackageFormModal";
+import { InfoTooltip } from "@/components/bloom/InfoTooltip";
+import {
+  ONBOARDING_PAYMENT_METHODS,
+  OTHER_PAYMENT_METHOD,
+  builtinPaymentMethodKey,
+  customPaymentMethods,
+  dedupePaymentMethods,
+  decodePackageMethods,
+  finalOnboardingPaymentMethods,
+  normalizeCustomPaymentMethod,
+  CUSTOM_PAYMENT_METHODS_LIMIT,
+  CUSTOM_PAYMENT_METHOD_MAX,
+} from "@/lib/teacher-payment-methods";
+import { finalOnboardingLanguages, normalizeLanguageTag, CUSTOM_LANGUAGE_MAX, OTHER_LANGUAGE } from "@/lib/teacher-languages";
 import { formatReaisToBRL } from "@/lib/finance-engine";
 import {
   formatOnboardingLanguage,
@@ -91,6 +107,13 @@ export const Route = createFileRoute("/onboarding")({
       { property: "og:description", content: "Set up your Bloom teaching workspace, availability and packages." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [
+      // Question titles use the landing's title typeface (Bricolage Grotesque, as on /conheca and /auth)
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap",
+      },
     ],
   }),
   component: OnboardingPage,
@@ -144,15 +167,7 @@ const LESSON_TYPE_OPTIONS = [
   "Group",
 ];
 
-const PAYMENT_METHOD_OPTIONS = [
-  "PIX",
-  "Bank transfer",
-  "Credit card",
-  "Debit card",
-  "Cash",
-  "Invoice (Boleto)",
-  "Other",
-];
+const PAYMENT_METHOD_OPTIONS = ONBOARDING_PAYMENT_METHODS;
 
 const INITIAL_DATA: OnboardingData = {
   languages: ["English"],
@@ -237,11 +252,21 @@ export function normalizeOnboardingData(raw: any): OnboardingData {
   const knowsHourlyRate = raw.knowsHourlyRate ?? raw.knows_hourly_rate ?? base.knowsHourlyRate;
   const hourlyRate = raw.hourlyRate ?? raw.hourly_rate ?? base.hourlyRate;
 
-  const paymentMethods = Array.isArray(raw.paymentMethods)
+  const storedPaymentMethods: unknown[] = Array.isArray(raw.paymentMethods)
     ? raw.paymentMethods
     : Array.isArray(raw.payment_methods)
       ? raw.payment_methods
       : base.paymentMethods;
+  // Completed answers store custom methods as labels: they come back under "Outro".
+  const storedCustomMethods = customPaymentMethods(storedPaymentMethods);
+  const otherPaymentMethods = dedupePaymentMethods([
+    ...(Array.isArray(raw.otherPaymentMethods) ? raw.otherPaymentMethods : []),
+    ...storedCustomMethods,
+  ]);
+  const paymentMethods = storedPaymentMethods.filter(
+    (m): m is string => typeof m === "string" && builtinPaymentMethodKey(m) !== null,
+  );
+  if (otherPaymentMethods.length > 0 && !paymentMethods.includes(OTHER_PAYMENT_METHOD)) paymentMethods.push(OTHER_PAYMENT_METHOD);
 
   const contractsPreference =
     raw.contractsPreference ?? raw.contracts_preference ?? base.contractsPreference;
@@ -263,6 +288,7 @@ export function normalizeOnboardingData(raw: any): OnboardingData {
     knowsHourlyRate,
     hourlyRate,
     paymentMethods,
+    otherPaymentMethods,
     contractsPreference,
     managementTools: tools,
     managementTool: tools[0] || "none",
@@ -301,6 +327,10 @@ export function OnboardingPage() {
   const [showSkipWarningModal, setShowSkipWarningModal] = useState(false);
   const [showSkipNameModal, setShowSkipNameModal] = useState(false);
   const [nameError, setNameError] = useState(false);
+  /** Blocking error of the current question (i18n key under onboardingUi), cleared on any answer change. */
+  const [questionError, setQuestionError] = useState<string | null>(null);
+  /** Custom payment method typed but not added yet; added on "Adicionar", Enter or Continue. */
+  const [pendingPaymentMethod, setPendingPaymentMethod] = useState("");
   const [savingSkipName, setSavingSkipName] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccessView, setIsSuccessView] = useState(false);
@@ -497,12 +527,14 @@ export function OnboardingPage() {
 
   const updateData = <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => {
     isDirtyRef.current = true;
+    setQuestionError(null);
     setData((prev) => ({ ...prev, [key]: value }));
   };
 
   // Every move to another screen is saved (local draft + onboarding.answers), so a reload or a
   // later visit resumes on the same question with every answer kept.
   const goTo = (target: OnboardingPhase) => {
+    setQuestionError(null);
     setPhase(target);
     savePartialProgress("in_progress", target);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -513,6 +545,30 @@ export function OnboardingPage() {
       setNameError(true);
       reportValidationError();
       return;
+    }
+    if (phase === "languages" && data.languages.includes(OTHER_LANGUAGE) && !normalizeLanguageTag(data.otherLanguage)) {
+      setQuestionError("otherLanguageRequired");
+      reportValidationError();
+      return;
+    }
+    // Required, with no answer preselected: the choice is page-local, so it is asked on each visit.
+    if (phase === "sameHours" && !availabilityChosen) {
+      setQuestionError("sameHoursRequired");
+      reportValidationError();
+      return;
+    }
+    if (phase === "paymentMethods" && data.paymentMethods.includes(OTHER_PAYMENT_METHOD)) {
+      const pending = normalizeCustomPaymentMethod(pendingPaymentMethod);
+      const customs = dedupePaymentMethods([...(data.otherPaymentMethods ?? []), ...(pending ? [pending] : [])]);
+      if (customs.length === 0) {
+        setQuestionError("otherPaymentRequired");
+        reportValidationError();
+        return;
+      }
+      if (pending) {
+        updateData("otherPaymentMethods", customs.slice(0, CUSTOM_PAYMENT_METHODS_LIMIT));
+        setPendingPaymentMethod("");
+      }
     }
     if (phase === "hourlyRate" && data.knowsHourlyRate === false) {
       setShowHourlySkipModal(true);
@@ -588,8 +644,11 @@ export function OnboardingPage() {
           packages: (data.packages || []).map((pkg) => ({
             name: pkg.name,
             price: Number(pkg.price || 0), // STORED DIRECTLY IN REAIS (NOT CENTS)
-            lessons: pkg.lessons,
+            // Empty stays empty (null), never 0 or the column default.
+            lessons: pkg.lessons != null && pkg.lessons > 0 ? pkg.lessons : null,
             lesson_duration_minutes: pkg.duration,
+            // One or more methods (" | "); databases without 20261229120000 still store 'Pix'.
+            method: pkg.method || "Pix",
             frequency: pkg.frequency,
             default_installment_count: pkg.billingModel === "installment_total" ? pkg.defaultInstallmentCount : null,
             billing_model: pkg.billingModel,
@@ -609,10 +668,10 @@ export function OnboardingPage() {
       }
 
       // 1. Update profiles table
-      const finalLanguages =
-        data.languages.includes("Other") && data.otherLanguage
-          ? [...data.languages.filter((l) => l !== "Other"), data.otherLanguage]
-          : data.languages;
+      // The typed language becomes a regular language tag (canonical id when Bloom lists it, never twice).
+      const finalLanguages = finalOnboardingLanguages(data.languages, data.otherLanguage);
+      // Built-ins as keys, custom methods as typed labels (only while "Outro" is selected), once each.
+      const finalPaymentMethods = finalOnboardingPaymentMethods(data.paymentMethods, data.otherPaymentMethods ?? []);
 
       const preferredFullName = toProfileFullName(data.preferredName);
       const { error: profileError } = await supabase
@@ -651,7 +710,7 @@ export function OnboardingPage() {
             monthly_expense: data.monthlyExpense,
             knows_hourly_rate: data.knowsHourlyRate,
             hourly_rate: data.hourlyRate,
-            payment_methods: data.paymentMethods,
+            payment_methods: finalPaymentMethods,
             contracts_preference: data.contractsPreference,
             status: "completed",
             completed_at: new Date().toISOString(),
@@ -684,7 +743,7 @@ export function OnboardingPage() {
             ? {}
             : {
                 notification_preferences: mergeOnboardingNotificationPreferences(storedSettings?.notification_preferences, {
-                  payment_methods: data.paymentMethods,
+                  payment_methods: finalPaymentMethods,
                   contracts: data.contractsPreference,
                 }),
               }),
@@ -804,11 +863,6 @@ export function OnboardingPage() {
                   {t("onboardingUi.welcome")}
                 </span>
               )}
-              {position && (
-                <span className="text-xs sm:text-sm font-semibold text-stone-500 font-outfit tabular-nums" data-testid="onboarding-question-count">
-                  {fmt(t("onboardingUi.questionOf"), position.index, position.total)}
-                </span>
-              )}
               {isSummaryStep && (
                 <span className="text-xs sm:text-sm font-semibold text-emerald-800 font-outfit bg-emerald-100/70 px-2.5 py-0.5 rounded-full">
                   {t("onboardingUi.bloomSummary")}
@@ -828,6 +882,23 @@ export function OnboardingPage() {
             )}
           </div>
 
+          {/* Thin progress bar of the real position (question N of M); the count stays for screen readers. */}
+          {position && (
+            <div
+              role="progressbar"
+              aria-label={fmt(t("onboardingUi.questionOf"), position.index, position.total)}
+              aria-valuemin={0}
+              aria-valuemax={position.total}
+              aria-valuenow={position.index}
+              data-testid="onboarding-progress"
+              className="absolute inset-x-0 top-0 h-[3px] bg-[#163020]/10"
+            >
+              <div
+                className="h-full rounded-r-full bg-[#163020]/70 transition-[width] duration-500 ease-out"
+                style={{ width: `${Math.round(questionProgress(phase, data) * 1000) / 10}%` }}
+              />
+            </div>
+          )}
         </header>
       )}
 
@@ -861,6 +932,7 @@ export function OnboardingPage() {
               {question && step === 1 && (
                 <Step1AboutYou
                   question={question}
+                  questionError={questionError}
                   nameError={nameError}
                   setNameError={setNameError}
                   data={data}
@@ -874,6 +946,7 @@ export function OnboardingPage() {
               {question && step === 3 && (
                 <Step3YourSchedule
                   question={question}
+                  questionError={questionError}
                   availabilityChosen={availabilityChosen}
                   setAvailabilityChosen={setAvailabilityChosen}
                   data={data}
@@ -886,7 +959,16 @@ export function OnboardingPage() {
 
               {question && step === 5 && <Step5Finances question={question} data={data} updateData={updateData} isPt={isPt} />}
 
-              {question && step === 6 && <Step6Payments data={data} updateData={updateData} isPt={isPt} />}
+              {question && step === 6 && (
+                <Step6Payments
+                  data={data}
+                  updateData={updateData}
+                  isPt={isPt}
+                  questionError={questionError}
+                  pendingCustom={pendingPaymentMethod}
+                  setPendingCustom={setPendingPaymentMethod}
+                />
+              )}
 
               {question && step === 7 && <Step7Contracts data={data} updateData={updateData} isPt={isPt} />}
 
@@ -1072,17 +1154,48 @@ export function OnboardingPage() {
 
 /* Questionnaire visual hierarchy (steps 1–7): one style per role, applied consistently. */
 const STEP_EYEBROW = "text-xs font-bold text-emerald-800 tracking-wider uppercase font-outfit";
-const Q_TITLE = "text-2xl sm:text-[1.75rem] font-extrabold font-outfit text-stone-900 tracking-tight leading-tight";
-const Q_HELP = "text-sm text-stone-500 leading-relaxed";
+const Q_TITLE = "text-2xl sm:text-[1.75rem] font-extrabold font-landing-display text-stone-900 tracking-[-0.03em] leading-tight";
 const FIELD_LABEL = "block text-sm font-semibold text-stone-700";
 const Q_GROUP = "space-y-5";
 const ANSWER_BUTTON = "flex min-h-12 items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-sm sm:text-base font-semibold";
+
+/** Question title with an optional discreet info tooltip beside it (tap on touch, hover/focus on desktop). */
+function QuestionTitle({
+  text,
+  tip,
+  id,
+  as: Tag = "h2",
+  className = Q_TITLE,
+}: {
+  text: string;
+  tip?: string;
+  id?: string;
+  as?: "h2" | "h3";
+  className?: string;
+}) {
+  const { t } = useLanguage();
+  return (
+    <div className="flex items-start gap-1.5">
+      <Tag id={id} className={className}>
+        {text}
+      </Tag>
+      {tip && (
+        <InfoTooltip
+          label={fmt(t("onboardingUi.questionInfo"), text)}
+          text={tip}
+          className="mt-1 sm:mt-1.5 text-stone-500"
+        />
+      )}
+    </div>
+  );
+}
 
 /* =========================================================================
    STEP 1 — ABOUT YOU
    ========================================================================= */
 function Step1AboutYou({
   question,
+  questionError,
   data,
   updateData,
   isPt,
@@ -1090,6 +1203,7 @@ function Step1AboutYou({
   setNameError,
 }: {
   question: OnboardingQuestionId;
+  questionError: string | null;
   data: OnboardingData;
   updateData: <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => void;
   isPt: boolean;
@@ -1143,14 +1257,7 @@ function Step1AboutYou({
 
       {question === "languages" && (
       <>
-      <div className="space-y-2">
-        <h2 className={Q_TITLE}>
-          {t("onboardingUi.whatLanguageSDoYou")}
-        </h2>
-        <p className={Q_HELP}>
-          {t("onboardingUi.selectAllLanguagesYouTeach")}
-        </p>
-      </div>
+      <QuestionTitle text={t("onboardingUi.whatLanguageSDoYou")} tip={t("onboardingUi.selectAllLanguagesYouTeach")} />
 
       {/* Languages Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -1180,19 +1287,28 @@ function Step1AboutYou({
         })}
       </div>
 
-      {/* If "Other" is checked */}
-      {data.languages.includes("Other") && (
-        <div className="pt-1">
-          <label className={`${FIELD_LABEL} mb-1.5`}>
+      {/* If "Other" is checked: the typed language is saved as a language tag (see teacher-languages.ts) */}
+      {data.languages.includes(OTHER_LANGUAGE) && (
+        <div data-onboarding-error-region className="pt-1 animate-in fade-in slide-in-from-top-2 duration-200">
+          <label htmlFor="onboarding-other-language" className={`${FIELD_LABEL} mb-1.5`}>
             {t("onboardingUi.specifyOtherLanguage")}
           </label>
           <input
+            id="onboarding-other-language"
             type="text"
+            maxLength={CUSTOM_LANGUAGE_MAX}
             value={data.otherLanguage || ""}
             onChange={(e) => updateData("otherLanguage", e.target.value)}
             placeholder={t("onboardingUi.eGMandarinRussian")}
-            className="w-full h-11 px-4 rounded-xl border border-stone-300 bg-white text-stone-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 text-sm"
+            aria-invalid={questionError === "otherLanguageRequired"}
+            aria-describedby={questionError === "otherLanguageRequired" ? "onboarding-other-language-error" : undefined}
+            className={`w-full h-11 px-4 rounded-xl border bg-white text-stone-800 focus:outline-none focus:ring-2 text-sm ${questionError === "otherLanguageRequired" ? "border-destructive ring-2 ring-destructive focus:ring-destructive" : "border-stone-300 focus:ring-emerald-700"}`}
           />
+          {questionError === "otherLanguageRequired" && (
+            <p id="onboarding-other-language-error" role="alert" className="mt-1.5 text-sm text-destructive">
+              {t("onboardingUi.otherLanguageRequired")}
+            </p>
+          )}
         </div>
       )}
       </>
@@ -1201,14 +1317,9 @@ function Step1AboutYou({
       {/* Management Tools Multi-Selection */}
       {question === "management" && (
       <div className={Q_GROUP}>
-        <div className="space-y-1">
-          <h3 className={Q_TITLE}>
-            {t("onboarding.managementToolTitle")}
-          </h3>
-          <p className={Q_HELP}>
-            {t("onboarding.managementToolSubtitle")}
-          </p>
-        </div>
+        <h3 className={Q_TITLE}>
+          {t("onboarding.managementToolTitle")}
+        </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {MANAGEMENT_OPTIONS.map((toolId) => {
@@ -1320,9 +1431,6 @@ function Step2YourBusiness({
         <h2 className={Q_TITLE}>
           {t("onboardingUi.howManyActiveStudentsDo")}
         </h2>
-        <p className={Q_HELP}>
-          {t("onboardingUi.thisConfiguresYourDashboardVolume")}
-        </p>
       </div>
 
       {/* Options List */}
@@ -1364,6 +1472,7 @@ function Step2YourBusiness({
    ========================================================================= */
 function Step3YourSchedule({
   question,
+  questionError,
   availabilityChosen: hasChosenAvailability,
   setAvailabilityChosen: setHasChosenAvailability,
   data,
@@ -1371,6 +1480,7 @@ function Step3YourSchedule({
   isPt,
 }: {
   question: OnboardingQuestionId;
+  questionError: string | null;
   availabilityChosen: boolean;
   setAvailabilityChosen: (chosen: boolean) => void;
   data: OnboardingData;
@@ -1423,14 +1533,9 @@ function Step3YourSchedule({
       {/* Days Selection — Uniform 7-column grid */}
       {question === "workingDays" && (
       <section aria-labelledby="onboarding-working-days" className="space-y-5">
-        <div className="space-y-1.5">
-          <h3 id="onboarding-working-days" className={Q_TITLE}>
-            {t("onboardingUi.selectYourWorkingDays")}
-          </h3>
-          <p className={Q_HELP}>
-            {t("onboardingUi.checkTheDaysYouUsually")}
-          </p>
-        </div>
+        <h3 id="onboarding-working-days" className={Q_TITLE}>
+          {t("onboardingUi.selectYourWorkingDays")}
+        </h3>
         <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
           {DEFAULT_DAYS.map((day) => {
             const selected = data.workingDays.includes(day);
@@ -1459,13 +1564,10 @@ function Step3YourSchedule({
 
       {/* Same availability question */}
       {question === "sameHours" && data.workingDays.length > 0 && (
-        <section aria-labelledby="onboarding-same-hours" className="space-y-5">
-          <div className="space-y-1.5">
-            <h3 id="onboarding-same-hours" className={Q_TITLE}>
-              {t("onboardingUi.doYouUsuallyHaveThe")}
-            </h3>
-            <p className={Q_HELP}>{t("onboardingUi.sameAvailabilityHelp")}</p>
-          </div>
+        <section aria-labelledby="onboarding-same-hours" data-onboarding-error-region className="space-y-5">
+          <h3 id="onboarding-same-hours" className={Q_TITLE}>
+            {t("onboardingUi.doYouUsuallyHaveThe")}
+          </h3>
           <div className="grid grid-cols-2 gap-3">
             <Button
               type="button"
@@ -1502,6 +1604,11 @@ function Step3YourSchedule({
               {t("onboardingUi.sameAvailabilityNo")}
             </Button>
           </div>
+          {questionError === "sameHoursRequired" && (
+            <p role="alert" data-onboarding-invalid="true" tabIndex={-1} className="text-sm text-destructive outline-none">
+              {t("onboardingUi.sameHoursRequired")}
+            </p>
+          )}
         </section>
       )}
 
@@ -1566,16 +1673,30 @@ function Step3YourSchedule({
               })}
             </div>
           )}
+
+          {/* Optional recurring pauses (rest_blocks), offered only once the hours above are valid. */}
+          {hasValidWorkingHours(data) && (
+            <div className="pt-6 border-t border-border/70 animate-in fade-in duration-200">
+              <RestBlocksSection data={data} updateData={updateData} isPt={isPt} />
+            </div>
+          )}
         </section>
       )}
 
-      {/* ---- Optional: recurring pauses (rest_blocks) ---- */}
-      {question === "restBlocks" && <RestBlocksSection data={data} updateData={updateData} isPt={isPt} />}
 
       {/* ---- Optional: vacations & days off (teacher_time_off) ---- */}
       {question === "timeOff" && <TimeOffSection data={data} updateData={updateData} isPt={isPt} />}
     </div>
   );
+}
+
+/** True when every working day has a start before its end (fixed hours or one row per day). */
+export function hasValidWorkingHours(data: Pick<OnboardingData, "workingDays" | "sameAvailabilityAllDays" | "unifiedAvailability" | "customAvailability">): boolean {
+  const valid = (a: { startTime?: string; endTime?: string } | undefined) =>
+    Boolean(a?.startTime && a?.endTime && a.startTime < a.endTime);
+  if (data.workingDays.length === 0) return false;
+  if (data.sameAvailabilityAllDays) return valid(data.unifiedAvailability);
+  return data.workingDays.every((day) => valid(data.customAvailability[day] ?? { startTime: "09:00", endTime: "18:00" }));
 }
 
 const OPTIONAL_SECTION_DAYS = [
@@ -1587,15 +1708,6 @@ const OPTIONAL_SECTION_DAYS = [
   "Saturday",
   "Sunday",
 ];
-
-function OptionalBadge({ isPt }: { isPt: boolean }) {
-  const { t } = useLanguage();
-  return (
-    <span className="text-[0.625rem] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-stone-100 text-stone-500 border border-stone-200">
-      {t("onboardingUi.optional")}
-    </span>
-  );
-}
 
 function RestBlocksSection({
   data,
@@ -1637,19 +1749,12 @@ function RestBlocksSection({
 
   return (
     <div className={Q_GROUP}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h3 className={Q_TITLE}>
-              {t("onboardingUi.recurringBreaks")}
-            </h3>
-            <OptionalBadge isPt={isPt} />
-          </div>
-          <p className={Q_HELP}>
-            {t("onboardingUi.fixedWeeklyBreaksLikeLunch")}
-          </p>
-        </div>
-      </div>
+      <QuestionTitle
+        as="h3"
+        className="text-lg sm:text-xl font-bold font-landing-display text-stone-900 tracking-[-0.02em] leading-tight"
+        text={t("onboardingUi.recurringBreaks")}
+        tip={t("onboardingUi.fixedWeeklyBreaksLikeLunch")}
+      />
 
       {blocks.length > 0 && (
         <div className="space-y-3">
@@ -1766,17 +1871,7 @@ function TimeOffSection({
 
   return (
     <div className={Q_GROUP}>
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <h3 className={Q_TITLE}>
-            {t("onboardingUi.vacationsDaysOff")}
-          </h3>
-          <OptionalBadge isPt={isPt} />
-        </div>
-        <p className={Q_HELP}>
-          {t("onboardingUi.periodsWhenYouWonT")}
-        </p>
-      </div>
+      <QuestionTitle as="h3" text={t("onboardingUi.vacationsDaysOff")} tip={t("onboardingUi.periodsWhenYouWonT")} />
 
       {periods.length > 0 && (
         <div className="space-y-3">
@@ -1938,14 +2033,7 @@ function Step4PlansPackages({
 
       {question === "lessonTypes" && (
       <>
-      <div className="space-y-2">
-        <h2 className={Q_TITLE}>
-          {t("onboardingUi.whatTypeOfLessonsDo")}
-        </h2>
-        <p className={Q_HELP}>
-          {t("onboardingUi.selectAllLessonModalities")}
-        </p>
-      </div>
+      <QuestionTitle text={t("onboardingUi.whatTypeOfLessonsDo")} tip={t("onboardingUi.selectAllLessonModalities")} />
 
       {/* Lesson Types */}
       <div className="grid grid-cols-3 gap-3">
@@ -1974,14 +2062,7 @@ function Step4PlansPackages({
       {question === "packages" && (
       <div className={Q_GROUP}>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1">
-            <h3 className={Q_TITLE}>
-              {t("onboarding.packagesStepTitle")}
-            </h3>
-            <p className={Q_HELP}>
-              {t("onboarding.packagesStepSubtitle")}
-            </p>
-          </div>
+          <QuestionTitle as="h3" text={t("onboarding.packagesStepTitle")} tip={t("onboarding.packagesStepSubtitle")} />
 
           <button
             type="button"
@@ -2007,7 +2088,7 @@ function Step4PlansPackages({
           ) : (
             data.packages.map((pkg) => {
               const freqLabel = formatOnboardingFrequency(pkg.frequency, lang);
-              const methodLabel = formatOnboardingPaymentMethod(pkg.method, lang);
+              const methodLabel = decodePackageMethods(pkg.method).map((m) => formatOnboardingPaymentMethod(m, lang)).join(", ");
 
               return (
                 <div
@@ -2022,8 +2103,12 @@ function Step4PlansPackages({
                       </span>
                     </div>
                     <div className="text-xs text-stone-500 font-semibold flex items-center gap-2 flex-wrap">
-                      <span>{pkg.lessons} {t("onboardingUi.lessons")}</span>
-                      <span>•</span>
+                      {pkg.lessons != null && pkg.lessons > 0 && (
+                        <>
+                          <span>{pkg.lessons} {t("onboardingUi.lessons")}</span>
+                          <span>•</span>
+                        </>
+                      )}
                       <span>{formatReaisToBRL(pkg.price)}</span>
                       <span>•</span>
                       <span>{pkg.duration} min</span>
@@ -2035,10 +2120,14 @@ function Step4PlansPackages({
                           </span>
                         </>
                       )}
-                      <span>•</span>
-                      <span className="bg-stone-100 px-2 py-0.5 rounded text-[0.6875rem] text-stone-600 font-bold">
-                        {methodLabel}
-                      </span>
+                      {methodLabel && (
+                        <>
+                          <span>•</span>
+                          <span className="bg-stone-100 px-2 py-0.5 rounded text-[0.6875rem] text-stone-600 font-bold">
+                            {methodLabel}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -2074,6 +2163,7 @@ function Step4PlansPackages({
         onClose={() => setIsModalOpen(false)}
         onSave={handleSavePackageModal}
         initialData={editingPkg}
+        extraMethods={data.paymentMethods.includes(OTHER_PAYMENT_METHOD) ? data.otherPaymentMethods ?? [] : []}
       />
     </div>
   );
@@ -2105,14 +2195,7 @@ function Step5Finances({
 
       {question === "monthlyGoal" && (
       <>
-      <div className="space-y-2">
-        <h2 className={Q_TITLE}>
-          {t("onboardingUi.whatIsYourMonthlyIncome")}
-        </h2>
-        <p className={Q_HELP}>
-          {t("onboardingUi.setAGoalToTrack")}
-        </p>
-      </div>
+      <QuestionTitle text={t("onboardingUi.whatIsYourMonthlyIncome")} tip={t("onboardingUi.setAGoalToTrack")} />
 
       {/* Monthly Goal Input */}
       <div className="relative">
@@ -2189,12 +2272,35 @@ function Step6Payments({
   data,
   updateData,
   isPt,
+  questionError,
+  pendingCustom,
+  setPendingCustom,
 }: {
   data: OnboardingData;
   updateData: <K extends keyof OnboardingData>(key: K, value: OnboardingData[K]) => void;
   isPt: boolean;
+  questionError: string | null;
+  pendingCustom: string;
+  setPendingCustom: (value: string) => void;
 }) {
   const { lang, t } = useLanguage();
+  const customs = data.otherPaymentMethods ?? [];
+  const hasError = questionError === "otherPaymentRequired";
+  const addCustom = () => {
+    const clean = normalizeCustomPaymentMethod(pendingCustom);
+    if (!clean) return;
+    // A label equal to a built-in (e.g. "pix") or already added is not added twice.
+    if (builtinPaymentMethodKey(clean)) {
+      const key = builtinPaymentMethodKey(clean)!;
+      if (!data.paymentMethods.includes(key)) updateData("paymentMethods", [...data.paymentMethods, key]);
+    } else {
+      updateData("otherPaymentMethods", dedupePaymentMethods([...customs, clean]).slice(0, CUSTOM_PAYMENT_METHODS_LIMIT));
+    }
+    setPendingCustom("");
+  };
+  const removeCustom = (label: string) => {
+    updateData("otherPaymentMethods", customs.filter((c) => c !== label));
+  };
   const togglePaymentMethod = (methodId: string) => {
     let next: string[];
     if (data.paymentMethods.includes(methodId)) {
@@ -2212,12 +2318,7 @@ function Step6Payments({
         <span className="text-xs font-bold text-emerald-800 tracking-wider uppercase font-outfit">
           {t("onboardingUi.step6Payments")}
         </span>
-        <h2 className={Q_TITLE}>
-          {t("onboardingUi.howDoYourStudentsUsually")}
-        </h2>
-        <p className={Q_HELP}>
-          {t("onboardingUi.weWillAutomaticallyCreatePayment")}
-        </p>
+        <QuestionTitle text={t("onboardingUi.howDoYourStudentsUsually")} tip={t("onboardingUi.weWillAutomaticallyCreatePayment")} />
       </div>
 
       {/* Payment Options */}
@@ -2250,6 +2351,65 @@ function Step6Payments({
           );
         })}
       </div>
+
+      {/* "Outro": custom methods typed by the teacher, saved with the others and offered across Bloom */}
+      {data.paymentMethods.includes(OTHER_PAYMENT_METHOD) && (
+        <div data-onboarding-error-region className="space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-200">
+          <label htmlFor="onboarding-other-payment" className={FIELD_LABEL}>
+            {t("onboardingUi.otherPaymentLabel")}
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="onboarding-other-payment"
+              type="text"
+              maxLength={CUSTOM_PAYMENT_METHOD_MAX}
+              value={pendingCustom}
+              onChange={(e) => setPendingCustom(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustom();
+                }
+              }}
+              placeholder={t("onboardingUi.otherPaymentPlaceholder")}
+              aria-invalid={hasError}
+              aria-describedby={hasError ? "onboarding-other-payment-error" : undefined}
+              className={`min-w-0 flex-1 h-11 px-4 rounded-xl border bg-white text-stone-800 focus:outline-none focus:ring-2 text-sm ${hasError ? "border-destructive ring-2 ring-destructive focus:ring-destructive" : "border-stone-300 focus:ring-emerald-700"}`}
+            />
+            <button
+              type="button"
+              onClick={addCustom}
+              disabled={!normalizeCustomPaymentMethod(pendingCustom) || customs.length >= CUSTOM_PAYMENT_METHODS_LIMIT}
+              className="h-11 px-4 rounded-xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] font-bold text-sm shadow-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              {t("onboardingUi.addPaymentMethod")}
+            </button>
+          </div>
+          {hasError && (
+            <p id="onboarding-other-payment-error" role="alert" className="text-sm text-destructive">
+              {t("onboardingUi.otherPaymentRequired")}
+            </p>
+          )}
+          {customs.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label={t("onboardingUi.otherPaymentLabel")}>
+              {customs.map((label) => (
+                <li key={label} className="flex items-center gap-1 rounded-full bg-[#163020] text-[#F4EBE1] pl-3 pr-1 py-1 text-sm font-semibold">
+                  <span>{label}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeCustom(label)}
+                    aria-label={fmt(t("onboardingUi.removePaymentMethod"), label)}
+                    className="h-6 w-6 grid place-items-center rounded-full hover:bg-white/15 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -2280,12 +2440,7 @@ function Step7Contracts({
         <span className="text-xs font-bold text-emerald-800 tracking-wider uppercase font-outfit">
           {t("onboardingUi.step7Contracts")}
         </span>
-        <h2 className={Q_TITLE}>
-          {t("onboardingUi.doYouUseLessonContracts")}
-        </h2>
-        <p className={Q_HELP}>
-          {t("onboardingUi.bloomIncludesReadyMadeTemplates")}
-        </p>
+        <QuestionTitle text={t("onboardingUi.doYouUseLessonContracts")} tip={t("onboardingUi.bloomIncludesReadyMadeTemplates")} />
       </div>
 
       {/* Options */}
@@ -2328,14 +2483,9 @@ function Step7Contracts({
 function StepFinalSummary({ data, isPt }: { data: OnboardingData; isPt: boolean }) {
   const { lang, t } = useLanguage();
 
-  const formattedLanguages = (data.languages || [])
-    .map((l) => {
-      if (l === "Other" && data.otherLanguage) {
-        const otherLabel = formatOnboardingLanguage("Other", lang);
-        return `${otherLabel} (${data.otherLanguage})`;
-      }
-      return formatOnboardingLanguage(l, lang);
-    })
+  // Same list that will be saved: the typed language appears as its own tag.
+  const formattedLanguages = finalOnboardingLanguages(data.languages || [], data.otherLanguage)
+    .map((l) => formatOnboardingLanguage(l, lang))
     .join(", ") || (t("onboardingUi.notSpecified"));
 
   const formattedStudents = formatOnboardingStudentRange(data.studentRange, lang);
@@ -2362,7 +2512,7 @@ function StepFinalSummary({ data, isPt }: { data: OnboardingData; isPt: boolean 
     })
     .join(", ") || "-";
 
-  const formattedPaymentMethods = (data.paymentMethods || [])
+  const formattedPaymentMethods = finalOnboardingPaymentMethods(data.paymentMethods || [], data.otherPaymentMethods ?? [])
     .map((method) => formatOnboardingPaymentMethod(method, lang))
     .join(", ") || "-";
 

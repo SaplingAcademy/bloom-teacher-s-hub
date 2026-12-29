@@ -5,6 +5,7 @@ import { UnsavedChangesDialog } from "@/components/bloom/UnsavedChangesDialog";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { useTeacherLanguages, CANONICAL_LANGUAGES } from "@/hooks/use-teacher-languages";
+import { customLanguages } from "@/lib/teacher-languages";
 import { toast } from "sonner";
 import { useSaveFeedback } from "@/hooks/use-save-feedback";
 import { SaveButtonLabel, SaveErrorMessage } from "@/components/bloom/SaveFeedback";
@@ -445,6 +446,19 @@ function TeachingLanguagesManager() {
                 </button>
               );
             })}
+            {/* Languages typed by the teacher (e.g. in the onboarding's "Outro"): same tags, removable here. */}
+            {customLanguages(selectedLangs).map((custom) => (
+              <button
+                key={custom}
+                type="button"
+                onClick={() => handleToggleLanguage(custom)}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border bg-[#163020] text-[#F4EBE1] border-[#163020] shadow-sm scale-[1.02]"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>{custom}</span>
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              </button>
+            ))}
           </div>
 
           <p className="text-xs text-muted-foreground pt-2 border-t border-border">

@@ -45,6 +45,7 @@ import {
   PaymentHistoryItem,
   FinancialTimelineEvent,
 } from "@/lib/finance-engine";
+import { useTeacherPaymentMethods } from "@/hooks/use-teacher-payment-methods";
 import { PackageRenewalModal } from "@/components/bloom/PackageRenewalModal";
 import { PriorPaymentsDialog } from "@/components/bloom/PriorPaymentsDialog";
 import { buildBillingAgreement, billingModelFromPackage } from "@/lib/billing-domain";
@@ -240,7 +241,7 @@ interface Package {
   price: number;
   frequency: string;
   duration: number;
-  lessons: number;
+  lessons: number | null;
   method: string;
   defaultInstallmentCount?: number;
   billingModel?: "monthly" | "installment_total" | "one_time";
@@ -618,6 +619,7 @@ function StudentsPage() {
   const { lang, t: tr, formatStatus } = useLanguage();
   const studentSave = useSaveFeedback();
   const { user } = useAuth();
+  const { customMethods: customPaymentMethods } = useTeacherPaymentMethods(user?.id);
   // Wellbeing reminder for new/changed recurring slots at unusual hours (one per group).
   const unusualHourReminder = useUnusualHourReminder(user?.id);
   const {
@@ -1594,7 +1596,7 @@ function StudentsPage() {
         price: Number(d.price) || 0,
         frequency: d.frequency || "Monthly",
         duration: Number(d.lesson_duration_minutes ?? d.duration) || 0,
-        lessons: Number(d.lessons) || 4,
+        lessons: Number(d.lessons) > 0 ? Number(d.lessons) : null,
         method: d.method || "Pix",
         defaultInstallmentCount: d.billing_model === "installment_total" && d.default_installment_count
           ? Number(d.default_installment_count)
@@ -3231,7 +3233,7 @@ function StudentsPage() {
                           <SelectItem value="none_value">{tr("auditUi.none")}</SelectItem>
                           {packages.map((pkg) => (
                             <SelectItem key={pkg.id} value={pkg.id}>
-                              {pkg.name} — {formatReaisToBRL(pkg.price)} ({pkg.lessons} {tr("auditUi.lessons")})
+                              {pkg.name} — {formatReaisToBRL(pkg.price)}{pkg.lessons != null ? ` (${pkg.lessons} ${tr("auditUi.lessons")})` : ""}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -4027,6 +4029,7 @@ function StudentsPage() {
           isOpen={isStudentRenewalModalOpen}
           onClose={() => setIsStudentRenewalModalOpen(false)}
           teacherId={user.id}
+          extraMethods={customPaymentMethods}
           studentId={selectedStudentId}
           studentName={selectedStudent?.name || "Aluno"}
           currentSummary={financialSummary}

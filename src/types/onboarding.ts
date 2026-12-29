@@ -1,7 +1,8 @@
 export interface OnboardingPackage {
   id: string;
   name: string;
-  lessons: number;
+  /** Lessons in the course when it has a predetermined number; null = not informed (never invented). */
+  lessons: number | null;
   price: number; // stored in REAIS (e.g., 500 for R$ 500,00)
   duration?: number; // lesson duration in minutes
   frequency?: "Monthly" | "total" | "One-time" | "Weekly" | string; // "Monthly" (Mensalidade), "total" (Valor total), or "One-time" (Aula avulsa)
@@ -9,7 +10,8 @@ export interface OnboardingPackage {
   billingModel?: "monthly" | "installment_total" | "one_time";
   billingDurationType?: "fixed" | "continuous" | null;
   contractMonths?: number | null;
-  method?: string; // payment method (Pix, Bank Transfer, Credit Card, Cash)
+  /** Payment methods for this package, joined by " | " in packages.method (see teacher-payment-methods.ts). */
+  method?: string;
 }
 
 export interface DayAvailability {
@@ -70,6 +72,8 @@ export interface OnboardingData {
 
   // Step 6 - Payments
   paymentMethods: string[];
+  /** Custom methods typed after choosing "Outro" (kept as labels; saved only while "Outro" is on). */
+  otherPaymentMethods?: string[];
 
   // Step 7 - Contracts
   contractsPreference: "YES" | "NO" | "Planning to start" | "";

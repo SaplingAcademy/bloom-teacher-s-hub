@@ -14,8 +14,8 @@ export const ONBOARDING_QUESTIONS = [
   { id: "students", step: 2 },
   { id: "workingDays", step: 3 },
   { id: "sameHours", step: 3, needsWorkingDays: true },
+  // Recurring pauses are configured on the hours screen (below valid hours), not on their own.
   { id: "hours", step: 3, needsWorkingDays: true },
-  { id: "restBlocks", step: 3, optional: true },
   { id: "timeOff", step: 3, optional: true },
   { id: "lessonTypes", step: 4 },
   { id: "packages", step: 4 },
@@ -32,6 +32,9 @@ export type OnboardingPhase = "welcome" | OnboardingQuestionId | "summary";
 type Answers = { workingDays?: readonly string[] | null };
 type Question = { id: OnboardingQuestionId; step: number; needsWorkingDays?: boolean; optional?: boolean };
 const ALL: readonly Question[] = ONBOARDING_QUESTIONS;
+
+/** Screens that no longer exist, resumed on the screen that now holds their answers. */
+const RETIRED_QUESTIONS: Record<string, OnboardingQuestionId> = { restBlocks: "hours" };
 
 export function isQuestionId(value: unknown): value is OnboardingQuestionId {
   return typeof value === "string" && ALL.some((q) => q.id === value);
@@ -58,6 +61,14 @@ function nextVisibleIndex(id: OnboardingQuestionId, list: OnboardingQuestionId[]
   const order = ALL.findIndex((q) => q.id === id);
   const next = list.findIndex((v) => ALL.findIndex((q) => q.id === v) > order);
   return next === -1 ? list.length - 1 : next;
+}
+
+/** Share of the questionnaire reached (0–1) for the top progress bar: question N of M = N/M. */
+export function questionProgress(phase: OnboardingPhase, data: Answers): number {
+  if (phase === "welcome") return 0;
+  if (phase === "summary") return 1;
+  const { index, total } = questionPosition(phase, data);
+  return total > 0 ? Math.min(1, Math.max(0, index / total)) : 0;
 }
 
 /** Screen after `phase`: welcome → first question → … → last question → summary. */
@@ -93,6 +104,7 @@ export function legacyStepOf(phase: OnboardingPhase): number {
  */
 export function resumePhase(savedQuestion: unknown, legacyStep: unknown, data: Answers): OnboardingPhase | null {
   if (savedQuestion === "welcome" || savedQuestion === "summary") return savedQuestion;
+  if (typeof savedQuestion === "string" && savedQuestion in RETIRED_QUESTIONS) savedQuestion = RETIRED_QUESTIONS[savedQuestion];
   const list = visibleQuestions(data);
   if (isQuestionId(savedQuestion)) {
     return list.includes(savedQuestion) ? savedQuestion : list[nextVisibleIndex(savedQuestion, list)];

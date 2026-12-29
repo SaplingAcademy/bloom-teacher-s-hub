@@ -591,13 +591,18 @@ main::-webkit-scrollbar-thumb:hover {
    so a slow font load does not reflow the page. The app keeps Outfit/Figtree. The landing's own
    classes (fw-*, ps-*) read --font-display/--font-sans; Tailwind's font-* utilities and headings are
    pointed at the same variables here. */
+:root { --font-landing-display: "Bricolage Grotesque", "Outfit", ui-sans-serif, system-ui, sans-serif; }
 .landing-type {
-  --font-display: "Bricolage Grotesque", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-landing-display);
   --font-sans: "Schibsted Grotesk", "Figtree", ui-sans-serif, system-ui, sans-serif;
   font-family: var(--font-sans);
 }
 .landing-type .font-sans { font-family: var(--font-sans); }
 .landing-type .font-display, .landing-type :is(h1, h2, h3) { font-family: var(--font-display); }
+/* Onboarding question titles reuse the landing's title typeface (same variable; the route loads it). */
+@utility font-landing-display {
+  font-family: var(--font-landing-display);
+}
 
 /* Landing anchors (#para-quem, #planos, #duvidas): the section's content lands just below the header,
    whatever the section's own top padding (--anchor-pad). Header: 4rem, 4.5rem from lg. */
