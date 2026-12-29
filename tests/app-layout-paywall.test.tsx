@@ -206,3 +206,18 @@ describe("_app layout — immersive game tab (/jogos/$gameId/jogar)", () => {
     expect(has("app-top-nav")).toBe(true);
   });
 });
+
+describe("_app layout — free access invite opened before signing in", () => {
+  afterEach(() => localStorage.clear());
+  it("a pending invite goes to /convite before onboarding or the subscription page (no checkout)", async () => {
+    localStorage.setItem("bloomInvite.pending", JSON.stringify({ token: "b".repeat(64), at: Date.now() }));
+    profile = { onboarding_completed: false };
+    await open("/", "subscription_required");
+    expect(navigations).toEqual(["/convite"]);
+    expect(has("app-top-nav")).toBe(false);
+  });
+  it("without a pending invite nothing changes", async () => {
+    await open("/", "subscription_required");
+    expect(navigations).not.toContain("/convite");
+  });
+});

@@ -49,6 +49,14 @@ export async function authorizeAcademy(authorization: string | undefined): Promi
         | undefined;
       if (row?.has_access !== true) plan = "free";
     }
+    // Free access invite (20270101120000): Pro while active, as in teacher_has_pro_access.
+    if (plan !== "pro" && !isSuperAdmin) {
+      const { data: invite, error: inviteError } = await client.rpc("my_teacher_invite");
+      const missing = inviteError && (inviteError.code === "PGRST202" || inviteError.code === "42883");
+      if (inviteError && !missing) throw new Error("ACADEMY_ACCESS_UNAVAILABLE");
+      const inviteRow = (Array.isArray(invite) ? invite[0] : invite) as { status?: string } | undefined;
+      if (inviteRow?.status === "active") plan = "pro";
+    }
   }
 
   return {

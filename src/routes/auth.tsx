@@ -15,6 +15,7 @@ import { BloomMark } from "@/components/bloom/Logo";
 import { z } from "zod";
 import { onboardingGate, postLoginDestination } from "@/lib/onboarding-status";
 import { rememberReturnTo } from "@/lib/post-auth-redirect";
+import { INVITE_PATH, peekPendingInvite } from "@/lib/teacher-invites";
 import { EmailCodeForm } from "@/components/auth/EmailCodeForm";
 import { markSignupCodeSent, needsEmailVerification, SIGNUP_CODE_SENT_AT_KEY } from "@/lib/email-otp";
 import { clearOAuthPending, consumeOAuthPending, markOAuthPending, oauthErrorKey, oauthRedirectUrl } from "@/lib/oauth-callback";
@@ -576,7 +577,7 @@ function AuthPage() {
 
     if (user) {
       // Profile not loaded yet: "/" waits for it and decides (or shows the load error with retry).
-      navigate({ to: postLoginDestination(gate) ?? "/" });
+      navigate({ to: peekPendingInvite() ? INVITE_PATH : postLoginDestination(gate) ?? "/" });
     } else {
       if (confirmationEmail) {
         setEmail(confirmationEmail);
@@ -798,7 +799,8 @@ function AuthPage() {
     }
     if (!authLoading && user && !STAY_ON_AUTH_VIEWS.includes(view)) {
       // Waits until the AuthProvider has loaded the profile; a load error goes to "/" (error + retry).
-      const destination = postLoginDestination(gate);
+      // a pending free access invite is activated before onboarding/paywall (no checkout)
+      const destination = peekPendingInvite() ? INVITE_PATH : postLoginDestination(gate);
       if (destination) navigate({ to: destination });
     }
   }, [user, authLoading, view, gate, navigate]);

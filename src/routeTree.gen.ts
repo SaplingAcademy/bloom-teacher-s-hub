@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ConhecaRouteImport } from './routes/conheca'
+import { Route as ConviteRouteImport } from './routes/convite'
 import { Route as DiagnosticoRouteImport } from './routes/diagnostico'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
@@ -83,6 +84,11 @@ const AuthRoute = AuthRouteImport.update({
 const ConhecaRoute = ConhecaRouteImport.update({
   id: '/conheca',
   path: '/conheca',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConviteRoute = ConviteRouteImport.update({
+  id: '/convite',
+  path: '/convite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DiagnosticoRoute = DiagnosticoRouteImport.update({
@@ -388,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/auth': typeof AuthRoute
   '/conheca': typeof ConhecaRoute
+  '/convite': typeof ConviteRoute
   '/diagnostico': typeof DiagnosticoRoute
   '/onboarding': typeof OnboardingRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -449,6 +456,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/conheca': typeof ConhecaRoute
+  '/convite': typeof ConviteRoute
   '/diagnostico': typeof DiagnosticoRoute
   '/onboarding': typeof OnboardingRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -511,6 +519,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/auth': typeof AuthRoute
   '/conheca': typeof ConhecaRoute
+  '/convite': typeof ConviteRoute
   '/diagnostico': typeof DiagnosticoRoute
   '/onboarding': typeof OnboardingRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -576,6 +585,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/conheca'
+    | '/convite'
     | '/diagnostico'
     | '/onboarding'
     | '/privacidade'
@@ -637,6 +647,7 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/conheca'
+    | '/convite'
     | '/diagnostico'
     | '/onboarding'
     | '/privacidade'
@@ -698,6 +709,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/auth'
     | '/conheca'
+    | '/convite'
     | '/diagnostico'
     | '/onboarding'
     | '/privacidade'
@@ -762,6 +774,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRoute
   ConhecaRoute: typeof ConhecaRoute
+  ConviteRoute: typeof ConviteRoute
   DiagnosticoRoute: typeof DiagnosticoRoute
   OnboardingRoute: typeof OnboardingRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
@@ -797,6 +810,13 @@ declare module '@tanstack/react-router' {
       path: '/conheca'
       fullPath: '/conheca'
       preLoaderRoute: typeof ConhecaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/convite': {
+      id: '/convite'
+      path: '/convite'
+      fullPath: '/convite'
+      preLoaderRoute: typeof ConviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/diagnostico': {
@@ -1333,6 +1353,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRoute,
   ConhecaRoute: ConhecaRoute,
+  ConviteRoute: ConviteRoute,
   DiagnosticoRoute: DiagnosticoRoute,
   OnboardingRoute: OnboardingRoute,
   PrivacidadeRoute: PrivacidadeRoute,

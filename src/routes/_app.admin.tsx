@@ -50,6 +50,7 @@ import {
 import { FREE_PLAN_ACTIVE_STUDENT_LIMIT, type SubscriptionPlan } from "@/lib/plans";
 import { AdminLibraryResources } from "@/components/bloom/AdminLibraryResources";
 import { AdminDiagnostics } from "@/components/bloom/AdminDiagnostics";
+import { AdminTeacherInvites } from "@/components/bloom/AdminTeacherInvites";
 
 export const Route = createFileRoute("/_app/admin")({
   head: () => ({
@@ -272,6 +273,8 @@ function AdminPage() {
           </ul>
         </div>
       )}
+
+      <AdminTeacherInvites />
 
       <AdminLibraryResources />
 

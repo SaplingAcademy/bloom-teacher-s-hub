@@ -17,6 +17,7 @@ import { SubscriptionOnlyShell } from "@/components/bloom/billing/SubscriptionOn
 import { isImmersivePlayRoute } from "@/lib/games/play-route";
 import { isStudentUser } from "@/lib/student-portal/activation";
 import { LegalAcceptanceScreen, useLegalAcceptanceGate } from "@/components/legal/LegalAcceptanceGate";
+import { INVITE_PATH, peekPendingInvite } from "@/lib/teacher-invites";
 
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
@@ -119,6 +120,10 @@ function AppLayout() {
   // E-mail/password account without a Supabase-confirmed address: the code screen on /auth, never
   // the app, terms, onboarding or checkout (Google sign-ins come confirmed by the provider).
   if (needsEmailVerification(user)) return <Navigate to="/auth" replace />;
+
+  // Free access invite opened before sign-up/sign-in: activate it first, so the paywall never sends
+  // an invited teacher to the checkout (/convite clears it once the database answers).
+  if (!isStudentUser(user) && peekPendingInvite()) return <Navigate to={INVITE_PATH} replace />;
 
   if (legalGate.state === "loading") return loadingScreen;
   if (legalGate.state !== "ok") {
