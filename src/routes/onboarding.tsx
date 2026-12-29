@@ -2105,47 +2105,43 @@ function Step4PlansPackages({
           ) : (
             data.packages.map((pkg) => {
               const freqLabel = formatOnboardingFrequency(pkg.frequency, lang);
-              const methodLabel = decodePackageMethods(pkg.method).map((m) => formatOnboardingPaymentMethod(m, lang)).join(", ");
+              const methodLabel = decodePackageMethods(pkg.method).map((m) => formatOnboardingPaymentMethod(m, lang)).join(" · ");
 
               return (
                 <div
                   key={pkg.id}
-                  className="flex items-center justify-between p-4 bg-white rounded-2xl border border-stone-200 shadow-xs hover:border-stone-300 transition-all"
+                  className="flex items-start justify-between gap-4 p-5 bg-white rounded-2xl border border-stone-200 shadow-xs hover:border-stone-300 transition-all"
+                  data-testid="onboarding-package-card"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-stone-900 text-base">{pkg.name}</span>
-                      <span className="text-[0.625rem] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase tracking-wider">
-                        {freqLabel}
-                      </span>
-                    </div>
-                    <div className="text-xs text-stone-500 font-semibold flex items-center gap-2 flex-wrap">
-                      {pkg.lessons != null && pkg.lessons > 0 && (
+                  <div className="min-w-0">
+                    {/* name, then type in a softer tone (no badge) */}
+                    <p className="font-display text-lg font-bold leading-tight text-stone-900">{pkg.name}</p>
+                    <p className="mt-0.5 text-[0.8125rem] text-stone-500">{freqLabel}</p>
+                    {/* lessons and lesson length on one line */}
+                    <p className="mt-3 text-sm text-stone-700">
+                      {pkg.lessons != null && pkg.lessons > 0 ? (
                         <>
-                          <span>{pkg.lessons} {t("onboardingUi.lessons")}</span>
-                          <span>•</span>
+                          {pkg.lessons} {t("onboardingUi.lessons")}{" "}
+                          <span className="mx-0.5 text-stone-300" aria-hidden>·</span>{" "}
                         </>
-                      )}
-                      <span>{formatReaisToBRL(pkg.price)}</span>
-                      <span>•</span>
-                      <span>{pkg.duration} min</span>
-                      {pkg.frequency === "total" && pkg.defaultInstallmentCount && pkg.defaultInstallmentCount > 1 && (
-                        <>
-                          <span>•</span>
-                          <span className="text-emerald-700">
-                            {fmt(t("onboardingUi.upToX"), pkg.defaultInstallmentCount)}
-                          </span>
-                        </>
-                      )}
-                      {methodLabel && (
-                        <>
-                          <span>•</span>
-                          <span className="bg-stone-100 px-2 py-0.5 rounded text-[0.6875rem] text-stone-600 font-bold">
-                            {methodLabel}
-                          </span>
-                        </>
-                      )}
-                    </div>
+                      ) : null}
+                      {fmt(t("onboardingUi.minutesPerLesson"), pkg.duration)}
+                    </p>
+                    {/* price, with the installment suggestion right after (plain text) */}
+                    <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-display text-xl font-bold text-[#163020]">{formatReaisToBRL(pkg.price)}</span>{" "}
+                      {pkg.frequency === "total" && pkg.defaultInstallmentCount && pkg.defaultInstallmentCount > 1 ? (
+                        <span className="text-[0.8125rem] text-stone-500">
+                          {fmt(
+                            t("onboardingUi.installmentSuggestion"),
+                            pkg.defaultInstallmentCount,
+                            formatReaisToBRL(pkg.price / pkg.defaultInstallmentCount),
+                          )}
+                        </span>
+                      ) : null}
+                    </p>
+                    {/* payment methods as plain text, after a little space */}
+                    {methodLabel ? <p className="mt-3 text-[0.8125rem] text-stone-500">{methodLabel}</p> : null}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">

@@ -214,4 +214,30 @@ describe("onboarding — one question per screen", () => {
     expect(answers.payment_methods).toEqual(["PIX", "Credit card", "Barter", "Vale-presente"]);
     expect(answers.languages).toEqual(["English", "Libras"]);
   });
+
+  it("package card: name, soft type, lessons · length, price + installment suggestion, plain payment methods, edit/delete kept", async () => {
+    const { ensureStorageOwner, setUserItem } = await import("../src/lib/user-storage");
+    ensureStorageOwner("t1");
+    setUserItem("bloom.onboarding.question", "packages", "t1");
+    setUserItem("bloom.onboarding.step", "4", "t1");
+    setUserItem("bloom.onboarding.draft", JSON.stringify({ preferredName: "Bia", paymentMethods: ["Pix", "Credit card"], packages: [
+      { id: "p1", name: "Essencial", frequency: "total", billingModel: "installment_total", lessons: 8, duration: 60, price: 1200,
+        defaultInstallmentCount: 3, method: "Pix|Credit card", contractDurationMonths: 2 },
+    ] }), "t1");
+    await mount();
+    const card = document.querySelector('[data-testid="onboarding-package-card"]')!;
+    const lines = [...card.querySelectorAll("p")].map((p) => p.textContent?.replace(/\s+/g, " ").trim());
+    expect(lines[0]).toBe("Essencial");
+    expect(lines[1]).toBe("Curso - valor total");
+    expect(lines[2]).toBe("8 onboardingUi.lessons · onboardingUi.minutesPerLesson");
+    expect(lines[3]).toMatch(/^R\$\s1\.200,00 onboardingUi\.installmentSuggestion$/);
+    expect(lines[4]).toBe("Pix · Cartão de Crédito");
+    // no badge or chip around the type or the payment methods
+    const info = card.firstElementChild!;
+    expect(info.querySelector("[class*='rounded'], [class*='bg-'], [class*='border']")).toBeNull();
+    expect(card.querySelector('button[title="onboardingUi.editPackage"]')).not.toBeNull();
+    expect(card.querySelector('button[title="onboardingUi.deletePackage"]')).not.toBeNull();
+    // presentation only: the saved package is unchanged
+    expect(draft().packages[0]).toMatchObject({ price: 1200, defaultInstallmentCount: 3, lessons: 8, duration: 60, method: "Pix|Credit card" });
+  });
 });
