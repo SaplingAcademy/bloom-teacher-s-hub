@@ -32,6 +32,16 @@ export function validatePasswordChange(input: {
   return null;
 }
 
+/** "Definir senha" (account without a password): rules and confirmation only. */
+export function validatePasswordSet(input: {
+  next: string;
+  confirm: string;
+}): Exclude<PasswordFormError, "currentRequired" | "sameAsCurrent"> | null {
+  if (!Object.values(passwordChecks(input.next)).every(Boolean)) return "requirementsNotMet";
+  if (input.next !== input.confirm) return "mismatch";
+  return null;
+}
+
 type UserLike = {
   identities?: { provider?: string }[] | null;
   app_metadata?: { provider?: unknown; providers?: unknown } | null;

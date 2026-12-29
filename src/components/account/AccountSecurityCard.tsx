@@ -11,13 +11,18 @@ import {
   hasPasswordLogin,
   passwordChecks,
   validatePasswordChange,
+  validatePasswordSet,
 } from "@/lib/account/account-security";
-import { changePassword } from "@/lib/account/change-password";
+import { changePassword, setFirstPassword } from "@/lib/account/change-password";
 import { AccountTurnstile } from "./AccountTurnstile";
 
 const K = "accountSettings";
 
-/** "Segurança" → Alterar senha (e-mail/senha) or a Google-managed notice (Google-only accounts). */
+/**
+ * "Segurança" → Alterar senha (accounts with a password: current + new + confirmation) or, for
+ * Google-only accounts, the Google notice plus "Definir senha" (new + confirmation), so they can also
+ * sign in with e-mail and password. Google sign-in keeps working either way.
+ */
 export function AccountSecurityCard() {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -39,9 +44,12 @@ export function AccountSecurityCard() {
         <p className="mt-0.5 text-xs text-muted-foreground">{t(`${K}.securityDescription`)}</p>
       </div>
       {hasPassword && user?.email ? (
-        <ChangePasswordForm email={user.email} />
+        <PasswordForm mode="change" email={user.email} />
       ) : (
-        <GoogleManagedNotice />
+        <>
+          <GoogleManagedNotice />
+          {user?.email && <PasswordForm mode="set" email={user.email} />}
+        </>
       )}
     </section>
   );
@@ -66,8 +74,10 @@ function GoogleManagedNotice() {
   );
 }
 
-function ChangePasswordForm({ email }: { email: string }) {
+function PasswordForm({ mode, email }: { mode: "change" | "set"; email: string }) {
   const { t, lang } = useLanguage();
+  const { setLocalUser } = useAuth();
+  const setting = mode === "set";
   const turnstile = useTurnstile(readTurnstileSiteKey(), {
     action: "auth",
     language: lang === "pt" ? "pt-br" : "en",
@@ -86,7 +96,9 @@ function ChangePasswordForm({ email }: { email: string }) {
     event.preventDefault();
     setError("");
     setSuccess("");
-    const invalid = validatePasswordChange({ current, next, confirm });
+    const invalid = setting
+      ? validatePasswordSet({ next, confirm })
+      : validatePasswordChange({ current, next, confirm });
     if (invalid) {
       setError(t(`${K}.${invalid}`));
       return;
@@ -97,21 +109,25 @@ function ChangePasswordForm({ email }: { email: string }) {
     }
     setBusy(true);
     try {
-      const captchaToken = needsNonce ? undefined : await turnstile.getToken();
-      const result = await changePassword(supabase, {
-        email,
-        current,
-        next,
-        captchaToken,
-        nonce: needsNonce ? nonce.trim() : undefined,
-      });
+      const pendingNonce = needsNonce ? nonce.trim() : undefined;
+      const result = setting
+        ? await setFirstPassword(supabase, { next, nonce: pendingNonce })
+        : await changePassword(supabase, {
+            email,
+            current,
+            next,
+            captchaToken: needsNonce ? undefined : await turnstile.getToken(),
+            nonce: pendingNonce,
+          });
       if (result.status === "updated") {
         setCurrent("");
         setNext("");
         setConfirm("");
         setNonce("");
         setNeedsNonce(false);
-        setSuccess(t(`${K}.passwordUpdated`));
+        setSuccess(t(setting ? `${K}.passwordSet` : `${K}.passwordUpdated`));
+        // Supabase returns the account with its new e-mail identity: the card becomes "Alterar senha".
+        if (setting && result.user && hasPasswordLogin(result.user)) setLocalUser(result.user);
       } else if (result.status === "nonce_required") {
         setNeedsNonce(true);
         setSuccess(t(`${K}.nonceSent`));
@@ -155,24 +171,26 @@ function ChangePasswordForm({ email }: { email: string }) {
       noValidate
       className="space-y-4"
       aria-describedby="change-password-help"
+      data-testid={setting ? "set-password-form" : "change-password-form"}
     >
       <div>
         <p className="flex items-center gap-2 text-sm font-bold text-foreground">
           <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
-          {t(`${K}.changePasswordTitle`)}
+          {t(setting ? `${K}.setPasswordTitle` : `${K}.changePasswordTitle`)}
         </p>
         <p id="change-password-help" className="mt-0.5 text-xs text-muted-foreground">
-          {t(`${K}.changePasswordDescription`)}
+          {t(setting ? `${K}.setPasswordDescription` : `${K}.changePasswordDescription`)}
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {field(
-          "current-password",
-          t(`${K}.currentPassword`),
-          current,
-          setCurrent,
-          "current-password",
-        )}
+      <div className={`grid gap-4 ${setting ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+        {!setting &&
+          field(
+            "current-password",
+            t(`${K}.currentPassword`),
+            current,
+            setCurrent,
+            "current-password",
+          )}
         {field("new-password", t(`${K}.newPassword`), next, setNext, "new-password")}
         {field(
           "confirm-new-password",
@@ -201,7 +219,7 @@ function ChangePasswordForm({ email }: { email: string }) {
       )}
       {needsNonce &&
         field("password-nonce", t(`${K}.nonceLabel`), nonce, setNonce, "one-time-code")}
-      <AccountTurnstile controller={turnstile} />
+      {!setting && <AccountTurnstile controller={turnstile} />}
       {error && (
         <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700">
           {error}
@@ -221,7 +239,7 @@ function ChangePasswordForm({ email }: { email: string }) {
           disabled={busy}
           className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-[#163020] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
-          {busy ? t(`${K}.saving`) : t(`${K}.submitPassword`)}
+          {busy ? t(`${K}.saving`) : t(setting ? `${K}.submitSetPassword` : `${K}.submitPassword`)}
         </button>
       </div>
     </form>

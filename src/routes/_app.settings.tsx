@@ -1,4 +1,5 @@
 import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
+import { AccountSecurityCard } from "@/components/account/AccountSecurityCard";
 import { useState, useEffect } from "react";
 import { UnsavedChangesDialog } from "@/components/bloom/UnsavedChangesDialog";
 import { useAuth } from "@/hooks/use-auth";
@@ -300,6 +301,7 @@ function SettingsPage() {
           <PlatformLanguageManager />
           <TeachingLanguagesManager />
           <WellbeingRemindersSettings teacherId={user?.id} />
+          <AccountSecurityCard />
 
           <PanelCard title={t("settingsUi.teacherProfile")} description={t("settingsUi.teacherProfileDescription")}>
             <div className="space-y-4 text-sm text-muted-foreground">
