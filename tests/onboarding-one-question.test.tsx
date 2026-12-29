@@ -49,7 +49,10 @@ async function mount() {
 const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(label)) as HTMLButtonElement | undefined;
 const click = async (label: string) => { await act(async () => button(label)!.click()); await tick(); };
 const titles = () => document.querySelectorAll("main [class*='sm:text-[1.75rem]']");
-const counter = () => document.querySelector("[data-testid=onboarding-question-count]")?.textContent ?? null;
+// The visible "Pergunta N de M" became a thin progress bar; the count stays as its accessible name.
+const progress = () => document.querySelector("[data-testid=onboarding-progress]");
+const counter = () => progress()?.getAttribute("aria-label") ?? null;
+const barWidth = () => (progress()?.firstElementChild as HTMLElement | null)?.style.width ?? null;
 function typeInto(el: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -57,15 +60,20 @@ function typeInto(el: HTMLInputElement, value: string) {
 const draft = () => JSON.parse(getUserItem("bloom.onboarding.draft", "t1") ?? "{}");
 
 describe("onboarding — one question per screen", () => {
-  it("walks every question alone, with a real counter, back/forward, required name, multi-select, optional skip and completion", async () => {
+  it("walks every question alone, with a real progress bar, back/forward, required name, multi-select, optional skip and completion", async () => {
     await mount();
     expect(document.querySelector("[data-testid=onboarding-welcome]")).not.toBeNull();
     expect(document.querySelector("[role=progressbar], .h-1.rounded-full")).toBeNull();
     await act(async () => (document.querySelector('[data-testid="onboarding-welcome"] button') as HTMLButtonElement).click());
     await tick();
 
-    const total = ONBOARDING_QUESTIONS.length; // every working day selected by default → all 15 visible
+    const total = ONBOARDING_QUESTIONS.length; // every working day selected by default → all visible
+    expect(total).toBe(14); // pauses moved into the hours screen
     expect(counter()).toBe(`Pergunta 1 de ${total}`);
+    expect(progress()!.getAttribute("role")).toBe("progressbar");
+    expect(barWidth()).toBe(`${Math.round((1 / total) * 1000) / 10}%`);
+    expect(document.body.textContent).not.toContain("Pergunta 1 de"); // no visible counter
+    expect(document.body.textContent).not.toContain("onboardingUi.optional"); // no "Opcional" badges
     expect(titles()).toHaveLength(1);
     expect(button("onboardingUi.back")).toBeUndefined(); // first question: no back
 
@@ -101,6 +109,29 @@ describe("onboarding — one question per screen", () => {
       expect(counter()).toBe(`Pergunta ${n} de ${total}`);
       expect(titles()).toHaveLength(1);
       const id = ONBOARDING_QUESTIONS[n - 1];
+      expect(document.body.textContent).not.toContain("onboardingUi.optional");
+      if (id.id === "sameHours") {
+        // required, nothing preselected: Continue is blocked until a choice is made
+        expect(document.querySelector("main [aria-pressed=true]")).toBeNull();
+        expect(button("onboardingUi.skipQuestion")).toBeUndefined();
+        await click("onboardingUi.continue");
+        expect(counter()).toBe(`Pergunta ${n} de ${total}`);
+        expect(document.body.textContent).toContain("onboardingUi.sameHoursRequired");
+        await click("onboardingUi.sameAvailabilityYes");
+        await click("onboardingUi.continue");
+        continue;
+      }
+      if (id.id === "hours") {
+        // valid default hours → optional recurring pauses on the same screen, without a badge
+        expect(document.body.textContent).toContain("onboardingUi.recurringBreaks");
+        const start = document.querySelector('main input[type="time"]') as HTMLInputElement;
+        await act(async () => typeInto(start, "23:00")); // start after end → pauses hidden
+        await tick();
+        expect(document.body.textContent).not.toContain("onboardingUi.recurringBreaks");
+        await act(async () => typeInto(start, "08:00"));
+        await tick();
+        expect(document.body.textContent).toContain("onboardingUi.recurringBreaks");
+      }
       if ("optional" in id && id.optional) {
         await click("onboardingUi.skipQuestion"); // optional question
       } else {
@@ -142,5 +173,45 @@ describe("onboarding — one question per screen", () => {
   it("hides the hours questions when no working day is chosen, so the total shrinks", async () => {
     const { visibleQuestions } = await import("../src/lib/onboarding-questions");
     expect(visibleQuestions({ workingDays: [] } as never)).toHaveLength(ONBOARDING_QUESTIONS.length - 2);
+  });
+
+  it("'Outro' language becomes a tag and custom/Permuta payment methods are saved, never the 'Other' toggle", async () => {
+    await mount();
+    await act(async () => (document.querySelector('[data-testid="onboarding-welcome"] button') as HTMLButtonElement).click());
+    await tick();
+    await act(async () => typeInto(document.querySelector("#onboarding-preferred-name")!, "Bia"));
+    await click("onboardingUi.continue");
+
+    // languages: tooltip instead of help text; "Outro" needs the typed language
+    expect(document.querySelector('main button[aria-label="onboardingUi.questionInfo"]')).not.toBeNull();
+    await click("Outro");
+    await click("onboardingUi.continue");
+    expect(counter()).toBe(`Pergunta 2 de ${ONBOARDING_QUESTIONS.length}`);
+    expect(document.querySelector("#onboarding-other-language")!.getAttribute("aria-invalid")).toBe("true");
+    await act(async () => typeInto(document.querySelector("#onboarding-other-language")!, "  Libras "));
+    await click("onboardingUi.continue");
+
+    // walk to the payment question
+    while (counter() && !document.body.textContent?.includes("onboardingUi.howDoYourStudentsUsually")) {
+      if (button("onboardingUi.sameAvailabilityYes") && !document.querySelector("main [aria-pressed=true]")) await click("onboardingUi.sameAvailabilityYes");
+      await click(button("onboardingUi.skipQuestion") ? "onboardingUi.skipQuestion" : "onboardingUi.continue");
+    }
+    await click("Permuta");
+    await click("Outro");
+    await click("onboardingUi.continue"); // "Outro" without a method: blocked
+    expect(document.body.textContent).toContain("onboardingUi.otherPaymentRequired");
+    await act(async () => typeInto(document.querySelector("#onboarding-other-payment")!, "Vale-presente"));
+    await click("onboardingUi.continue"); // the typed method is added on Continue
+    while (counter()) await click("onboardingUi.continue");
+
+    await click("onboardingUi.prepareMyBloom");
+    for (let i = 0; i < 20 && !document.body.textContent?.includes("onboardingUi.allSetYourBloomHas"); i++) await tick();
+    const profile = calls.find((c) => c.table === "profiles" && c.op === "update" && (c.payload as { languages_taught?: string[] }).languages_taught)!;
+    expect((profile.payload as { languages_taught: string[] }).languages_taught).toEqual(["English", "Libras"]);
+    const settings = calls.find((c) => c.table === "settings" && c.op === "upsert")!.payload as { notification_preferences: { payment_methods: string[] } };
+    expect(settings.notification_preferences.payment_methods).toEqual(["PIX", "Credit card", "Barter", "Vale-presente"]);
+    const answers = (calls.filter((c) => c.table === "onboarding" && c.op === "upsert").at(-1)!.payload as { answers: { payment_methods: string[]; languages: string[] } }).answers;
+    expect(answers.payment_methods).toEqual(["PIX", "Credit card", "Barter", "Vale-presente"]);
+    expect(answers.languages).toEqual(["English", "Libras"]);
   });
 });

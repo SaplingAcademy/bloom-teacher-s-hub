@@ -253,6 +253,9 @@ export const translations: Record<Language, TranslationDictionary> = {
           Japanese: "Japonês",
           Korean: "Coreano",
           Portuguese: "Português",
+          Mandarin: "Mandarim",
+          Russian: "Russo",
+          Arabic: "Árabe",
           Other: "Outro",
         },
         paymentMethods: {
@@ -269,6 +272,7 @@ export const translations: Record<Language, TranslationDictionary> = {
           "Debit Card": "Cartão de Débito",
           Cash: "Dinheiro",
           "Invoice (Boleto)": "Boleto",
+          Barter: "Permuta",
           Invoice: "Boleto",
           Boleto: "Boleto",
           Other: "Outro",
@@ -303,7 +307,7 @@ export const translations: Record<Language, TranslationDictionary> = {
         },
         frequencies: {
           Monthly: "Mensalidade",
-          total: "Valor Total",
+          total: "Curso - valor total",
           "One-time": "Aula Avulsa",
           Weekly: "Semanal",
         },
@@ -1330,6 +1334,7 @@ export const translations: Record<Language, TranslationDictionary> = {
           "Debit Card": "Debit Card",
           Cash: "Cash",
           "Invoice (Boleto)": "Invoice (Boleto)",
+          Barter: "Barter",
           Invoice: "Invoice",
           Boleto: "Boleto",
           Other: "Other",
@@ -1364,7 +1369,7 @@ export const translations: Record<Language, TranslationDictionary> = {
         },
         frequencies: {
           Monthly: "Monthly",
-          total: "Total Course",
+          total: "Course - total value",
           "One-time": "One-time",
           Weekly: "Weekly",
         },

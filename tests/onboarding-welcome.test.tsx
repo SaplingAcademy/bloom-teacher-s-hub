@@ -60,7 +60,8 @@ describe("onboarding welcome (after the Diagnóstico Inicial)", () => {
     expect(main.className).toContain("max-w-xl");
     expect(main.className).not.toContain("justify-between");
     const label = main.querySelector("label.block")!;
-    expect(label.className).toContain("text-2xl sm:text-[1.75rem] font-extrabold font-outfit text-stone-900");
+    // Question titles use the landing title typeface (font-landing-display), same size and weight.
+    expect(label.className).toContain("text-2xl sm:text-[1.75rem] font-extrabold font-landing-display text-stone-900");
   });
 });
 

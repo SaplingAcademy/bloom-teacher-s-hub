@@ -6,39 +6,13 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
-export interface TeacherLanguageOption {
-  id: string; // e.g. "English" or "Inglês"
-  labelEn: string;
-  labelPt: string;
-}
+import { CANONICAL_LANGUAGES, type TeacherLanguageOption } from "@/lib/teacher-languages";
 
-export const CANONICAL_LANGUAGES: TeacherLanguageOption[] = [
-  { id: "English", labelEn: "English", labelPt: "Inglês" },
-  { id: "Spanish", labelEn: "Spanish", labelPt: "Espanhol" },
-  { id: "French", labelEn: "French", labelPt: "Francês" },
-  { id: "Italian", labelEn: "Italian", labelPt: "Italiano" },
-  { id: "German", labelEn: "German", labelPt: "Alemão" },
-  { id: "Japanese", labelEn: "Japanese", labelPt: "Japonês" },
-  { id: "Korean", labelEn: "Korean", labelPt: "Coreano" },
-  { id: "Portuguese", labelEn: "Portuguese", labelPt: "Português" },
-  { id: "Mandarin", labelEn: "Mandarin", labelPt: "Mandarim" },
-  { id: "Russian", labelEn: "Russian", labelPt: "Russo" },
-  { id: "Arabic", labelEn: "Arabic", labelPt: "Árabe" },
-];
+export { CANONICAL_LANGUAGES, type TeacherLanguageOption };
 
-const LANGUAGE_LABEL_MAP: Record<string, { en: string; pt: string }> = {
-  English: { en: "English", pt: "Inglês" },
-  Spanish: { en: "Spanish", pt: "Espanhol" },
-  French: { en: "French", pt: "Francês" },
-  Italian: { en: "Italian", pt: "Italiano" },
-  German: { en: "German", pt: "Alemão" },
-  Japanese: { en: "Japanese", pt: "Japonês" },
-  Korean: { en: "Korean", pt: "Coreano" },
-  Portuguese: { en: "Portuguese", pt: "Português" },
-  Mandarin: { en: "Mandarin", pt: "Mandarim" },
-  Russian: { en: "Russian", pt: "Russo" },
-  Arabic: { en: "Arabic", pt: "Árabe" },
-};
+const LANGUAGE_LABEL_MAP: Record<string, { en: string; pt: string }> = Object.fromEntries(
+  CANONICAL_LANGUAGES.map((o) => [o.id, { en: o.labelEn, pt: o.labelPt }]),
+);
 
 export function useTeacherLanguages() {
   const { user, profile, updateProfileState, loading: authLoading } = useAuth();

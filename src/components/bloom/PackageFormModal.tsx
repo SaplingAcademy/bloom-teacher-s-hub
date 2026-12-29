@@ -5,10 +5,13 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { useLanguage } from "@/hooks/use-language";
-import { translations, formatOnboardingFrequency, formatOnboardingPaymentMethod } from "@/lib/i18n";
+import { translations, formatOnboardingFrequency } from "@/lib/i18n";
 import { OnboardingPackage } from "@/types/onboarding";
 import { parseCurrencyToNumber, formatNumberToCurrencyInput } from "@/lib/finance-engine";
 import { BillingDurationType, BillingModel, normalizeBillingModel } from "@/lib/billing-domain";
+import { InfoTooltip } from "@/components/bloom/InfoTooltip";
+import { PaymentMethodChips } from "@/components/bloom/PaymentMethodChips";
+import { decodePackageMethods, encodePackageMethods } from "@/lib/teacher-payment-methods";
 
 export interface PackageFormData {
   id?: string;
@@ -16,7 +19,9 @@ export interface PackageFormData {
   price: number;
   frequency: "total" | "Monthly" | "One-time" | "Weekly" | string;
   duration: number;
-  lessons: number;
+  /** Predetermined number of lessons, or null when the teacher leaves it empty (never invented). */
+  lessons: number | null;
+  /** One or more methods, joined by " | " (see teacher-payment-methods.ts). */
   method: string;
   defaultInstallmentCount?: number;
   billingModel?: BillingModel;
@@ -29,6 +34,8 @@ interface PackageFormModalProps {
   onClose: () => void;
   onSave: (pkg: PackageFormData) => void;
   initialData?: PackageFormData | OnboardingPackage | null;
+  /** Teacher's custom payment methods (onboarding answer / settings), offered after the built-ins. */
+  extraMethods?: string[];
 }
 
 export function PackageFormModal({
@@ -36,6 +43,7 @@ export function PackageFormModal({
   onClose,
   onSave,
   initialData,
+  extraMethods = [],
 }: PackageFormModalProps) {
   const { lang, t: tr } = useLanguage();
   const t = (translations[lang === "en" ? "en" : "pt"].finance || {}) as Record<string, string>;
@@ -45,8 +53,9 @@ export function PackageFormModal({
   const [price, setPrice] = useState<string>("");
   const [frequency, setFrequency] = useState<"total" | "Monthly" | "One-time">("Monthly");
   const [duration, setDuration] = useState<string>("");
-  const [lessons, setLessons] = useState<string>("4");
-  const [method, setMethod] = useState("Pix");
+  const [lessons, setLessons] = useState<string>("");
+  const [methods, setMethods] = useState<string[]>(["Pix"]);
+  const [methodsError, setMethodsError] = useState(false);
   const [defaultInstallmentCount, setDefaultInstallmentCount] = useState<string>("");
   const [billingDurationType, setBillingDurationType] = useState<BillingDurationType>("continuous");
   const [contractMonths, setContractMonths] = useState<string>("");
@@ -57,8 +66,9 @@ export function PackageFormModal({
       setPrice(formatNumberToCurrencyInput(initialData.price, lang));
       setFrequency((initialData.frequency as any) || "Monthly");
       setDuration(initialData.duration ? String(initialData.duration) : "");
-      setLessons(String(initialData.lessons ?? 4));
-      setMethod(initialData.method || "Pix");
+      setLessons(initialData.lessons != null && initialData.lessons > 0 ? String(initialData.lessons) : "");
+      const saved = decodePackageMethods(initialData.method);
+      setMethods(saved.length > 0 ? saved : ["Pix"]);
       setDefaultInstallmentCount(initialData.defaultInstallmentCount ? String(initialData.defaultInstallmentCount) : "");
       setBillingDurationType(initialData.billingDurationType || "continuous");
       setContractMonths(initialData.contractMonths ? String(initialData.contractMonths) : "");
@@ -67,13 +77,15 @@ export function PackageFormModal({
       setPrice("");
       setFrequency("Monthly");
       setDuration("");
-      setLessons("4");
-      setMethod("Pix");
+      setLessons("");
+      setMethods(["Pix"]);
       setDefaultInstallmentCount("");
       setBillingDurationType("continuous");
       setContractMonths("");
     }
+    setMethodsError(false);
   }, [initialData, isOpen, lang]);
+
 
   const sanitizeNumeric = (value: string) => value.replace(/[^0-9]/g, "");
 
@@ -95,6 +107,13 @@ export function PackageFormModal({
     if (!lessonDurationMinutes || lessonDurationMinutes < 1) return;
     if (billingModel === "installment_total" && (!installments || installments < 1)) return;
     if (billingModel === "monthly" && billingDurationType === "fixed" && (!fixedMonths || fixedMonths < 1)) return;
+    const method = encodePackageMethods(methods);
+    if (!method) {
+      setMethodsError(true);
+      return;
+    }
+    // Empty lesson count stays empty: no 0 and no default number is saved.
+    const lessonCount = Number(lessons);
 
     onSave({
       id: initialData?.id,
@@ -102,7 +121,7 @@ export function PackageFormModal({
       price: numericPrice,
       frequency,
       duration: lessonDurationMinutes,
-      lessons: Number(lessons) || 1,
+      lessons: Number.isInteger(lessonCount) && lessonCount > 0 ? lessonCount : null,
       method,
       defaultInstallmentCount: billingModel === "installment_total" ? installments : undefined,
       billingModel,
@@ -112,19 +131,25 @@ export function PackageFormModal({
     onClose();
   };
 
+  const LABEL = "text-xs font-bold text-stone-700";
+  const FIELD = "h-10 rounded-xl border border-stone-300 bg-white text-stone-800 text-sm";
+  const SELECT = "h-10 rounded-xl border border-stone-300 bg-white text-stone-800 text-xs font-bold";
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md bg-white rounded-3xl p-6 shadow-2xl space-y-4 max-w-md w-full">
-        <DialogHeader>
-          <DialogTitle className="text-xl font-bold font-outfit text-stone-900">
+      {/* Compact: fits 1366×768 with the footer always visible; only the fields scroll on short screens. */}
+      <DialogContent className="sm:max-w-md bg-white rounded-3xl p-0 gap-0 shadow-2xl max-w-[calc(100vw-1.5rem)] w-full max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden">
+        <DialogHeader className="px-5 pt-5 pb-3 pr-12">
+          <DialogTitle className="text-lg font-bold font-outfit text-stone-900">
             {initialData ? (tr("packageForm.editPackage")) : (tr("packageForm.createNewPackage"))}
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-1 space-y-3">
           {/* Package Name */}
           <div className="space-y-1">
-            <Label htmlFor="modal-pkg-name" className="text-xs font-bold text-stone-700">
+            <Label htmlFor="modal-pkg-name" className={LABEL}>
               {t.packageName}
             </Label>
             <Input
@@ -133,18 +158,18 @@ export function PackageFormModal({
               onChange={(e) => setName(e.target.value)}
               placeholder={t.pkgPlaceholderName}
               required
-              className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-sm focus:ring-2 focus:ring-emerald-700"
+              className={`${FIELD} focus:ring-2 focus:ring-emerald-700`}
             />
           </div>
 
           {/* Billing Model & Price */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label htmlFor="modal-pkg-freq" className="text-xs font-bold text-stone-700">
+              <Label htmlFor="modal-pkg-freq" className={LABEL}>
                 {tr("packageForm.billingModel")}
               </Label>
               <Select value={frequency} onValueChange={(val) => setFrequency(val as any)}>
-                <SelectTrigger id="modal-pkg-freq" className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-xs font-bold">
+                <SelectTrigger id="modal-pkg-freq" className={SELECT}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -156,7 +181,7 @@ export function PackageFormModal({
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="modal-pkg-price" className="text-xs font-bold text-stone-700">
+              <Label htmlFor="modal-pkg-price" className={LABEL}>
                 {frequency === "total"
                   ? (tr("packageForm.totalValue"))
                   : frequency === "Monthly"
@@ -169,20 +194,20 @@ export function PackageFormModal({
                 onChange={setPrice}
                 placeholder="0,00"
                 required
-                className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-sm font-bold"
+                className={`${FIELD} font-bold`}
               />
             </div>
           </div>
 
           {/* Billing duration (only for the monthly model), right after the model and its value */}
           {frequency === "Monthly" && (
-            <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <div className={`grid gap-3 rounded-xl border border-stone-200 bg-stone-50 p-2.5 ${billingDurationType === "fixed" ? "grid-cols-2" : "grid-cols-1"}`}>
               <div className="space-y-1">
-                <Label htmlFor="modal-pkg-duration-type" className="text-xs font-bold text-stone-700">
+                <Label htmlFor="modal-pkg-duration-type" className={LABEL}>
                   {tr("packageForm.billingDuration")}
                 </Label>
                 <Select value={billingDurationType} onValueChange={(value) => setBillingDurationType(value as BillingDurationType)}>
-                  <SelectTrigger id="modal-pkg-duration-type" className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-xs font-bold">
+                  <SelectTrigger id="modal-pkg-duration-type" className={SELECT}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -193,7 +218,7 @@ export function PackageFormModal({
               </div>
               {billingDurationType === "fixed" && (
                 <div className="space-y-1">
-                  <Label htmlFor="modal-pkg-contract-months" className="text-xs font-bold text-stone-700">
+                  <Label htmlFor="modal-pkg-contract-months" className={LABEL}>
                     {tr("packageForm.contractDurationMonths")}
                   </Label>
                   <Input
@@ -204,64 +229,72 @@ export function PackageFormModal({
                     value={contractMonths}
                     onChange={(e) => setContractMonths(sanitizeNumeric(e.target.value))}
                     required
-                    className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-sm font-bold"
+                    className={`${FIELD} font-bold`}
                   />
                 </div>
               )}
             </div>
           )}
 
-          {/* Lessons & Duration */}
+          {/* Lessons (optional) & Duration */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label htmlFor="modal-pkg-lessons" className="text-xs font-bold text-stone-700">
-                {tr("packageForm.noOfLessons")}
-              </Label>
-                <Input
-                  id="modal-pkg-lessons"
-                  type="number"
-                  min={1}
-                  value={lessons}
-                  onChange={(e) => setLessons(sanitizeNumeric(e.target.value))}
-                  required
-                  className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-sm font-bold"
+              <div className="flex items-center gap-1">
+                <Label htmlFor="modal-pkg-lessons" className={LABEL}>
+                  {tr("packageForm.noOfLessons")}
+                </Label>
+                <InfoTooltip
+                  label={tr("packageForm.noOfLessons")}
+                  text={tr("packageForm.lessonsTooltip")}
+                  className="h-5 w-5 text-stone-500"
                 />
+              </div>
+              <Input
+                id="modal-pkg-lessons"
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={lessons}
+                onChange={(e) => setLessons(sanitizeNumeric(e.target.value))}
+                placeholder={tr("packageForm.lessonsPlaceholder")}
+                className={`${FIELD} font-bold placeholder:font-normal`}
+              />
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="modal-pkg-duration" className="text-xs font-bold text-stone-700">
+              <Label htmlFor="modal-pkg-duration" className={`${LABEL} block leading-5`}>
                 {tr("packageForm.lessonDurationMin")}
               </Label>
-                <Input
-                  id="modal-pkg-duration"
-                  type="number"
-                  min={15}
-                  step={15}
-                  value={duration}
-                  onChange={(e) => setDuration(sanitizeNumeric(e.target.value))}
-                  required
-                  className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-sm font-bold"
-                />
+              <Input
+                id="modal-pkg-duration"
+                type="number"
+                min={15}
+                step={15}
+                value={duration}
+                onChange={(e) => setDuration(sanitizeNumeric(e.target.value))}
+                required
+                className={`${FIELD} font-bold`}
+              />
             </div>
           </div>
 
           {/* Installment Suggestion for Total Course Value */}
           {frequency === "total" && (
-            <div className="space-y-1 pt-1">
-              <Label htmlFor="modal-pkg-installments" className="text-xs font-bold text-stone-700">
+            <div className="space-y-1">
+              <Label htmlFor="modal-pkg-installments" className={LABEL}>
                 {tr("packageForm.suggestedDefaultInstallments")}
               </Label>
               <div className="flex items-center gap-2">
-                  <Input
-                    id="modal-pkg-installments"
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={defaultInstallmentCount}
-                    onChange={(e) => setDefaultInstallmentCount(sanitizeNumeric(e.target.value))}
-                    required
-                    className="h-11 w-24 rounded-xl border border-stone-300 bg-white text-stone-800 text-sm font-bold text-center"
-                  />
+                <Input
+                  id="modal-pkg-installments"
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={defaultInstallmentCount}
+                  onChange={(e) => setDefaultInstallmentCount(sanitizeNumeric(e.target.value))}
+                  required
+                  className={`${FIELD} w-20 font-bold text-center`}
+                />
                 <span className="text-xs text-stone-500 font-medium">
                   {tr("packageForm.installmentsChosenPerStudent")}
                 </span>
@@ -269,36 +302,40 @@ export function PackageFormModal({
             </div>
           )}
 
-          {/* Payment Method */}
-          <div className="space-y-1">
-            <Label htmlFor="modal-pkg-method" className="text-xs font-bold text-stone-700">
-              {t.paymentMethod}
-            </Label>
-            <Select value={method} onValueChange={setMethod}>
-              <SelectTrigger id="modal-pkg-method" className="h-11 rounded-xl border border-stone-300 bg-white text-stone-800 text-xs font-bold">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Pix">Pix</SelectItem>
-                <SelectItem value="Bank Transfer">{formatOnboardingPaymentMethod("Bank transfer", lang)}</SelectItem>
-                <SelectItem value="Credit Card">{formatOnboardingPaymentMethod("Credit card", lang)}</SelectItem>
-                <SelectItem value="Cash">{formatOnboardingPaymentMethod("Cash", lang)}</SelectItem>
-              </SelectContent>
-            </Select>
+          {/* Payment methods (one or more) */}
+          <fieldset id="modal-pkg-methods" className="space-y-1.5" aria-describedby={methodsError ? "modal-pkg-methods-error" : undefined}>
+            <legend className={`${LABEL} mb-1.5 flex items-baseline gap-1.5`}>
+              <span>{tr("packageForm.paymentMethods")}</span>
+              <span className="font-medium text-stone-400">{tr("packageForm.paymentMethodsHint")}</span>
+            </legend>
+            <PaymentMethodChips
+              value={methods}
+              onChange={(next) => {
+                setMethodsError(false);
+                setMethods(next);
+              }}
+              extraMethods={extraMethods}
+            />
+            {methodsError && (
+              <p id="modal-pkg-methods-error" role="alert" className="text-xs font-semibold text-destructive">
+                {tr("packageForm.paymentMethodsRequired")}
+              </p>
+            )}
+          </fieldset>
           </div>
 
-          {/* Footer CTAs */}
-          <DialogFooter className="pt-3 flex justify-end gap-2">
+          {/* Footer CTAs: always visible */}
+          <DialogFooter className="px-5 py-4 mt-1 border-t border-stone-100 flex flex-row justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="h-11 px-4 rounded-xl border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 font-bold text-sm transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-xl border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 font-bold text-sm transition-colors cursor-pointer"
             >
               {t.btnCancel}
             </button>
             <button
               type="submit"
-              className="h-11 px-6 rounded-xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] font-bold text-sm transition-colors cursor-pointer shadow-md"
+              className="h-10 px-5 rounded-xl bg-[#163020] text-[#F4EBE1] hover:bg-[#1a3825] font-bold text-sm transition-colors cursor-pointer shadow-md"
             >
               {initialData ? (tr("packageForm.saveChanges")) : (tr("packageForm.createPackage"))}
             </button>

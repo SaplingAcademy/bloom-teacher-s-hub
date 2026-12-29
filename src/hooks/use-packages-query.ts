@@ -7,7 +7,9 @@ export interface PackageQueryItem {
   price: number;
   frequency: "total" | "Monthly" | "Weekly" | "One-time" | string;
   duration: number;
-  lessons: number;
+  /** Predetermined lessons; null when the teacher did not inform one (never a default). */
+  lessons: number | null;
+  /** One or more methods joined by " | " (teacher-payment-methods.ts). */
   method: string;
   defaultInstallmentCount: number;
   billingModel: "monthly" | "installment_total" | "one_time";
@@ -39,7 +41,7 @@ export function usePackagesQuery(teacherId: string | undefined) {
         price: Number(d.price) || 0,
         frequency: d.frequency || "Monthly",
         duration: Number(d.lesson_duration_minutes ?? d.duration) || 0,
-        lessons: Number(d.lessons) || 4,
+        lessons: Number(d.lessons) > 0 ? Number(d.lessons) : null,
         method: d.method || "Pix",
         defaultInstallmentCount: d.billing_model === "installment_total" && d.default_installment_count
           ? Number(d.default_installment_count)

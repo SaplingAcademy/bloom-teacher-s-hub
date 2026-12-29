@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { useLanguage } from "@/hooks/use-language";
+import { useTeacherPaymentMethods } from "@/hooks/use-teacher-payment-methods";
 import { supabase } from "@/lib/supabase";
 import type { Lead } from "@/lib/automation-engine";
 import type { RealInvoice } from "@/lib/finance-engine";
@@ -67,6 +68,7 @@ function ViewOriginLink({ studentId, label, onClose }: { studentId: string; labe
 
 export function PriorityModuleActions({ teacherId, action, onClose, onSaved }: Props) {
   const { t } = useLanguage();
+  const { customMethods } = useTeacherPaymentMethods(teacherId);
   if (action.kind === "lead") return <LeadAction teacherId={teacherId} leadId={action.leadId} onClose={onClose} onSaved={() => onSaved("lead")} />;
   if (action.kind === "contract") {
     return (
@@ -74,6 +76,7 @@ export function PriorityModuleActions({ teacherId, action, onClose, onSaved }: P
         isOpen
         onClose={onClose}
         teacherId={teacherId}
+        extraMethods={customMethods}
         studentId={action.studentId}
         studentName={action.studentName}
         onRenewalCompleted={() => onSaved("contract")}
@@ -84,6 +87,7 @@ export function PriorityModuleActions({ teacherId, action, onClose, onSaved }: P
   return (
     <PaymentAction
       teacherId={teacherId}
+      extraMethods={customMethods}
       invoiceId={action.invoiceId}
       onClose={onClose}
       onSaved={() => onSaved("payment")}
@@ -179,7 +183,7 @@ function LeadAction({ teacherId, leadId, onClose, onSaved }: { teacherId: string
   );
 }
 
-function PaymentAction({ teacherId, invoiceId, onClose, onSaved, secondaryAction }: { teacherId: string; invoiceId: string; onClose: () => void; onSaved: () => void; secondaryAction?: React.ReactNode }) {
+function PaymentAction({ teacherId, invoiceId, onClose, onSaved, secondaryAction, extraMethods }: { teacherId: string; invoiceId: string; onClose: () => void; onSaved: () => void; secondaryAction?: React.ReactNode; extraMethods?: string[] }) {
   const { t, lang } = useLanguage();
   const [invoice, setInvoice] = useState<RealInvoice | null>(null);
 
@@ -201,6 +205,7 @@ function PaymentAction({ teacherId, invoiceId, onClose, onSaved, secondaryAction
       invoice={invoice}
       mode="pay"
       teacherId={teacherId}
+      extraMethods={extraMethods}
       lang={lang}
       labels={{
         titlePay: L("payTitle"),
