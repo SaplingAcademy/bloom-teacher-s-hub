@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { detectLanguage, formatStatusLabel, matchLanguage, fmt, t, translations } from "../src/lib/i18n";
+import { DEFAULT_LANGUAGE, detectLanguage, formatStatusLabel, languageToHtmlLang, matchLanguage, resolveLanguage, fmt, t, translations } from "../src/lib/i18n";
 import { uiTranslations } from "../src/lib/i18n-ui";
 
 describe("language detection", () => {
@@ -9,10 +9,25 @@ describe("language detection", () => {
     expect(matchLanguage("en-GB")).toBe("en");
     expect(matchLanguage("ja-JP")).toBeNull();
   });
-  it("uses first supported browser locale, else English", () => {
+  it("uses first supported locale, else pt-BR (Bloom's default)", () => {
     expect(detectLanguage(["ja-JP", "pt-BR"])).toBe("pt");
     expect(detectLanguage(["en-US"])).toBe("en");
-    expect(detectLanguage(["ja-JP"])).toBe("en");
+    expect(detectLanguage(["ja-JP"])).toBe("pt");
+    expect(detectLanguage([])).toBe("pt");
+  });
+  it("defaults to pt-BR without an established preference; profile > manual device choice > pt-BR", () => {
+    expect(DEFAULT_LANGUAGE).toBe("pt");
+    expect(resolveLanguage({})).toBe("pt");
+    // an earlier automatic (non-manual) "en" saved on the device is not a preference
+    expect(resolveLanguage({ manual: false, saved: "en" })).toBe("pt");
+    expect(resolveLanguage({ manual: true, saved: "en" })).toBe("en");
+    expect(resolveLanguage({ manual: true, saved: "xx" })).toBe("pt");
+    expect(resolveLanguage({ profileLocale: "en-US", manual: true, saved: "pt" })).toBe("en");
+    expect(resolveLanguage({ profileLocale: "pt-BR", manual: true, saved: "en" })).toBe("pt");
+    expect(resolveLanguage({ profileLocale: null, manual: true, saved: "en" })).toBe("en");
+    expect(resolveLanguage({ profileLocale: "", manual: false, saved: null })).toBe("pt");
+    expect(languageToHtmlLang("pt")).toBe("pt-BR");
+    expect(languageToHtmlLang("en")).toBe("en");
   });
 });
 
