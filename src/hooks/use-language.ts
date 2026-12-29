@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { Language, detectLanguage, matchLanguage, languageToLocale, t as translate, formatStatusLabel as formatStatus, formatWeekdayName as formatWeekday } from "@/lib/i18n";
+import { Language, DEFAULT_LANGUAGE, resolveLanguage, matchLanguage, languageToHtmlLang, languageToLocale, t as translate, formatStatusLabel as formatStatus, formatWeekdayName as formatWeekday } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 import { isStudentUser } from "@/lib/student-portal/activation";
@@ -18,27 +18,28 @@ const LANG_MANUAL_KEY = "bloom.dashboard.lang.manual";
 const LanguageContext = createContext<LanguageContextProps | undefined>(undefined);
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  // SSR-safe initial value; the real language is resolved after hydration.
-  const [lang, setLangState] = useState<Language>("pt");
+  // SSR-safe initial value (pt-BR, Bloom's default); the device choice is applied after hydration.
+  const [lang, setLangState] = useState<Language>(DEFAULT_LANGUAGE);
 
   const applyLang = useCallback((next: Language) => {
     setLangState(next);
     if (typeof window !== "undefined") localStorage.setItem(LANG_KEY, next);
   }, []);
 
-  // 1) Before any account preference is known: a manual choice made on this
-  //    device wins, otherwise the browser/device locale decides.
+  // Keeps <html lang> in step (screen readers, spell-check, browser translation prompts).
+  useEffect(() => {
+    if (typeof document !== "undefined") document.documentElement.lang = languageToHtmlLang(lang);
+  }, [lang]);
+
+  // 1) Before any account preference is known: a manual choice made on this device wins,
+  //    otherwise pt-BR (resolveLanguage). The browser locale is not used, so an English browser no
+  //    longer turns the invite, sign-up, e-mail confirmation, sign-in or onboarding into English.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const saved = localStorage.getItem(LANG_KEY);
-    const manual = localStorage.getItem(LANG_MANUAL_KEY) === "1";
-    const savedLang = matchLanguage(saved);
-    if (manual && savedLang) {
-      applyLang(savedLang);
-    } else {
-      const nav = window.navigator;
-      applyLang(detectLanguage(nav.languages?.length ? nav.languages : [nav.language]));
-    }
+    applyLang(resolveLanguage({
+      manual: localStorage.getItem(LANG_MANUAL_KEY) === "1",
+      saved: localStorage.getItem(LANG_KEY),
+    }));
   }, [applyLang]);
 
   // 2) Once signed in, profiles.locale (the teacher's saved choice) prevails.
@@ -54,6 +55,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
           .select("locale")
           .eq("id", userId)
           .maybeSingle();
+        // Only a saved locale changes anything; an empty one keeps the device choice or pt-BR,
+        // and nothing is written to the profile here (existing preferences are never overwritten).
         const dbLang = matchLanguage(profile?.locale);
         if (active && dbLang) applyLang(dbLang);
       } catch (err) {

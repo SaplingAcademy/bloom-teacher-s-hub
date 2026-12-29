@@ -2344,8 +2344,13 @@ export function fmt(template: string, ...args: Array<string | number | null | un
 
 /** Languages with a complete dictionary. Add a code here only after its dictionary is complete. */
 export const SUPPORTED_LANGUAGES: readonly Language[] = ["pt", "en"];
-/** Used when none of the user's locales is supported. */
-export const FALLBACK_LANGUAGE: Language = "en";
+/**
+ * Bloom's default language (pt-BR): used whenever the user has no established preference (no
+ * profiles.locale, no manual choice on this device), e.g. a new teacher opening an invite link.
+ */
+export const DEFAULT_LANGUAGE: Language = "pt";
+/** Used when none of the given locales is supported. */
+export const FALLBACK_LANGUAGE: Language = DEFAULT_LANGUAGE;
 
 /** Maps a single locale tag (pt-BR, en_GB, ja-JP…) to a supported language, or null. */
 export function matchLanguage(locale: string | null | undefined): Language | null {
@@ -2361,6 +2366,28 @@ export function detectLanguage(locales: readonly (string | null | undefined)[]):
     if (m) return m;
   }
   return FALLBACK_LANGUAGE;
+}
+
+/**
+ * Language precedence (pure, shared by LanguageProvider and tests):
+ * profiles.locale (the account's saved choice) > manual choice on this device > DEFAULT_LANGUAGE.
+ * The browser/device locale is never used: a browser in English must not switch a Brazilian
+ * teacher's invite, sign-up or onboarding to English. English stays one voluntary click away.
+ */
+export function resolveLanguage(input: {
+  profileLocale?: string | null;
+  manual?: boolean;
+  saved?: string | null;
+}): Language {
+  const fromProfile = matchLanguage(input.profileLocale);
+  if (fromProfile) return fromProfile;
+  const fromDevice = input.manual ? matchLanguage(input.saved) : null;
+  return fromDevice ?? DEFAULT_LANGUAGE;
+}
+
+/** BCP 47 tag for <html lang> and Intl (pt → pt-BR). */
+export function languageToHtmlLang(lang: Language): string {
+  return lang === "pt" ? "pt-BR" : "en";
 }
 
 /** Locale written to profiles.locale for a manually chosen language. */
