@@ -5,6 +5,7 @@ import { navSections, bottomNav } from "@/lib/navigation";
 import { SidebarAccountMenu } from "@/components/layout/SidebarAccountMenu";
 import { usePlan } from "@/hooks/use-plan";
 import { ACADEMY_PUBLISHED } from "@/lib/academy-access";
+import { isNavItemClosed } from "@/lib/restricted-modules";
 import { BloomMark } from "@/components/bloom/Logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -204,15 +205,20 @@ export function AppSidebar({
 
               <ul className="space-y-1">
                 {section.items.map((item) => {
-                  const active = !item.disabled && isActive(item.to);
+                  // Community and Bloom Academy: closed to teachers ("Em breve"), open to super_admin.
+                  const closed = isNavItemClosed(item.id, isSuperAdmin);
+                  const disabled = Boolean(item.disabled) || closed;
+                  const active = !disabled && isActive(item.to);
                   const itemLabel = item.id === "academy" ? t("academy.nav") : t(`nav.${item.id}`, item.label);
-                  const badgeLabel = item.id === "academy"
-                    ? (!ACADEMY_PUBLISHED && !isSuperAdmin ? t("academy.soonBadge") : null)
-                    : item.badge ? t("nav.soon", item.badge) : null;
+                  const badgeLabel = closed
+                    ? t("nav.soon", "Soon")
+                    : item.id === "academy"
+                      ? (!ACADEMY_PUBLISHED && !isSuperAdmin ? t("academy.soonBadge") : null)
+                      : item.badge ? t("nav.soon", item.badge) : null;
 
                   const baseClasses = cn(
                     rowClasses,
-                    item.disabled
+                    disabled
                       ? "cursor-not-allowed text-sidebar-foreground/40 opacity-60"
                       : active
                         ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm font-semibold cursor-pointer"
@@ -239,7 +245,7 @@ export function AppSidebar({
                     </span>
                   );
 
-                  const linkContent = item.disabled ? (
+                  const linkContent = disabled ? (
                     <span
                       aria-disabled="true"
                       aria-label={itemLabel}
@@ -268,7 +274,7 @@ export function AppSidebar({
                           <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
                           <TooltipContent side="right" sideOffset={10}>
                             <p className="text-xs font-semibold">{itemLabel}</p>
-                            {item.id === "academy" && badgeLabel && <p className="mt-1 text-xs">{badgeLabel}</p>}
+                            {(closed || item.id === "academy") && badgeLabel && <p className="mt-1 text-xs">{badgeLabel}</p>}
                           </TooltipContent>
                         </Tooltip>
                     </li>

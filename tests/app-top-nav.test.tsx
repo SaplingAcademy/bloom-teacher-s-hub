@@ -99,8 +99,17 @@ describe("AppTopNav mega menu", () => {
     expect(sections).toEqual([
       { title: "Gestão", items: ["Visão Geral", "Agenda", "Alunos", "Leads"] },
       { title: "Negócio", items: ["Financeiro", "Crescimento", "Workspace"] },
-      { title: "Recursos", items: ["Biblioteca", "Jogos", "Comunidade", "Bloom AcademyEm breve"] },
+      { title: "Recursos", items: ["Biblioteca", "Jogos", "ComunidadeEm breve", "Bloom AcademyEm breve"] },
     ]);
+    // Community and Academy: same look as the Marketplace had (grey text and icon, badge, no link)
+    const closed = [...panel().querySelectorAll('[aria-disabled="true"]')];
+    expect(closed.map((el) => el.textContent)).toEqual(["ComunidadeEm breve", "Bloom AcademyEm breve"]);
+    for (const el of closed) {
+      expect(el.tagName).toBe("SPAN");
+      expect(el.className).toContain("text-muted-foreground/60");
+      expect(el.querySelector("svg")!.getAttribute("class")).toContain("text-muted-foreground/50");
+    }
+    expect(panel().querySelector('a[href="/community"], a[href="/academy"]')).toBeNull();
     const current = panel().querySelectorAll('[aria-current="page"]');
     expect([...current].map((a) => a.getAttribute("href"))).toEqual(["/finance"]);
     // Mercado (and its "Em breve" badge) is no longer in the menu
@@ -160,6 +169,11 @@ describe("AppTopNav mega menu", () => {
     expect(panel().querySelector('a[href="/admin"]')).toBeNull();
     expect(panel().textContent).not.toContain("Marketplace"); // hidden for everyone, super_admin included
     expect(panel().textContent).not.toContain("Bloom AcademyComing Soon"); // super_admin sees Academy without the badge
+    // super_admin keeps Community and Academy open (links, no badge) for maintenance and tests
+    expect(panel().querySelector('a[href="/community"]')).not.toBeNull();
+    expect(panel().querySelector('a[href="/academy"]')).not.toBeNull();
+    expect(panel().querySelector('[aria-disabled="true"]')).toBeNull();
+    expect(panel().textContent).not.toContain("Coming Soon");
     click(accountTrigger());
     expect(document.querySelector('a[href="/admin"]')!.textContent).toContain("Administration");
   });
