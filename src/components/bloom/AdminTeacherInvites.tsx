@@ -20,7 +20,9 @@ import { fmt } from "@/lib/i18n";
 import {
   ADMIN_TEACHER_INVITES_QUERY_KEY,
   createTeacherInvite,
+  canSetInviteDuration,
   DEFAULT_INVITE_DAYS,
+  inviteEndsAtForDuration,
   extendTeacherInvite,
   inviteErrorMarker,
   inviteLink,
@@ -31,6 +33,7 @@ import {
   MAX_INVITE_DAYS,
   regenerateTeacherInviteLink,
   revokeTeacherInvite,
+  setTeacherInviteDuration,
   type AdminTeacherInvite,
   type IssuedInvite,
   type TeacherInviteStatus,
@@ -75,25 +78,29 @@ export function AdminTeacherInvites() {
   const [email, setEmail] = useState("");
   const [days, setDays] = useState(String(DEFAULT_INVITE_DAYS));
   const [formError, setFormError] = useState<string | null>(null);
-  const [issued, setIssued] = useState<{ name: string; invite: IssuedInvite } | null>(null);
+  const [issued, setIssued] = useState<{ name: string; invite: IssuedInvite; days?: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [extending, setExtending] = useState<AdminTeacherInvite | null>(null);
   const [extendDays, setExtendDays] = useState("30");
   const [revoking, setRevoking] = useState<AdminTeacherInvite | null>(null);
+  const [durationOf, setDurationOf] = useState<AdminTeacherInvite | null>(null);
+  const [durationDays, setDurationDays] = useState(String(DEFAULT_INVITE_DAYS));
+  const [durationError, setDurationError] = useState<string | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
 
-  const showLink = (who: string, invite: IssuedInvite) => {
+  const showLink = (who: string, invite: IssuedInvite, days?: number) => {
     setCopied(false);
-    setIssued({ name: who, invite });
+    setIssued({ name: who, invite, days });
   };
 
   const create = useMutation({
-    mutationFn: () => createTeacherInvite({ email, teacherName: name, durationDays: Number(days) }),
-    onSuccess: async (invite) => {
-      showLink(name.trim(), invite);
+    mutationFn: (durationDays: number) => createTeacherInvite({ email, teacherName: name, durationDays }),
+    onSuccess: async (invite, durationDays) => {
+      // The chosen duration is confirmed in the link dialog and kept in the field: 30 is only the
+      // initial value, never restored behind the admin's back.
+      showLink(name.trim(), invite, durationDays);
       setName("");
       setEmail("");
-      setDays(String(DEFAULT_INVITE_DAYS));
       await refresh();
     },
     onError: (error) => setFormError(errorText(error)),
@@ -115,6 +122,20 @@ export function AdminTeacherInvites() {
     },
     onError: (error) => toast.error(errorText(error)),
   });
+  const setDuration = useMutation({
+    mutationFn: ({ invite, days: total }: { invite: AdminTeacherInvite; days: number }) => setTeacherInviteDuration(invite.id, total),
+    onSuccess: async () => {
+      toast.success(label("durationSaved"));
+      setDurationOf(null);
+      await refresh();
+    },
+    onError: (error) =>
+      setDurationError(
+        !inviteErrorMarker(error) && isInviteSchemaMissing(error as { code?: string; message?: string })
+          ? label("errors.durationNotInstalled")
+          : errorText(error),
+      ),
+  });
   const revoke = useMutation({
     mutationFn: ({ invite, reason }: { invite: AdminTeacherInvite; reason: string }) => revokeTeacherInvite(invite.id, reason),
     onSuccess: async () => {
@@ -134,7 +155,7 @@ export function AdminTeacherInvites() {
     if (!name.trim()) return setFormError(label("errors.INVITE_INVALID_NAME"));
     if (!isValidInviteEmail(email)) return setFormError(label("errors.INVITE_INVALID_EMAIL"));
     if (!isValidInviteDays(Number(days))) return setFormError(label("errors.INVITE_INVALID_DURATION"));
-    create.mutate();
+    create.mutate(Number(days));
   };
 
   const link = issued ? inviteLink(window.location.origin, issued.invite.token) : "";
@@ -222,6 +243,16 @@ export function AdminTeacherInvites() {
                   {invite.status !== "revoked" && invite.status !== "link_expired" && !(invite.activated_at && !invite.teacher_id) ? (
                     <Button size="sm" variant="outline" onClick={() => { setExtendDays("30"); setExtending(invite); }}>{label("extend")}</Button>
                   ) : null}
+                  {canSetInviteDuration(invite) ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-testid="invite-set-duration"
+                      onClick={() => { setDurationDays(String(invite.duration_days)); setDurationError(null); setDurationOf(invite); }}
+                    >
+                      {label("setDuration")}
+                    </Button>
+                  ) : null}
                   {invite.status !== "revoked" ? (
                     <Button size="sm" variant="outline" className="text-destructive" onClick={() => { setRevokeReason(""); setRevoking(invite); }}>
                       {label("revoke")}
@@ -240,6 +271,9 @@ export function AdminTeacherInvites() {
           <DialogHeader>
             <DialogTitle>{fmt(label("linkReady"), issued?.name ?? "")}</DialogTitle>
             <DialogDescription>{label("linkHint")}</DialogDescription>
+            {issued?.days ? (
+              <p className="text-sm font-medium text-foreground" data-testid="invite-issued-duration">{fmt(label("issuedDuration"), issued.days)}</p>
+            ) : null}
           </DialogHeader>
           <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" data-testid="invite-link" aria-label={label("copy")} />
           <DialogFooter>
@@ -269,6 +303,49 @@ export function AdminTeacherInvites() {
               onClick={() => extending && extend.mutate({ invite: extending, add: Number(extendDays) })}
             >
               {label("extendConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={durationOf !== null} onOpenChange={(open) => !open && setDurationOf(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{fmt(label("setDurationTitle"), durationOf?.teacher_name ?? "")}</DialogTitle>
+            <DialogDescription>
+              {durationOf?.activated_at
+                ? fmt(label("setDurationActiveBody"), date(durationOf.activated_at))
+                : label("setDurationPendingBody")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="invite-duration-days">{label("setDurationDays")}</Label>
+            <Input
+              id="invite-duration-days"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_INVITE_DAYS}
+              value={durationDays}
+              onChange={(e) => { setDurationDays(e.target.value); setDurationError(null); }}
+            />
+            {durationOf && isValidInviteDays(Number(durationDays)) ? (
+              <p className="text-xs text-muted-foreground" data-testid="invite-duration-preview">
+                {durationOf.activated_at
+                  ? fmt(label("setDurationPreviewActive"), date(inviteEndsAtForDuration(durationOf.activated_at, Number(durationDays))?.toISOString() ?? null))
+                  : fmt(label("setDurationPreviewPending"), Number(durationDays))}
+              </p>
+            ) : null}
+            {durationError ? <p role="alert" className="text-sm text-destructive">{durationError}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDurationOf(null)}>{label("cancel")}</Button>
+            <Button
+              data-testid="invite-duration-save"
+              disabled={setDuration.isPending || !isValidInviteDays(Number(durationDays))}
+              onClick={() => durationOf && setDuration.mutate({ invite: durationOf, days: Number(durationDays) })}
+            >
+              {label("setDurationConfirm")}
             </Button>
           </DialogFooter>
         </DialogContent>
