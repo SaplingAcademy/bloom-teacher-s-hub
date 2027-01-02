@@ -273,6 +273,33 @@ export async function extendTeacherInvite(inviteId: string, days: number): Promi
   if (error) throw error;
 }
 
+/**
+ * Defines the exact duration of an invite (never adds): not activated yet → days counted from the
+ * activation; already activated → ends at activated_at + days (refused if that end has passed).
+ */
+export async function setTeacherInviteDuration(inviteId: string, days: number): Promise<void> {
+  const { error } = await supabase.rpc("admin_set_teacher_invite_duration", { p_invite_id: inviteId, p_days: days });
+  if (error) throw error;
+}
+
+/** Who can have the duration changed: not revoked, and an activated invite still tied to its account. */
+export function canSetInviteDuration(invite: Pick<AdminTeacherInvite, "status" | "activated_at" | "teacher_id">): boolean {
+  if (invite.status === "revoked") return false;
+  return !(invite.activated_at && !invite.teacher_id);
+}
+
+/**
+ * End of the free access for a given duration, as the database computes it: activated invites end
+ * at activated_at + days (exact days, not calendar rounding); not activated → null (counted from
+ * the activation). Presentation only.
+ */
+export function inviteEndsAtForDuration(activatedAt: string | null, days: number): Date | null {
+  if (!activatedAt) return null;
+  const start = new Date(activatedAt).getTime();
+  if (!Number.isFinite(start)) return null;
+  return new Date(start + days * 86_400_000);
+}
+
 export async function revokeTeacherInvite(inviteId: string, reason?: string): Promise<void> {
   const { error } = await supabase.rpc("admin_revoke_teacher_invite", {
     p_invite_id: inviteId,
@@ -289,6 +316,7 @@ export const INVITE_ERROR_MARKERS = [
   "INVITE_INVALID_NAME",
   "INVITE_INVALID_DURATION",
   "INVITE_EXTENSION_TOO_LONG",
+  "INVITE_DURATION_ALREADY_ENDED",
   "INVITE_NOT_FOUND",
   "INVITE_NOT_PENDING",
   "INVITE_REVOKED",

@@ -25,7 +25,9 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import {
+  canSetInviteDuration,
   clearPendingInvite,
+  inviteEndsAtForDuration,
   inviteErrorMarker,
   inviteLink,
   inviteTokenFromHash,
@@ -303,5 +305,96 @@ describe("Convites no painel admin", () => {
     await act(async () => (q('[data-testid="invite-create"]') as HTMLButtonElement).click());
     expect(document.body.textContent).toContain("teacherInvites.admin.errors.INVITE_INVALID_NAME");
     expect(m.rpc).not.toHaveBeenCalledWith("admin_create_teacher_invite", expect.anything());
+  });
+});
+
+describe("Convites: duração escolhida e alteração de duração", () => {
+  const setValue = (sel: string, value: string) => {
+    const input = q(sel) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const pending = { id: "p1", email: "bia@x.test", teacher_name: "Bia", duration_days: 30, status: "pending", created_at: "2026-12-01T00:00:00Z", link_expires_at: "2026-12-31T00:00:00Z", activated_at: null, access_ends_at: null, days_remaining: 30, teacher_id: null, revoked_at: null, revoke_reason: null };
+  const active = { id: "a1", email: "ana@x.test", teacher_name: "Ana", duration_days: 30, status: "active", created_at: "2026-12-01T00:00:00Z", link_expires_at: "2026-12-31T00:00:00Z", activated_at: "2026-12-20T12:00:00Z", access_ends_at: "2027-01-19T12:00:00Z", days_remaining: 20, teacher_id: "u1", revoked_at: null, revoke_reason: null };
+  const revoked = { ...pending, id: "r1", status: "revoked", revoked_at: "2026-12-05T00:00:00Z" };
+  const deleted = { ...active, id: "x1", teacher_id: null };
+
+  it.each([7, 15, 30, 60])("cria convite de %i dias: envia exatamente esse valor e mantém a escolha no campo", async (n) => {
+    m.rpc.mockImplementation(async (fn: string) =>
+      fn === "admin_list_teacher_invites" ? { data: [], error: null }
+        : { data: { invite_id: "n1", token: TOKEN, link_expires_at: "2027-01-28T00:00:00Z" }, error: null });
+    await mount(createElement(AdminTeacherInvites));
+    expect((q("#invite-days") as HTMLInputElement).value).toBe("30"); // 30 only as the initial value
+    await act(async () => { setValue("#invite-name", "Caio"); setValue("#invite-email", "caio@x.test"); setValue("#invite-days", String(n)); });
+    await act(async () => (q('[data-testid="invite-create"]') as HTMLButtonElement).click());
+    await flush();
+    expect(m.rpc).toHaveBeenCalledWith("admin_create_teacher_invite", { p_email: "caio@x.test", p_teacher_name: "Caio", p_duration_days: n });
+    expect(q('[data-testid="invite-issued-duration"]')).not.toBeNull(); // the link dialog confirms the days
+    expect((q("#invite-days") as HTMLInputElement).value).toBe(String(n)); // never silently reset to 30
+  });
+
+  it("convite pendente: altera 30 → 15 definindo (não somando) a duração", async () => {
+    m.rpc.mockImplementation(async (fn: string) => (fn === "admin_list_teacher_invites" ? { data: [pending], error: null } : { data: {}, error: null }));
+    await mount(createElement(AdminTeacherInvites));
+    await act(async () => (q('[data-testid="invite-set-duration"]') as HTMLButtonElement).click());
+    expect((q("#invite-duration-days") as HTMLInputElement).value).toBe("30"); // starts at the current duration
+    expect(document.body.textContent).toContain("teacherInvites.admin.setDurationPendingBody");
+    await act(async () => setValue("#invite-duration-days", "15"));
+    expect(q('[data-testid="invite-duration-preview"]')!.textContent).toContain("setDurationPreviewPending");
+    await act(async () => (q('[data-testid="invite-duration-save"]') as HTMLButtonElement).click());
+    await flush();
+    expect(m.rpc).toHaveBeenCalledWith("admin_set_teacher_invite_duration", { p_invite_id: "p1", p_days: 15 });
+    expect(m.rpc).not.toHaveBeenCalledWith("admin_extend_teacher_invite", expect.anything());
+    expect(q("#invite-duration-days")).toBeNull(); // dialog closed after saving
+    expect(m.rpc.mock.calls.filter(([fn]) => fn === "admin_list_teacher_invites").length).toBeGreaterThan(1); // list refreshed
+  });
+
+  it("convite ativo: a duração conta da ativação e mostra o novo vencimento; erro do banco aparece no diálogo", async () => {
+    m.rpc.mockImplementation(async (fn: string) =>
+      fn === "admin_list_teacher_invites" ? { data: [active], error: null }
+        : { data: null, error: { message: "INVITE_DURATION_ALREADY_ENDED", code: "22023" } });
+    await mount(createElement(AdminTeacherInvites));
+    await act(async () => (q('[data-testid="invite-set-duration"]') as HTMLButtonElement).click());
+    expect(document.body.textContent).toContain("teacherInvites.admin.setDurationActiveBody");
+    await act(async () => setValue("#invite-duration-days", "5"));
+    expect(q('[data-testid="invite-duration-preview"]')!.textContent).toContain("setDurationPreviewActive");
+    await act(async () => (q('[data-testid="invite-duration-save"]') as HTMLButtonElement).click());
+    await flush();
+    expect(m.rpc).toHaveBeenCalledWith("admin_set_teacher_invite_duration", { p_invite_id: "a1", p_days: 5 });
+    expect(document.body.textContent).toContain("teacherInvites.admin.errors.INVITE_DURATION_ALREADY_ENDED");
+    expect(q("#invite-duration-days")).not.toBeNull(); // stays open with the error
+    await act(async () => setValue("#invite-duration-days", "0"));
+    expect((q('[data-testid="invite-duration-save"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("revogado ou com a conta excluída: sem a opção de alterar a duração", async () => {
+    m.rpc.mockImplementation(async (fn: string) => (fn === "admin_list_teacher_invites" ? { data: [revoked, deleted], error: null } : { data: {}, error: null }));
+    await mount(createElement(AdminTeacherInvites));
+    expect(document.querySelectorAll('[data-testid="invite-set-duration"]')).toHaveLength(0);
+    expect(canSetInviteDuration(pending as never)).toBe(true);
+    expect(canSetInviteDuration({ ...pending, status: "link_expired" } as never)).toBe(true);
+    expect(canSetInviteDuration(active as never)).toBe(true);
+    expect(canSetInviteDuration({ ...active, status: "expired" } as never)).toBe(true);
+  });
+
+  it("vencimento = ativação + exatamente N dias (7, 15, 30, 60), como o banco calcula", () => {
+    const at = "2026-12-20T12:00:00.000Z";
+    expect(inviteEndsAtForDuration(at, 7)!.toISOString()).toBe("2026-12-27T12:00:00.000Z");
+    expect(inviteEndsAtForDuration(at, 15)!.toISOString()).toBe("2027-01-04T12:00:00.000Z");
+    expect(inviteEndsAtForDuration(at, 30)!.toISOString()).toBe("2027-01-19T12:00:00.000Z");
+    expect(inviteEndsAtForDuration(at, 60)!.toISOString()).toBe("2027-02-18T12:00:00.000Z");
+    expect(inviteEndsAtForDuration(null, 15)).toBeNull();
+  });
+
+  it("textos novos existem em pt e en", () => {
+    for (const lang of ["pt", "en"] as const) {
+      const admin = (inviteTranslations[lang] as any).teacherInvites.admin;
+      for (const key of ["setDuration", "setDurationTitle", "setDurationPendingBody", "setDurationActiveBody", "setDurationDays",
+        "setDurationPreviewPending", "setDurationPreviewActive", "setDurationConfirm", "durationSaved", "issuedDuration"]) {
+        expect(admin[key], `${lang}.${key}`).toBeTruthy();
+      }
+      expect(admin.errors.INVITE_DURATION_ALREADY_ENDED).toBeTruthy();
+      expect(admin.errors.durationNotInstalled).toBeTruthy();
+    }
   });
 });
